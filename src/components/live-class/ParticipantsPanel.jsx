@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+
+import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
   Users,
   User,
@@ -11,8 +12,89 @@ import {
   Search,
 } from "lucide-react";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
+
+const TOKEN_KEYS = [
+  "scholiqen_academy_token",
+  "scholiqen_token",
+  "tutor_token",
+  "access_token",
+  "auth_token",
+  "token",
+];
+
+const USER_KEYS = [
+  "scholiqen_academy_user",
+  "academy_user",
+  "tutor_user",
+  "user",
+];
+
+const clean = (value) => String(value ?? "").trim();
+
+const readStoredUser = () => {
+  for (const key of USER_KEYS) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+
+      const parsed = JSON.parse(raw);
+
+      if (parsed && typeof parsed === "object") {
+        return parsed.user || parsed.data?.user || parsed;
+      }
+    } catch {
+      // Ignore invalid stored JSON.
+    }
+  }
+
+  return {};
+};
+
+const getAuthToken = () => {
+  for (const key of TOKEN_KEYS) {
+    const value = clean(localStorage.getItem(key));
+
+    if (!value) continue;
+
+    try {
+      const parsed = JSON.parse(value);
+
+      if (typeof parsed === "string") return parsed;
+
+      if (parsed && typeof parsed === "object") {
+        const token =
+          parsed.token ||
+          parsed.accessToken ||
+          parsed.access_token;
+
+        if (token) return clean(token);
+      }
+    } catch {
+      return value;
+    }
+  }
+
+  return "";
+};
+
+const getTutorReference = (providedReference) => {
+  if (providedReference) return clean(providedReference);
+
+  const user = readStoredUser();
+
+  return clean(
+    user.tutor_reference ||
+      user.tutorReference ||
+      user.reference ||
+      user.tutor_ref ||
+      user.tutorRef ||
+      user.application_reference ||
+      user.applicationReference
+  );
+};
 
 const getParticipantId = (participant) =>
   String(
@@ -21,7 +103,7 @@ const getParticipantId = (participant) =>
       participant?.enrollmentId ||
       participant?.student_id ||
       participant?.studentId ||
-      Math.random()
+      `${participant?.student_name || participant?.name || "participant"}`
   );
 
 const getParticipantName = (participant) =>
@@ -47,6 +129,21 @@ const getPresence = (participant) => {
   return !participant?.left_at && !participant?.leftAt;
 };
 
+const getResponseMessage = (data, fallback) => {
+  if (typeof data === "string" && data.trim()) {
+    return data;
+  }
+
+  return (
+    data?.message ||
+    data?.error ||
+    data?.details ||
+    data?.data?.message ||
+    data?.data?.error ||
+    fallback
+  );
+};
+
 export default function ParticipantsPanel({
   liveClassId,
   tutorReference,
@@ -56,9 +153,11 @@ export default function ParticipantsPanel({
 }) {
   const [search, setSearch] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+
   const [localParticipants, setLocalParticipants] = useState(
     Array.isArray(participants) ? participants : []
   );
+
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -67,47 +166,95 @@ export default function ParticipantsPanel({
     );
   }, [participants]);
 
-  const refreshParticipants = async () => {
-    if (!liveClassId) return;
+  const refreshParticipants = useCallback(async () => {
+    if (!liveClassId) {
+      setError("Live class ID is missing.");
+      return;
+    }
 
     try {
       setRefreshing(true);
       setError("");
 
+      const token = getAuthToken();
+      const reference = getTutorReference(tutorReference);
+
+      const headers = {
+        Accept: "application/json",
+      };
+
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      if (reference) {
+        headers["x-tutor-reference"] = reference;
+        headers["x-tutor-ref"] = reference;
+        headers["x-academy-tutor-reference"] = reference;
+      }
+
       const response = await fetch(
         `${API_BASE_URL}/api/academy/tutor/live-classes/${encodeURIComponent(
           liveClassId
-        )}/participants`
+        )}/participants`,
+        {
+          method: "GET",
+          headers,
+          credentials: "include",
+        }
       );
 
-      if (!response.ok) {
-        throw new Error("Unable to load participants");
+      const responseText = await response.text();
+
+      let data = {};
+
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        data = { message: responseText };
       }
 
-      const data = await response.json();
+      if (!response.ok) {
+        const message = getResponseMessage(
+          data,
+          `Unable to load participants (${response.status})`
+        );
+
+        throw new Error(
+          `${message} [HTTP ${response.status}]`
+        );
+      }
 
       const incoming =
         data?.participants ||
         data?.data?.participants ||
+        data?.data?.rows ||
+        data?.rows ||
         data?.data ||
         [];
 
-      const list = Array.isArray(incoming) ? incoming : [];
+      if (!Array.isArray(incoming)) {
+        throw new Error(
+          "The participants endpoint returned an invalid response."
+        );
+      }
 
-      setLocalParticipants(list);
+      setLocalParticipants(incoming);
 
       if (onParticipantUpdate) {
-        list.forEach((participant) => {
+        incoming.forEach((participant) => {
           onParticipantUpdate(participant);
         });
       }
     } catch (err) {
       console.error("PARTICIPANTS ERROR:", err);
-      setError(err.message || "Unable to load participants");
+      setError(
+        err?.message || "Unable to load participants."
+      );
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [liveClassId, tutorReference, onParticipantUpdate]);
 
   const filteredParticipants = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -121,10 +268,44 @@ export default function ParticipantsPanel({
     );
   }, [localParticipants, search]);
 
-  const onlineParticipants = localParticipants.filter(getPresence);
+  const onlineParticipants = useMemo(
+    () => localParticipants.filter(getPresence),
+    [localParticipants]
+  );
 
-  const offlineParticipants = localParticipants.filter(
-    (participant) => !getPresence(participant)
+  const offlineParticipants = useMemo(
+    () => localParticipants.filter(
+      (participant) => !getPresence(participant)
+    ),
+    [localParticipants]
+  );
+
+  const studentParticipants = useMemo(
+    () =>
+      filteredParticipants.filter((participant) => {
+        const role = getParticipantRole(participant);
+
+        return (
+          role !== "tutor" &&
+          role !== "teacher" &&
+          role !== "admin"
+        );
+      }),
+    [filteredParticipants]
+  );
+
+  const onlineStudents = useMemo(
+    () =>
+      onlineParticipants.filter((participant) => {
+        const role = getParticipantRole(participant);
+
+        return (
+          role !== "tutor" &&
+          role !== "teacher" &&
+          role !== "admin"
+        );
+      }),
+    [onlineParticipants]
   );
 
   const renderParticipant = (participant) => {
@@ -159,7 +340,6 @@ export default function ParticipantsPanel({
           transition-colors duration-200
         "
       >
-        {/* Avatar */}
         <div className="relative flex-shrink-0">
           <div
             className={`
@@ -180,7 +360,6 @@ export default function ParticipantsPanel({
             )}
           </div>
 
-          {/* Presence indicator */}
           <span
             className={`
               absolute right-0 bottom-0
@@ -195,7 +374,6 @@ export default function ParticipantsPanel({
           />
         </div>
 
-        {/* Name and role */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <p className="font-medium text-sm text-white truncate">
@@ -225,7 +403,6 @@ export default function ParticipantsPanel({
           </p>
         </div>
 
-        {/* Media indicators */}
         <div className="flex items-center gap-1.5 text-slate-500">
           {isPresent && (
             <>
@@ -262,7 +439,6 @@ export default function ParticipantsPanel({
         text-white
       "
     >
-      {/* Header */}
       <div
         className="
           px-4 py-4
@@ -338,7 +514,6 @@ export default function ParticipantsPanel({
           </button>
         </div>
 
-        {/* Search */}
         <div className="relative mt-4">
           <Search
             size={16}
@@ -376,7 +551,6 @@ export default function ParticipantsPanel({
         </div>
       </div>
 
-      {/* Error */}
       {error && (
         <div
           className="
@@ -389,14 +563,26 @@ export default function ParticipantsPanel({
             text-xs
           "
         >
-          {error}
+          <p>{error}</p>
+
+          <button
+            type="button"
+            onClick={refreshParticipants}
+            disabled={refreshing}
+            className="
+              mt-2
+              text-red-200
+              underline
+              underline-offset-2
+              disabled:opacity-50
+            "
+          >
+            Try again
+          </button>
         </div>
       )}
 
-      {/* Participants */}
       <div className="flex-1 overflow-y-auto">
-
-        {/* Tutor */}
         <div className="px-4 pt-5 pb-2">
           <p
             className="
@@ -423,7 +609,6 @@ export default function ParticipantsPanel({
           })}
         </div>
 
-        {/* Students */}
         <div className="px-4 pt-6 pb-2">
           <div className="flex items-center justify-between">
             <p
@@ -439,21 +624,12 @@ export default function ParticipantsPanel({
             </p>
 
             <span className="text-xs text-slate-500">
-              {
-                onlineParticipants.filter(
-                  (participant) =>
-                    getParticipantRole(participant) !==
-                      "tutor" &&
-                    getParticipantRole(participant) !==
-                      "teacher"
-                ).length
-              }{" "}
-              online
+              {onlineStudents.length} online
             </span>
           </div>
         </div>
 
-        {filteredParticipants.length === 0 ? (
+        {studentParticipants.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <div
               className="
@@ -479,21 +655,10 @@ export default function ParticipantsPanel({
           </div>
         ) : (
           <div>
-            {filteredParticipants
-              .filter((participant) => {
-                const role =
-                  getParticipantRole(participant);
-
-                return (
-                  role !== "tutor" &&
-                  role !== "teacher"
-                );
-              })
-              .map(renderParticipant)}
+            {studentParticipants.map(renderParticipant)}
           </div>
         )}
 
-        {/* Offline */}
         {offlineParticipants.length > 0 && (
           <div className="px-4 pt-6 pb-4">
             <div
@@ -518,9 +683,7 @@ export default function ParticipantsPanel({
 
               <p className="text-xs text-slate-500 mt-1.5">
                 {offlineParticipants.length} participant
-                {offlineParticipants.length !== 1
-                  ? "s"
-                  : ""}{" "}
+                {offlineParticipants.length !== 1 ? "s" : ""}{" "}
                 have left the class.
               </p>
             </div>

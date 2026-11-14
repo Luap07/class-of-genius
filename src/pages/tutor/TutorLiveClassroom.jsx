@@ -21,9 +21,10 @@ import {
   Video,
   X,
   Pen,
-  FileText,
   ChevronLeft,
   ChevronRight,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 
 import LiveVideo from "../../components/live-class/LiveVideo";
@@ -187,7 +188,6 @@ const extractList = (data) => {
   return (
     data?.participants ||
     data?.messages ||
-    data?.resources ||
     data?.data ||
     data?.items ||
     []
@@ -218,7 +218,6 @@ const PANEL_TITLES = {
   whiteboard: "Whiteboard",
   chat: "Chat",
   participants: "People",
-  resources: "Resources",
 };
 
 const CONTROL_ITEMS = [
@@ -227,7 +226,6 @@ const CONTROL_ITEMS = [
   { id: "whiteboard", label: "Whiteboard", icon: Pen },
   { id: "chat", label: "Chat", icon: MessageCircle },
   { id: "participants", label: "People", icon: Users },
-  { id: "resources", label: "Resources", icon: FileText },
 ];
 
 const getPanelIcon = (panel) => {
@@ -240,8 +238,6 @@ const getPanelIcon = (panel) => {
       return MessageCircle;
     case "participants":
       return Users;
-    case "resources":
-      return FileText;
     default:
       return Video;
   }
@@ -249,6 +245,7 @@ const getPanelIcon = (panel) => {
 
 /* =========================================================
    REMOTE VIDEO
+   Video is muted because audio is played separately.
 ========================================================= */
 
 const RemoteVideoTile = ({ stream, socketId }) => {
@@ -260,6 +257,7 @@ const RemoteVideoTile = ({ stream, socketId }) => {
     if (!video || !stream) return;
 
     video.srcObject = stream;
+    video.muted = true;
 
     video.play().catch((error) => {
       console.warn("REMOTE VIDEO AUTOPLAY:", error);
@@ -276,6 +274,7 @@ const RemoteVideoTile = ({ stream, socketId }) => {
     <video
       ref={videoRef}
       autoPlay
+      muted
       playsInline
       className="h-full w-full object-cover"
       data-peer={socketId}
@@ -284,101 +283,65 @@ const RemoteVideoTile = ({ stream, socketId }) => {
 };
 
 /* =========================================================
-   RESOURCES PANEL
+   REMOTE AUDIO PLAYER
+   One player per student.
 ========================================================= */
 
-const ResourcesPanel = ({ classroom }) => {
-  const resources =
-    classroom?.resources ||
-    classroom?.materials ||
-    classroom?.attachments ||
-    classroom?.files ||
-    [];
+const RemoteAudioPlayer = ({ stream, socketId }) => {
+  const audioRef = useRef(null);
+  const [blocked, setBlocked] = useState(false);
 
-  const resourceList = Array.isArray(resources) ? resources : [];
+  const playAudio = useCallback(async () => {
+    const audio = audioRef.current;
 
-  const getResourceUrl = (resource) =>
-    resource.url ||
-    resource.file_url ||
-    resource.fileUrl ||
-    resource.path ||
-    resource.download_url ||
-    "";
+    if (!audio || !stream) return;
 
-  const getResourceName = (resource, index) =>
-    resource.title ||
-    resource.name ||
-    resource.file_name ||
-    resource.filename ||
-    `Class resource ${index + 1}`;
+    audio.srcObject = stream;
+    audio.muted = false;
+    audio.volume = 1;
+
+    try {
+      await audio.play();
+      setBlocked(false);
+    } catch (error) {
+      console.warn("STUDENT AUDIO PLAYBACK BLOCKED:", socketId, error);
+      setBlocked(true);
+    }
+  }, [stream, socketId]);
+
+  useEffect(() => {
+    playAudio();
+
+    const audio = audioRef.current;
+
+    return () => {
+      if (audio) {
+        audio.pause();
+        audio.srcObject = null;
+      }
+    };
+  }, [playAudio]);
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-[#071426] text-white">
-      <div className="border-b border-white/10 p-4">
-        <h3 className="text-sm font-bold">Class resources</h3>
+    <>
+      <audio
+        ref={audioRef}
+        autoPlay
+        playsInline
+        className="hidden"
+      />
 
-        <p className="mt-1 text-xs text-slate-400">
-          Learning materials and files for this classroom.
-        </p>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        {resourceList.length === 0 ? (
-          <div className="flex h-full min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-white/10 p-5 text-center">
-            <BookOpen size={28} className="mb-3 text-slate-500" />
-
-            <p className="text-sm font-semibold text-slate-300">
-              No resources available
-            </p>
-
-            <p className="mt-1 text-xs text-slate-500">
-              Resources attached to this classroom will appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {resourceList.map((resource, index) => {
-              const url = getResourceUrl(resource);
-              const name = getResourceName(resource, index);
-
-              return (
-                <div
-                  key={resource.id || resource.file_id || index}
-                  className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#0B1930] p-3"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-300">
-                    <BookOpen size={18} />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-white">
-                      {name}
-                    </p>
-
-                    <p className="mt-1 text-[10px] text-slate-500">
-                      {resource.type ||
-                        resource.file_type ||
-                        "Learning material"}
-                    </p>
-                  </div>
-
-                  {url && (
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-[10px] font-bold text-white hover:bg-blue-500"
-                    >
-                      Open
-                    </a>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
+      {blocked && (
+        <button
+          type="button"
+          onClick={playAudio}
+          className="fixed bottom-5 right-5 z-[100] flex items-center gap-2 rounded-xl border border-white/10 bg-blue-600 px-4 py-3 text-xs font-bold text-white shadow-2xl hover:bg-blue-500"
+        >
+          <Volume2 size={16} />
+          Enable student audio
+        </button>
+      )}
+    </>
   );
 };
 
@@ -408,6 +371,9 @@ const TutorLiveClassroom = () => {
 
   const offerLocksRef = useRef(new Set());
 
+  // Keep one stable stream for each student's incoming tracks.
+  const remoteMediaStreamsRef = useRef(new Map());
+
   const [classroom, setClassroom] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -422,8 +388,6 @@ const TutorLiveClassroom = () => {
   const [messages, setMessages] = useState([]);
 
   const [activePanel, setActivePanel] = useState("video");
-
-  // Left-side collapsible control panel.
   const [controlPanelOpen, setControlPanelOpen] = useState(false);
 
   const [screenSharing, setScreenSharing] = useState(false);
@@ -460,6 +424,52 @@ const TutorLiveClassroom = () => {
       previous.filter((id) => id !== socketId)
     );
   }, []);
+
+  // Merge audio/video tracks rather than replacing the stream.
+  const handleStudentTrack = useCallback(
+    (socketId, event) => {
+      if (!socketId || !event?.track) return;
+
+      let stream = remoteMediaStreamsRef.current.get(socketId);
+
+      if (!stream) {
+        stream = new MediaStream();
+        remoteMediaStreamsRef.current.set(socketId, stream);
+      }
+
+      const alreadyAdded = stream
+        .getTracks()
+        .some((track) => track.id === event.track.id);
+
+      if (!alreadyAdded) {
+        stream.addTrack(event.track);
+      }
+
+      event.track.onunmute = () => {
+        updateRemoteStream(socketId, stream);
+      };
+
+      event.track.onended = () => {
+        console.log(
+          "STUDENT TRACK ENDED:",
+          socketId,
+          event.track.kind
+        );
+
+        updateRemoteStream(socketId, stream);
+      };
+
+      updateRemoteStream(socketId, stream);
+
+      console.log(
+        "STUDENT MEDIA RECEIVED:",
+        socketId,
+        event.track.kind,
+        event.track.readyState
+      );
+    },
+    [updateRemoteStream]
+  );
 
   /* =======================================================
      LOAD CLASSROOM
@@ -584,13 +594,13 @@ const TutorLiveClassroom = () => {
         peer.ontrack = null;
         peer.onicecandidate = null;
         peer.onconnectionstatechange = null;
-
         peer.close();
         peersRef.current.delete(socketId);
       }
 
       iceQueuesRef.current.delete(socketId);
       offerLocksRef.current.delete(socketId);
+      remoteMediaStreamsRef.current.delete(socketId);
 
       removeRemoteStream(socketId);
     },
@@ -608,6 +618,7 @@ const TutorLiveClassroom = () => {
     peersRef.current.clear();
     iceQueuesRef.current.clear();
     offerLocksRef.current.clear();
+    remoteMediaStreamsRef.current.clear();
 
     setRemoteStreams({});
     setConnectedStudents([]);
@@ -688,6 +699,7 @@ const TutorLiveClassroom = () => {
         }
       }
 
+      // A new m-line requires renegotiation.
       if (
         addedNewTrack &&
         peer.signalingState === "stable" &&
@@ -745,12 +757,6 @@ const TutorLiveClassroom = () => {
         queue.push(iceCandidate);
         iceQueuesRef.current.set(socketId, queue);
 
-        console.log(
-          "ICE CANDIDATE QUEUED:",
-          socketId,
-          queue.length
-        );
-
         return;
       }
 
@@ -788,47 +794,20 @@ const TutorLiveClassroom = () => {
           );
         }
       }
-
-      console.log(
-        "ICE CANDIDATES FLUSHED:",
-        socketId,
-        queue.length
-      );
     },
     []
   );
 
   /* =======================================================
-     CREATE STUDENT PEER
+     CONFIGURE PEER EVENTS
   ======================================================= */
 
-  const createPeerForStudent = useCallback(
-    async (socketId) => {
-      if (!socketId) return null;
-
-      if (peersRef.current.has(socketId)) {
-        return peersRef.current.get(socketId);
-      }
-
-      const peer = new RTCPeerConnection(ICE_SERVERS);
-
-      peersRef.current.set(socketId, peer);
-
-      if (!iceQueuesRef.current.has(socketId)) {
-        iceQueuesRef.current.set(socketId, []);
-      }
-
-      getOutgoingTracks().forEach((track) => {
-        peer.addTrack(
-          track,
-          new MediaStream([track])
-        );
-      });
-
+  const configurePeer = useCallback(
+    (peer, socketId, socket = socketRef.current) => {
       peer.onicecandidate = (event) => {
         if (!event.candidate) return;
 
-        socketRef.current?.emit("webrtc:ice-candidate", {
+        socket?.emit("webrtc:ice-candidate", {
           liveClassId: classId,
           targetSocketId: socketId,
           candidate: event.candidate,
@@ -836,18 +815,7 @@ const TutorLiveClassroom = () => {
       };
 
       peer.ontrack = (event) => {
-        console.log(
-          "TUTOR RECEIVED STUDENT TRACK:",
-          socketId,
-          event.track.kind,
-          event.track.label
-        );
-
-        const stream =
-          event.streams?.[0] ||
-          new MediaStream([event.track]);
-
-        updateRemoteStream(socketId, stream);
+        handleStudentTrack(socketId, event);
       };
 
       peer.onconnectionstatechange = () => {
@@ -874,6 +842,66 @@ const TutorLiveClassroom = () => {
         }
       };
 
+      peer.oniceconnectionstatechange = () => {
+        console.log(
+          "TUTOR ICE CONNECTION:",
+          socketId,
+          peer.iceConnectionState
+        );
+      };
+    },
+    [classId, handleStudentTrack, removeRemoteStream]
+  );
+
+  /* =======================================================
+     CREATE STUDENT PEER
+  ======================================================= */
+
+  const createPeerForStudent = useCallback(
+    async (socketId) => {
+      if (!socketId) return null;
+
+      if (peersRef.current.has(socketId)) {
+        return peersRef.current.get(socketId);
+      }
+
+      const peer = new RTCPeerConnection(ICE_SERVERS);
+
+      peersRef.current.set(socketId, peer);
+
+      if (!iceQueuesRef.current.has(socketId)) {
+        iceQueuesRef.current.set(socketId, []);
+      }
+
+      configurePeer(peer, socketId);
+
+      // Create both media directions from the beginning.
+      // This lets the student send audio even if the tutor
+      // has not enabled their own microphone yet.
+      peer.addTransceiver("audio", {
+        direction: "sendrecv",
+      });
+
+      peer.addTransceiver("video", {
+        direction: "sendrecv",
+      });
+
+      // Attach currently available tutor media tracks.
+      const tracks = getOutgoingTracks();
+
+      for (const track of tracks) {
+        const transceiver = peer
+          .getTransceivers()
+          .find(
+            (item) =>
+              item.receiver?.track?.kind === track.kind
+          );
+
+        if (transceiver?.sender) {
+          await transceiver.sender.replaceTrack(track);
+        }
+      }
+
       try {
         const offer = await peer.createOffer();
 
@@ -896,15 +924,13 @@ const TutorLiveClassroom = () => {
         );
 
         closePeer(socketId);
-
         throw peerError;
       }
     },
     [
       classId,
+      configurePeer,
       getOutgoingTracks,
-      updateRemoteStream,
-      removeRemoteStream,
       closePeer,
     ]
   );
@@ -970,7 +996,10 @@ const TutorLiveClassroom = () => {
       };
 
       const stage = stageByPanel[panel];
+
       if (!stage || !classId) return null;
+
+      const tutorProfileImage = getTutorProfileImage();
 
       const payload = {
         liveClassId: classId,
@@ -980,8 +1009,9 @@ const TutorLiveClassroom = () => {
         active_stage: stage,
         tool: stage,
         tutorName,
-        tutorProfileImage: getTutorProfileImage(),
-        tutor_profile_image_url: getTutorProfileImage(),
+        tutorProfileImage,
+        tutor_profile_image: tutorProfileImage,
+        tutor_profile_image_url: tutorProfileImage,
       };
 
       apiRequest(
@@ -1230,67 +1260,13 @@ const TutorLiveClassroom = () => {
 
         if (!peer) {
           peer = new RTCPeerConnection(ICE_SERVERS);
-
           peersRef.current.set(socketId, peer);
 
           if (!iceQueuesRef.current.has(socketId)) {
             iceQueuesRef.current.set(socketId, []);
           }
 
-          getOutgoingTracks().forEach((track) => {
-            peer.addTrack(
-              track,
-              new MediaStream([track])
-            );
-          });
-
-          peer.onicecandidate = (event) => {
-            if (!event.candidate) return;
-
-            socket.emit("webrtc:ice-candidate", {
-              liveClassId: classId,
-              targetSocketId: socketId,
-              candidate: event.candidate,
-            });
-          };
-
-          peer.ontrack = (event) => {
-            console.log(
-              "TUTOR RECEIVED STUDENT TRACK:",
-              socketId,
-              event.track.kind
-            );
-
-            updateRemoteStream(
-              socketId,
-              event.streams?.[0] ||
-                new MediaStream([event.track])
-            );
-          };
-
-          peer.onconnectionstatechange = () => {
-            console.log(
-              "TUTOR PEER CONNECTION:",
-              socketId,
-              peer.connectionState
-            );
-
-            if (peer.connectionState === "connected") {
-              setConnectedStudents((previous) =>
-                previous.includes(socketId)
-                  ? previous
-                  : [...previous, socketId]
-              );
-            }
-
-            if (
-              peer.connectionState === "failed" ||
-              peer.connectionState === "disconnected" ||
-              peer.connectionState === "closed"
-            ) {
-              removeRemoteStream(socketId);
-            }
-          };
+          configurePeer(peer, socketId, socket);
         }
 
         if (peer.signalingState === "have-local-offer") {
@@ -1310,6 +1286,23 @@ const TutorLiveClassroom = () => {
         await peer.setRemoteDescription(
           new RTCSessionDescription(payload.offer)
         );
+
+        // Attach tutor tracks to the transceivers negotiated
+        // by the student's offer.
+        const tracks = getOutgoingTracks();
+
+        for (const track of tracks) {
+          const transceiver = peer
+            .getTransceivers()
+            .find(
+              (item) =>
+                item.receiver?.track?.kind === track.kind
+            );
+
+          if (transceiver?.sender) {
+            await transceiver.sender.replaceTrack(track);
+          }
+        }
 
         await flushIceCandidates(socketId);
 
@@ -1429,9 +1422,8 @@ const TutorLiveClassroom = () => {
     tutorName,
     createPeerForStudent,
     closePeer,
+    configurePeer,
     getOutgoingTracks,
-    updateRemoteStream,
-    removeRemoteStream,
     publishTutorMediaState,
     publishTutorStage,
     addRemoteIceCandidate,
@@ -1614,8 +1606,6 @@ const TutorLiveClassroom = () => {
         whiteboard: "whiteboard",
         presentation: "presentation",
         chat: "chat",
-        resources: "resources",
-        resource: "resources",
         video: "video",
       };
 
@@ -1627,7 +1617,6 @@ const TutorLiveClassroom = () => {
         "whiteboard",
         "chat",
         "participants",
-        "resources",
       ];
 
       if (!validPanels.includes(selectedPanel)) return;
@@ -1898,7 +1887,7 @@ const TutorLiveClassroom = () => {
 
             <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-[10px] text-white backdrop-blur">
               <Video size={13} />
-              {connectedStudents.length} video connection(s)
+              {connectedStudents.length} media connection(s)
             </div>
           </div>
         </>
@@ -1955,13 +1944,6 @@ const TutorLiveClassroom = () => {
               presentation={presentation}
               onPresentationChange={handlePresentationChange}
             />
-          </div>
-        );
-
-      case "resources":
-        return (
-          <div className="h-full min-h-0 w-full overflow-hidden">
-            <ResourcesPanel classroom={classroom} />
           </div>
         );
 
@@ -2025,6 +2007,17 @@ const TutorLiveClassroom = () => {
 
   return (
     <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-[#020617] text-white">
+
+      {/* REMOTE AUDIO PLAYERS
+          Always mounted, including while using other panels. */}
+
+      {Object.entries(remoteStreams).map(([socketId, stream]) => (
+        <RemoteAudioPlayer
+          key={`audio-${socketId}`}
+          socketId={socketId}
+          stream={stream}
+        />
+      ))}
 
       {/* HEADER */}
 
@@ -2118,8 +2111,6 @@ const TutorLiveClassroom = () => {
           {controlPanelOpen && (
             <div className="flex h-full w-[220px] min-h-0 flex-col">
 
-              {/* PANEL HEADER */}
-
               <div className="border-b border-white/10 p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
                   Classroom controls
@@ -2129,8 +2120,6 @@ const TutorLiveClassroom = () => {
                   Manage your classroom tools
                 </p>
               </div>
-
-              {/* PANEL ITEMS */}
 
               <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
                 {CONTROL_ITEMS.map((item) => {
@@ -2169,8 +2158,6 @@ const TutorLiveClassroom = () => {
                 })}
               </nav>
 
-              {/* PANEL FOOTER */}
-
               <div className="border-t border-white/10 p-3">
                 <div className="flex items-center gap-2 rounded-xl bg-[#0B1930] p-3">
                   <span
@@ -2195,8 +2182,6 @@ const TutorLiveClassroom = () => {
               </div>
             </div>
           )}
-
-          {/* CENTRE TOGGLE */}
 
           <button
             type="button"

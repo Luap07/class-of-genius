@@ -2126,7 +2126,106 @@ router.get("/live-classes/:id/attendance", async (req, res) => {
 });
 
 /* =========================================================
-   CHAT
+   CHAT AUTHENTICATION
+========================================================= */
+
+const authenticateLiveChatUser = async (req, liveClassId) => {
+  const tutorReference = getTutorReference(req);
+
+  // Tutor: authenticate by tutor reference and class ownership.
+  if (tutorReference) {
+    const tutorClass = await pool.query(
+      `
+      SELECT id, tutor_reference, title
+      FROM academy_live_classes
+      WHERE id = $1::bigint
+        AND tutor_reference = $2
+      LIMIT 1
+      `,
+      [liveClassId, tutorReference]
+    );
+
+    if (!tutorClass.rows.length) {
+      const error = new Error(
+        "You are not authorised to access this live class"
+      );
+
+      error.status = 403;
+      throw error;
+    }
+
+    return {
+      role: "tutor",
+      senderId: tutorReference,
+      senderName: tutorReference,
+      tutorReference,
+    };
+  }
+
+  // Student: validate JWT, enrollment, class, subject and attendance.
+  const student = await authenticateLiveClassStudent(req);
+
+  const classResult = await pool.query(
+    `
+    SELECT *
+    FROM academy_live_classes
+    WHERE id = $1::bigint
+    LIMIT 1
+    `,
+    [liveClassId]
+  );
+
+  if (!classResult.rows.length) {
+    const error = new Error("Live class not found");
+    error.status = 404;
+    throw error;
+  }
+
+  const liveClass = classResult.rows[0];
+
+  if (!studentCanAccessSession(student, liveClass)) {
+    const error = new Error(
+      "You are not registered for this class or subject"
+    );
+
+    error.status = 403;
+    throw error;
+  }
+
+  const participantResult = await pool.query(
+    `
+    SELECT id
+    FROM academy_live_participants
+    WHERE live_class_id = $1::bigint
+      AND enrollment_id = $2
+      AND LOWER(COALESCE(role, 'student')) = 'student'
+      AND is_present = TRUE
+      AND left_at IS NULL
+    LIMIT 1
+    `,
+    [liveClassId, student.enrollmentId]
+  );
+
+  if (!participantResult.rows.length) {
+    const error = new Error(
+      "Join the live classroom before using its chat"
+    );
+
+    error.status = 403;
+    throw error;
+  }
+
+  return {
+    role: "student",
+    senderId: student.enrollmentId,
+    senderName: student.studentName || "Student",
+    enrollmentId: student.enrollmentId,
+    student,
+  };
+};
+
+/* =========================================================
+   GET CHAT MESSAGES
 ========================================================= */
 
 router.get("/live-classes/:id/chat", async (req, res) => {
@@ -2139,6 +2238,8 @@ router.get("/live-classes/:id/chat", async (req, res) => {
         message: "Invalid live class ID",
       });
     }
+
+    const user = await authenticateLiveChatUser(req, id);
 
     const result = await pool.query(
       `
@@ -2162,11 +2263,25 @@ router.get("/live-classes/:id/chat", async (req, res) => {
       messages: result.rows,
       chat: result.rows,
       data: result.rows,
+      currentUser: {
+        role: user.role,
+        senderId: user.senderId,
+        senderName: user.senderName,
+      },
     });
   } catch (error) {
-    return sendError(res, error, "Failed to fetch live chat");
+    console.error("LIVE CHAT FETCH ERROR:", error);
+
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to fetch live chat",
+    });
   }
 });
+
+/* =========================================================
+   SEND CHAT MESSAGE
+========================================================= */
 
 router.post("/live-classes/:id/chat", async (req, res) => {
   try {
@@ -2196,18 +2311,7 @@ router.post("/live-classes/:id/chat", async (req, res) => {
       });
     }
 
-    const senderId = clean(
-      body.senderId ||
-        body.sender_id ||
-        body.userId ||
-        body.user_id
-    );
-
-    const senderName =
-      clean(body.senderName || body.sender_name || body.name) || "User";
-
-    const senderRole =
-      clean(body.senderRole || body.sender_role || body.role) || "student";
+    const user = await authenticateLiveChatUser(req, id);
 
     const result = await pool.query(
       `
@@ -2220,19 +2324,53 @@ router.post("/live-classes/:id/chat", async (req, res) => {
         created_at
       )
       VALUES ($1::bigint, $2, $3, $4, $5, NOW())
-      RETURNING *
+      RETURNING
+        id,
+        live_class_id,
+        sender_id,
+        sender_name,
+        sender_role,
+        message,
+        created_at
       `,
-      [id, senderId, senderName, senderRole, message]
+      [
+        id,
+        user.senderId,
+        user.senderName,
+        user.role,
+        message,
+      ]
     );
+
+    const savedMessage = result.rows[0];
+
+    const io = req.app.get("io");
+    const room = `scholiqen-live-${String(id)}`;
+
+    if (io) {
+      io.to(room).emit("live:chat-message", {
+        success: true,
+        message: savedMessage,
+        chat: savedMessage,
+        data: savedMessage,
+      });
+    }
 
     return res.status(201).json({
       success: true,
-      message: "Message sent",
-      chat: result.rows[0],
-      data: result.rows[0],
+      message: "Message sent successfully",
+      chat: savedMessage,
+      chatMessage: savedMessage,
+      messageData: savedMessage,
+      data: savedMessage,
     });
   } catch (error) {
-    return sendError(res, error, "Failed to send chat message");
+    console.error("LIVE CHAT SEND ERROR:", error);
+
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to send chat message",
+    });
   }
 });
 
@@ -2321,7 +2459,6 @@ router.post("/live-classes/:id/whiteboard", async (req, res) => {
     const eventType =
       clean(body.eventType || body.event_type) || "state";
 
-    // Confirm that the classroom exists.
     const classResult = await pool.query(
       `
       SELECT id
@@ -2339,7 +2476,6 @@ router.post("/live-classes/:id/whiteboard", async (req, res) => {
       });
     }
 
-    // Save the whiteboard image/state in Neon.
     const result = await pool.query(
       `
       INSERT INTO academy_live_whiteboard_events (
@@ -2362,56 +2498,38 @@ router.post("/live-classes/:id/whiteboard", async (req, res) => {
     const savedEvent = result.rows[0];
     const savedWhiteboard = savedEvent.payload;
 
-    // Get the existing Socket.IO server instance.
     const io = req.app.get("io");
-
-    // Must match the room name used by live:join.
     const room = `scholiqen-live-${String(id)}`;
 
     const broadcastData = {
       success: true,
-
       classId: String(id),
       liveClassId: String(id),
       live_class_id: String(id),
-
       eventType,
       event_type: eventType,
-
       event: savedEvent,
-
       whiteboard: savedWhiteboard,
       payload: savedWhiteboard,
       drawing: savedWhiteboard,
       state: savedWhiteboard,
-
       updatedAt: savedEvent.created_at,
       created_at: savedEvent.created_at,
     };
 
     if (io) {
-      // Send the complete saved board to connected students.
-      io.to(room).emit(
-        "live:whiteboard-update",
-        broadcastData
-      );
+      io.to(room).emit("live:whiteboard-update", broadcastData);
 
-      // Notify any classroom stage listeners.
-      io.to(room).emit(
-        "live:stage-update",
-        {
-          classId: String(id),
-          liveClassId: String(id),
-          stage: "whiteboard",
-          activeStage: "whiteboard",
-          whiteboard: savedWhiteboard,
-          payload: savedWhiteboard,
-        }
-      );
+      io.to(room).emit("live:stage-update", {
+        classId: String(id),
+        liveClassId: String(id),
+        stage: "whiteboard",
+        activeStage: "whiteboard",
+        whiteboard: savedWhiteboard,
+        payload: savedWhiteboard,
+      });
 
-      console.log(
-        `Whiteboard broadcast sent to ${room}`
-      );
+      console.log(`Whiteboard broadcast sent to ${room}`);
     } else {
       console.warn(
         "Socket.IO instance was not found on Express app. Whiteboard was saved but not broadcast."
@@ -2421,13 +2539,10 @@ router.post("/live-classes/:id/whiteboard", async (req, res) => {
     return res.status(201).json({
       success: true,
       message: "Whiteboard saved and broadcast successfully",
-
       event: savedEvent,
-
       whiteboard: savedWhiteboard,
       payload: savedWhiteboard,
       drawing: savedWhiteboard,
-
       data: savedEvent,
     });
   } catch (error) {
@@ -2483,11 +2598,9 @@ router.get("/live-classes/:id/whiteboard", async (req, res) => {
 
     return res.json({
       success: true,
-
       whiteboard,
       payload: whiteboard,
       drawing: whiteboard,
-
       event: row,
       data: whiteboard,
     });
@@ -2510,7 +2623,7 @@ router.get("/live-classes/:id/whiteboard", async (req, res) => {
 });
 
 /* =========================================================
-   RESOURCES - FIXED RESOURCE TYPE VALIDATION
+   RESOURCES
 ========================================================= */
 
 router.post("/live-classes/:id/resources", async (req, res) => {
@@ -2592,25 +2705,10 @@ router.post("/live-classes/:id/resources", async (req, res) => {
         created_at,
         updated_at
       )
-      VALUES (
-        $1::bigint,
-        $2,
-        $3,
-        $4,
-        $5,
-        TRUE,
-        NOW(),
-        NOW()
-      )
+      VALUES ($1::bigint, $2, $3, $4, $5, TRUE, NOW(), NOW())
       RETURNING *
       `,
-      [
-        id,
-        resourceType,
-        title,
-        fileUrl,
-        currentPage,
-      ]
+      [id, resourceType, title, fileUrl, currentPage]
     );
 
     return res.status(201).json({

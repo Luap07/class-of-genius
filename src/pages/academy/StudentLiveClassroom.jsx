@@ -1,3 +1,4 @@
+
 import React, {
   useCallback,
   useEffect,
@@ -25,6 +26,10 @@ import {
   VolumeX,
   Monitor,
   Pen,
+  X,
+  ChevronRight,
+  Mic,
+  MicOff,
 } from "lucide-react";
 
 const API_URL = (
@@ -274,10 +279,6 @@ const mergeUnique = (oldItems, newItems, getId) => {
   return result;
 };
 
-/*
-  Handles the different response shapes used by the classroom
-  whiteboard API and Socket.IO events.
-*/
 const getWhiteboardImage = (response, depth = 0) => {
   if (!response || depth > 6) return "";
 
@@ -389,18 +390,29 @@ function StudentLiveClassroom() {
   const peerRef = useRef(null);
   const tutorSocketIdRef = useRef(null);
   const pendingIceCandidatesRef = useRef([]);
+  const makingAnswerRef = useRef(false);
+
   const cameraStreamRef = useRef(null);
   const audioStreamRef = useRef(new MediaStream());
+
+  const studentMicStreamRef = useRef(null);
+  const studentMicSenderRef = useRef(null);
+
   const cameraVideoRef = useRef(null);
   const audioRef = useRef(null);
   const canvasRef = useRef(null);
   const chatEndRef = useRef(null);
+
   const mountedRef = useRef(true);
   const joiningRef = useRef(false);
   const joinedRef = useRef(false);
+
   const whiteboardImageRef = useRef("");
   const whiteboardLoadIdRef = useRef(0);
   const lastWhiteboardSyncRef = useRef(0);
+
+  const messagesRef = useRef([]);
+  const chatPanelOpenRef = useRef(true);
 
   const [classroom, setClassroom] = useState(null);
   const [tutorProfileImage, setTutorProfileImage] = useState("");
@@ -408,24 +420,37 @@ function StudentLiveClassroom() {
   const [joining, setJoining] = useState(false);
   const [joinedClass, setJoinedClass] = useState(false);
   const [error, setError] = useState("");
+
   const [participants, setParticipants] = useState([]);
   const [messages, setMessages] = useState([]);
   const [resources, setResources] = useState([]);
+
   const [whiteboardImage, setWhiteboardImage] = useState("");
   const [presentation, setPresentation] = useState(null);
   const [presentationPage, setPresentationPage] = useState(1);
   const [presentationTotalPages, setPresentationTotalPages] =
     useState(1);
+
   const [activeMaterial, setActiveMaterial] = useState(null);
   const [activeStage, setActiveStage] = useState("waiting");
   const [activeTab, setActiveTab] = useState("chat");
+
   const [messageInput, setMessageInput] = useState("");
   const [sendingMessage, setSendingMessage] = useState(false);
+
   const [socketConnected, setSocketConnected] = useState(false);
   const [mediaConnected, setMediaConnected] = useState(false);
   const [cameraAvailable, setCameraAvailable] = useState(false);
   const [audioAvailable, setAudioAvailable] = useState(false);
+
   const [audioEnabled, setAudioEnabled] = useState(false);
+
+  const [studentMicEnabled, setStudentMicEnabled] = useState(false);
+  const [studentMicLoading, setStudentMicLoading] = useState(false);
+  const [studentMicError, setStudentMicError] = useState("");
+
+  const [chatPanelOpen, setChatPanelOpen] = useState(true);
+  const [unreadMessages, setUnreadMessages] = useState(0);
 
   const classId =
     classroom?.id ||
@@ -458,6 +483,18 @@ function StudentLiveClassroom() {
   const materialName = getResourceName(activeMaterial || {});
   const stageMode = activeStage;
 
+  useEffect(() => {
+    chatPanelOpenRef.current = chatPanelOpen;
+
+    if (chatPanelOpen) {
+      setUnreadMessages(0);
+    }
+  }, [chatPanelOpen]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
   const attachCamera = useCallback((stream) => {
     const video = cameraVideoRef.current;
 
@@ -478,15 +515,26 @@ function StudentLiveClassroom() {
     );
   }, [cameraAvailable, attachCamera]);
 
+  // Keep tutor audio connected to the audio element.
+  // audioEnabled controls local playback only.
   useEffect(() => {
     const audio = audioRef.current;
 
     if (!audio) return;
 
     audio.srcObject = audioStreamRef.current;
+    audio.muted = !audioEnabled;
+    audio.volume = 1;
 
     if (audioEnabled && audioAvailable) {
-      audio.play().catch(() => setAudioEnabled(false));
+      audio.play().catch((error) => {
+        console.warn(
+          "Tutor audio playback was blocked:",
+          error
+        );
+      });
+    } else if (!audioEnabled) {
+      audio.pause();
     }
   }, [audioEnabled, audioAvailable]);
 
@@ -505,23 +553,73 @@ function StudentLiveClassroom() {
     context.restore();
   }, []);
 
-  const addMessage = useCallback((incoming) => {
-    if (!incoming) return;
+  const addMessage = useCallback(
+    (incoming) => {
+      if (!incoming) return;
 
-    const item =
-      incoming.chat ||
-      incoming.messageData ||
-      incoming.data?.chat ||
-      incoming.data ||
-      incoming.message ||
-      incoming;
+      const item =
+        incoming.chat ||
+        incoming.messageData ||
+        incoming.data?.chat ||
+        incoming.data ||
+        incoming.message ||
+        incoming;
 
-    if (!item || typeof item !== "object") return;
+      if (!item || typeof item !== "object") return;
 
-    setMessages((previous) =>
-      mergeUnique(previous, [item], getMessageId)
-    );
-  }, []);
+      const messageId = getMessageId(item);
+
+      const alreadyExists = messagesRef.current.some(
+        (message) => getMessageId(message) === messageId
+      );
+
+      if (alreadyExists) return;
+
+      const nextMessages = [...messagesRef.current, item];
+
+      messagesRef.current = nextMessages;
+      setMessages(nextMessages);
+
+      const senderId = String(
+        item.sender_id ||
+          item.senderId ||
+          item.student_id ||
+          item.studentId ||
+          item.enrollment_id ||
+          item.enrollmentId ||
+          ""
+      );
+
+      const senderRole = String(
+        item.sender_role ||
+          item.senderRole ||
+          item.role ||
+          ""
+      ).toLowerCase();
+
+      const senderNameValue = String(
+        item.sender_name ||
+          item.senderName ||
+          item.name ||
+          ""
+      ).trim().toLowerCase();
+
+      const isOwnMessage =
+        item.isMine === true ||
+        Boolean(
+          senderId &&
+            studentReference &&
+            senderId === String(studentReference)
+        ) ||
+        (senderRole === "student" &&
+          senderNameValue === String(studentName).trim().toLowerCase());
+
+      if (!chatPanelOpenRef.current && !isOwnMessage) {
+        setUnreadMessages((count) => count + 1);
+      }
+    },
+    [studentReference, studentName]
+  );
 
   const applyWhiteboardImage = useCallback((image) => {
     if (!image || !mountedRef.current) return;
@@ -858,8 +956,12 @@ function StudentLiveClassroom() {
             "items",
           ]);
 
-          setMessages((previous) =>
-            mergeUnique(previous, list, getMessageId).sort(
+          setMessages((previous) => {
+            const merged = mergeUnique(
+              previous,
+              list,
+              getMessageId
+            ).sort(
               (a, b) =>
                 new Date(
                   a.created_at || a.createdAt || 0
@@ -867,8 +969,11 @@ function StudentLiveClassroom() {
                 new Date(
                   b.created_at || b.createdAt || 0
                 )
-            )
-          );
+            );
+
+            messagesRef.current = merged;
+            return merged;
+          });
         }
 
         if (key === "resources") {
@@ -1095,48 +1200,88 @@ function StudentLiveClassroom() {
     };
   }, [whiteboardImage]);
 
+  // Close peer and release local microphone resources.
   const closePeer = useCallback(() => {
-    if (peerRef.current) {
-      peerRef.current.ontrack = null;
-      peerRef.current.onicecandidate = null;
-      peerRef.current.close();
+    const peer = peerRef.current;
+
+    if (peer) {
+      peer.ontrack = null;
+      peer.onicecandidate = null;
+      peer.onconnectionstatechange = null;
+      peer.close();
       peerRef.current = null;
     }
 
     tutorSocketIdRef.current = null;
     pendingIceCandidatesRef.current = [];
+    makingAnswerRef.current = false;
     cameraStreamRef.current = null;
 
     audioStreamRef.current.getTracks().forEach((track) => {
       audioStreamRef.current.removeTrack(track);
     });
 
+    studentMicStreamRef.current?.getTracks().forEach((track) => {
+      track.stop();
+    });
+
+    studentMicStreamRef.current = null;
+    studentMicSenderRef.current = null;
+
     if (cameraVideoRef.current) {
       cameraVideoRef.current.srcObject = null;
     }
 
     if (audioRef.current) {
+      audioRef.current.pause();
       audioRef.current.srcObject = null;
     }
 
     setMediaConnected(false);
     setCameraAvailable(false);
     setAudioAvailable(false);
+    setStudentMicEnabled(false);
   }, []);
 
+  // Create a peer with bidirectional audio.
   const getOrCreatePeer = useCallback(
     (roomId) => {
       if (peerRef.current) return peerRef.current;
 
       const peer = new RTCPeerConnection(ICE_SERVERS);
 
+      // Tutor video is received by the student.
       peer.addTransceiver("video", {
         direction: "recvonly",
       });
 
-      peer.addTransceiver("audio", {
-        direction: "recvonly",
+      // Tutor audio comes to the student.
+      // Student microphone can also travel back to the tutor.
+      const audioTransceiver = peer.addTransceiver("audio", {
+        direction: "sendrecv",
       });
+
+      studentMicSenderRef.current = audioTransceiver.sender;
+
+      // If the student enabled the microphone before the tutor offer,
+      // attach that microphone to the new peer.
+      const existingMicTrack =
+        studentMicStreamRef.current
+          ?.getAudioTracks()
+          .find((track) => track.readyState === "live");
+
+      if (existingMicTrack) {
+        existingMicTrack.enabled = studentMicEnabled;
+
+        audioTransceiver.sender
+          .replaceTrack(existingMicTrack)
+          .catch((error) => {
+            console.error(
+              "Unable to attach student microphone:",
+              error
+            );
+          });
+      }
 
       peer.ontrack = (event) => {
         const track = event.track;
@@ -1177,20 +1322,51 @@ function StudentLiveClassroom() {
           setAudioAvailable(true);
           setMediaConnected(true);
 
+          // The audio effect handles playback using the latest
+          // audioEnabled state, avoiding stale React state closures.
           if (audioRef.current) {
-            audioRef.current.srcObject =
-              audioStreamRef.current;
+            audioRef.current.srcObject = audioStreamRef.current;
+            audioRef.current.muted = !audioEnabled;
+            audioRef.current.volume = 1;
 
-            audioRef.current.play().catch(() => {
-              setAudioEnabled(false);
-            });
+            if (audioEnabled) {
+              audioRef.current.play().catch((error) => {
+                console.warn(
+                  "Unable to play tutor audio:",
+                  error
+                );
+              });
+            }
           }
+
+          track.onmute = () => {
+            console.log("Tutor audio track is temporarily muted.");
+          };
+
+          track.onunmute = () => {
+            setAudioAvailable(true);
+
+            if (audioRef.current) {
+              audioRef.current.srcObject = audioStreamRef.current;
+              audioRef.current.muted = !audioEnabled;
+              audioRef.current.volume = 1;
+
+              if (audioEnabled) {
+                audioRef.current.play().catch(() => {});
+              }
+            }
+          };
 
           track.onended = () => {
             audioStreamRef.current.removeTrack(track);
 
             setAudioAvailable(
-              audioStreamRef.current.getAudioTracks().length > 0
+              audioStreamRef.current
+                .getAudioTracks()
+                .some(
+                  (item) =>
+                    item.readyState === "live" && !item.muted
+                )
             );
           };
         }
@@ -1215,14 +1391,12 @@ function StudentLiveClassroom() {
       };
 
       peer.onconnectionstatechange = () => {
-        setMediaConnected(
-          peer.connectionState === "connected"
-        );
+        const state = peer.connectionState;
+
+        setMediaConnected(state === "connected");
 
         if (
-          ["failed", "closed", "disconnected"].includes(
-            peer.connectionState
-          )
+          ["failed", "closed", "disconnected"].includes(state)
         ) {
           setMediaConnected(false);
         }
@@ -1232,8 +1406,133 @@ function StudentLiveClassroom() {
 
       return peer;
     },
-    [attachCamera]
+    [attachCamera, studentMicEnabled, audioEnabled]
   );
+
+  // Enable the student's microphone after a deliberate click.
+  const enableStudentMicrophone = useCallback(async () => {
+    if (studentMicLoading || studentMicEnabled) return;
+
+    try {
+      setStudentMicLoading(true);
+      setStudentMicError("");
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error(
+          "Your browser does not support microphone access. Use HTTPS or localhost."
+        );
+      }
+
+      let stream = studentMicStreamRef.current;
+
+      if (
+        !stream ||
+        !stream.getAudioTracks().some(
+          (track) => track.readyState === "live"
+        )
+      ) {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: false,
+        });
+
+        studentMicStreamRef.current = stream;
+      }
+
+      const microphoneTrack = stream
+        .getAudioTracks()
+        .find((track) => track.readyState === "live");
+
+      if (!microphoneTrack) {
+        throw new Error("No active microphone was detected.");
+      }
+
+      microphoneTrack.enabled = true;
+
+      let peer = peerRef.current;
+
+      if (!peer) {
+        if (!classId) {
+          throw new Error(
+            "Join the classroom before enabling your microphone."
+          );
+        }
+
+        peer = getOrCreatePeer(classId);
+      }
+
+      let audioTransceiver = peer
+        .getTransceivers()
+        .find(
+          (transceiver) =>
+            transceiver.receiver?.track?.kind === "audio"
+        );
+
+      if (!audioTransceiver) {
+        audioTransceiver = peer.addTransceiver("audio", {
+          direction: "sendrecv",
+        });
+      }
+
+      audioTransceiver.direction = "sendrecv";
+
+      await audioTransceiver.sender.replaceTrack(
+        microphoneTrack
+      );
+
+      studentMicSenderRef.current =
+        audioTransceiver.sender;
+
+      setStudentMicEnabled(true);
+      setStudentMicError("");
+    } catch (micError) {
+      console.error("STUDENT MICROPHONE ERROR:", micError);
+
+      setStudentMicError(
+        micError.name === "NotAllowedError"
+          ? "Microphone permission was denied. Allow microphone access in your browser settings."
+          : micError.message ||
+              "Unable to activate your microphone."
+      );
+
+      setStudentMicEnabled(false);
+    } finally {
+      setStudentMicLoading(false);
+    }
+  }, [
+    studentMicLoading,
+    studentMicEnabled,
+    classId,
+    getOrCreatePeer,
+  ]);
+
+  // Mute the student's microphone without destroying the connection.
+  const disableStudentMicrophone = useCallback(() => {
+    studentMicStreamRef.current?.getAudioTracks().forEach((track) => {
+      track.enabled = false;
+    });
+
+    setStudentMicEnabled(false);
+  }, []);
+
+  const toggleStudentMicrophone = useCallback(() => {
+    if (studentMicLoading) return;
+
+    if (studentMicEnabled) {
+      disableStudentMicrophone();
+    } else {
+      enableStudentMicrophone();
+    }
+  }, [
+    studentMicEnabled,
+    studentMicLoading,
+    disableStudentMicrophone,
+    enableStudentMicrophone,
+  ]);
 
   const connectSocket = useCallback(
     (roomId) => {
@@ -1313,11 +1612,7 @@ function StudentLiveClassroom() {
       });
 
       socket.on("connect_error", (socketError) => {
-        console.error(
-          "STUDENT SOCKET ERROR:",
-          socketError
-        );
-
+        console.error("STUDENT SOCKET ERROR:", socketError);
         setSocketConnected(false);
       });
 
@@ -1341,9 +1636,10 @@ function StudentLiveClassroom() {
         socket.on(eventName, handleState);
       });
 
+      // Receive tutor WebRTC offer and return an answer.
       socket.on("webrtc:offer", async (payload) => {
         try {
-          if (!payload?.offer) return;
+          if (!payload?.offer || makingAnswerRef.current) return;
 
           const tutorId =
             payload.fromSocketId ||
@@ -1362,12 +1658,15 @@ function StudentLiveClassroom() {
 
           const peer = getOrCreatePeer(roomId);
 
-          if (
-            peer.signalingState !== "stable" &&
-            peer.signalingState !== "have-remote-offer"
-          ) {
+          if (peer.signalingState !== "stable") {
+            console.warn(
+              "Ignoring tutor offer because peer is not stable:",
+              peer.signalingState
+            );
             return;
           }
+
+          makingAnswerRef.current = true;
 
           await peer.setRemoteDescription(
             new RTCSessionDescription(payload.offer)
@@ -1395,13 +1694,15 @@ function StudentLiveClassroom() {
           socket.emit("webrtc:answer", {
             liveClassId: roomId,
             targetSocketId: tutorId,
-            answer,
+            answer: peer.localDescription,
           });
         } catch (offerError) {
           console.error(
             "STUDENT WEBRTC OFFER ERROR:",
             offerError
           );
+        } finally {
+          makingAnswerRef.current = false;
         }
       });
 
@@ -1447,15 +1748,10 @@ function StudentLiveClassroom() {
         }
 
         setPresentation(next);
-        setPresentationPage(
-          getPresentationPage(next)
-        );
+        setPresentationPage(getPresentationPage(next));
 
         setPresentationTotalPages(
-          Math.max(
-            1,
-            Number(next.total_pages || next.totalPages || 1)
-          )
+          Math.max(1, Number(next.total_pages || next.totalPages || 1))
         );
 
         setActiveStage("presentation");
@@ -1576,6 +1872,21 @@ function StudentLiveClassroom() {
 
         if (stage === "whiteboard") {
           loadWhiteboard(roomId, true);
+        }
+
+        if (payload?.presentation) {
+          setPresentation(payload.presentation);
+          setPresentationPage(
+            getPresentationPage(payload.presentation)
+          );
+          setActiveStage("presentation");
+        }
+
+        if (payload?.material || payload?.activeMaterial) {
+          setActiveMaterial(
+            payload.material || payload.activeMaterial
+          );
+          setActiveStage("material");
         }
       });
 
@@ -1859,10 +2170,7 @@ function StudentLiveClassroom() {
         ).catch(() => {});
       }
     } catch (leaveError) {
-      console.error(
-        "Leave classroom error:",
-        leaveError
-      );
+      console.error("Leave classroom error:", leaveError);
     } finally {
       joinedRef.current = false;
       joiningRef.current = false;
@@ -1870,6 +2178,7 @@ function StudentLiveClassroom() {
       setJoinedClass(false);
       setSocketConnected(false);
       setMessages([]);
+      messagesRef.current = [];
       setParticipants([]);
       setResources([]);
 
@@ -1951,11 +2260,13 @@ function StudentLiveClassroom() {
   }, [joinedClass, classId, loadClassroomData]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "end",
-    });
-  }, [messages]);
+    if (chatPanelOpen && activeTab === "chat") {
+      chatEndRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "end",
+      });
+    }
+  }, [messages, chatPanelOpen, activeTab]);
 
   useEffect(() => {
     return () => {
@@ -1974,29 +2285,49 @@ function StudentLiveClassroom() {
       audioStreamRef.current.getTracks().forEach((track) => {
         track.stop();
       });
+
+      studentMicStreamRef.current?.getTracks().forEach((track) => {
+        track.stop();
+      });
+
+      studentMicStreamRef.current = null;
+      studentMicSenderRef.current = null;
     };
   }, []);
 
-  const enableAudio = useCallback(() => {
-    audioStreamRef.current
-      .getAudioTracks()
-      .forEach((track) => {
-        track.enabled = true;
-      });
+  // This function is called directly by the speaker button.
+  // That click is important because browsers may block autoplay
+  // until the student interacts with the page.
+  const enableAudio = useCallback(async () => {
+    const audio = audioRef.current;
 
     setAudioEnabled(true);
 
-    audioRef.current?.play().catch(() => {});
+    if (!audio) return;
+
+    audio.srcObject = audioStreamRef.current;
+    audio.muted = false;
+    audio.volume = 1;
+
+    try {
+      await audio.play();
+    } catch (playError) {
+      console.warn(
+        "Tutor audio playback could not start:",
+        playError
+      );
+    }
   }, []);
 
   const disableAudio = useCallback(() => {
-    audioStreamRef.current
-      .getAudioTracks()
-      .forEach((track) => {
-        track.enabled = false;
-      });
+    const audio = audioRef.current;
 
     setAudioEnabled(false);
+
+    if (audio) {
+      audio.muted = true;
+      audio.pause();
+    }
   }, []);
 
   const isConnected = socketConnected || mediaConnected;
@@ -2145,8 +2476,14 @@ function StudentLiveClassroom() {
           </div>
         </main>
       ) : (
-        <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
-          <section className="min-w-0 p-3 md:p-5 flex flex-col">
+        <main
+          className={`flex-1 min-h-0 grid grid-cols-1 ${
+            chatPanelOpen
+              ? "lg:grid-cols-[minmax(0,1fr)_350px]"
+              : "lg:grid-cols-[minmax(0,1fr)_54px]"
+          }`}
+        >
+          <section className="min-w-0 min-h-[500px] p-3 md:p-5 flex flex-col">
             <div className="flex items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="font-bold text-sm md:text-base">
@@ -2158,25 +2495,94 @@ function StudentLiveClassroom() {
                 </p>
               </div>
 
-              <button
-                onClick={
-                  audioEnabled ? disableAudio : enableAudio
-                }
-                disabled={!audioAvailable}
-                className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-40"
-                title={
-                  audioEnabled
-                    ? "Mute tutor audio"
-                    : "Enable tutor audio"
-                }
-              >
-                {audioEnabled ? (
-                  <Volume2 className="w-5 h-5 text-blue-400" />
-                ) : (
-                  <VolumeX className="w-5 h-5 text-slate-400" />
-                )}
-              </button>
+              <div className="flex items-center gap-2">
+                {/* Tutor speaker control.
+                    This button remains enabled even before the
+                    tutor's audio track arrives. */}
+                <button
+                  type="button"
+                  onClick={
+                    audioEnabled ? disableAudio : enableAudio
+                  }
+                  className={`p-2.5 rounded-xl border transition-all ${
+                    audioEnabled
+                      ? "bg-blue-500/15 border-blue-500/30 hover:bg-blue-500/20"
+                      : "bg-white/5 border-white/10 hover:bg-white/10"
+                  }`}
+                  title={
+                    audioEnabled
+                      ? "Mute tutor audio"
+                      : audioAvailable
+                      ? "Enable tutor audio"
+                      : "Enable speaker — waiting for tutor audio"
+                  }
+                  aria-label={
+                    audioEnabled
+                      ? "Mute tutor audio"
+                      : "Enable tutor audio"
+                  }
+                >
+                  {audioEnabled ? (
+                    <Volume2 className="w-5 h-5 text-blue-400" />
+                  ) : (
+                    <VolumeX className="w-5 h-5 text-slate-400" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleStudentMicrophone}
+                  disabled={studentMicLoading}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border transition-all disabled:opacity-50 ${
+                    studentMicEnabled
+                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
+                      : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
+                  }`}
+                  title={
+                    studentMicEnabled
+                      ? "Mute your microphone"
+                      : "Unmute your microphone"
+                  }
+                >
+                  {studentMicLoading ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : studentMicEnabled ? (
+                    <Mic className="w-5 h-5" />
+                  ) : (
+                    <MicOff className="w-5 h-5" />
+                  )}
+
+                  <span className="text-xs font-semibold hidden sm:inline">
+                    {studentMicLoading
+                      ? "Connecting..."
+                      : studentMicEnabled
+                      ? "Mute"
+                      : "Unmute"}
+                  </span>
+                </button>
+              </div>
             </div>
+
+            {!audioAvailable && (
+              <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-400">
+                Waiting for your tutor's audio connection. You can
+                turn on the speaker now.
+              </div>
+            )}
+
+            {studentMicError && (
+              <div className="mb-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300 flex items-center justify-between gap-2">
+                <span>{studentMicError}</span>
+
+                <button
+                  type="button"
+                  onClick={() => setStudentMicError("")}
+                  className="text-red-300 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
 
             <div className="relative flex-1 min-h-[400px] rounded-2xl overflow-hidden bg-[#111a2c] border border-white/10">
               {stageMode === "video" && (
@@ -2259,7 +2665,12 @@ function StudentLiveClassroom() {
                   <div className="flex-1 min-h-0 flex items-center justify-center p-3">
                     {presentationUrl ? (
                       <iframe
-                        src={presentationUrl}
+                        key={`${presentationUrl}-${presentationPage}`}
+                        src={
+                          /\.pdf([?#]|$)/i.test(presentationUrl)
+                            ? `${presentationUrl.split("#")[0]}#page=${presentationPage}`
+                            : presentationUrl
+                        }
                         title="Tutor presentation"
                         className="w-full h-full rounded-lg bg-white"
                         allow="fullscreen"
@@ -2397,266 +2808,326 @@ function StudentLiveClassroom() {
             </div>
           </section>
 
-          <aside className="border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0d1525] flex flex-col min-h-[500px] lg:min-h-0">
-            <div className="grid grid-cols-3 border-b border-white/10">
-              {[
-                ["chat", MessageCircle, "Chat"],
-                ["people", Users, "People"],
-                ["resources", BookOpen, "Materials"],
-              ].map(([tab, Icon, label]) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`py-4 text-xs font-semibold flex items-center justify-center gap-2 ${
-                    activeTab === tab
-                      ? "text-blue-400 border-b-2 border-blue-500"
-                      : "text-slate-400"
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  {label}
-                </button>
-              ))}
-            </div>
+          <aside
+            className={`relative border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0d1525] flex flex-col min-h-0 transition-all duration-200 ${
+              chatPanelOpen
+                ? "min-h-[500px]"
+                : "h-14 lg:h-auto"
+            }`}
+          >
+            {!chatPanelOpen ? (
+              <button
+                type="button"
+                onClick={() => setChatPanelOpen(true)}
+                title="Open classroom panel"
+                aria-label="Open classroom panel"
+                className="relative w-full h-14 lg:h-full flex lg:flex-col items-center justify-center gap-3 lg:gap-4 bg-[#0d1525] hover:bg-[#142139] transition-colors"
+              >
+                <span className="relative flex items-center justify-center">
+                  <MessageCircle className="w-5 h-5 text-blue-400" />
 
-            {activeTab === "chat" && (
-              <div className="flex-1 min-h-0 flex flex-col">
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                  {messages.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center text-center text-slate-500">
-                      <MessageCircle className="w-10 h-10 mb-3" />
-                      <p className="text-sm">No messages yet.</p>
-                      <p className="text-xs mt-1">
-                        Send a message or ask your tutor a question.
-                      </p>
-                    </div>
-                  ) : (
-                    messages.map((item, index) => {
-                      const senderId = String(
-                        item.sender_id ||
-                          item.senderId ||
-                          item.student_id ||
-                          item.studentId ||
-                          ""
-                      );
-
-                      const isMine =
-                        senderId === String(studentReference) ||
-                        item.isMine === true;
-
-                      return (
-                        <div
-                          key={getMessageId(item) || index}
-                          className={`flex ${
-                            isMine
-                              ? "justify-end"
-                              : "justify-start"
-                          }`}
-                        >
-                          <div
-                            className={`max-w-[85%] rounded-2xl px-3 py-2 ${
-                              isMine
-                                ? "bg-blue-600 text-white rounded-br-sm"
-                                : "bg-white/5 text-slate-200 rounded-bl-sm"
-                            }`}
-                          >
-                            <p className="text-[10px] opacity-70 mb-1">
-                              {isMine
-                                ? "You"
-                                : getSenderName(item)}
-                            </p>
-
-                            <p className="text-sm break-words whitespace-pre-wrap">
-                              {getMessageText(item)}
-                            </p>
-
-                            {(item.created_at ||
-                              item.createdAt) && (
-                              <p className="text-[9px] opacity-60 mt-1 text-right">
-                                {new Date(
-                                  item.created_at ||
-                                    item.createdAt
-                                ).toLocaleTimeString([], {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
+                  {unreadMessages > 0 && (
+                    <span className="absolute -top-3 -right-3 min-w-[19px] h-[19px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center border-2 border-[#0d1525]">
+                      {unreadMessages > 99
+                        ? "99+"
+                        : unreadMessages}
+                    </span>
                   )}
+                </span>
 
-                  <div ref={chatEndRef} />
-                </div>
+                <span className="text-xs font-semibold text-slate-300 lg:[writing-mode:vertical-rl] lg:rotate-180">
+                  Chat &amp; Class
+                </span>
 
-                <form
-                  onSubmit={sendMessage}
-                  className="p-3 border-t border-white/10 flex items-center gap-2"
-                >
-                  <input
-                    value={messageInput}
-                    onChange={(event) =>
-                      setMessageInput(event.target.value)
-                    }
-                    placeholder="Ask your tutor..."
-                    className="flex-1 min-w-0 bg-white/5 border border-white/10 rounded-xl px-3 py-3 text-sm outline-none focus:border-blue-500"
-                  />
+                <ChevronRight className="hidden lg:block w-4 h-4 text-slate-500" />
+              </button>
+            ) : (
+              <>
+                <div className="flex items-center justify-between border-b border-white/10 pr-2">
+                  <div className="grid grid-cols-3 flex-1">
+                    {[
+                      ["chat", MessageCircle, "Chat"],
+                      ["people", Users, "People"],
+                      ["resources", BookOpen, "Materials"],
+                    ].map(([tab, Icon, label]) => (
+                      <button
+                        key={tab}
+                        onClick={() => setActiveTab(tab)}
+                        className={`py-4 text-xs font-semibold flex items-center justify-center gap-2 ${
+                          activeTab === tab
+                            ? "text-blue-400 border-b-2 border-blue-500"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span className="hidden sm:inline">
+                          {label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
 
                   <button
-                    type="submit"
-                    disabled={
-                      !messageInput.trim() || sendingMessage
-                    }
-                    className="w-11 h-11 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 flex items-center justify-center"
+                    type="button"
+                    onClick={() => setChatPanelOpen(false)}
+                    title="Close panel"
+                    aria-label="Close panel"
+                    className="ml-2 w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
                   >
-                    {sendingMessage ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
+                    <X className="w-4 h-4" />
                   </button>
-                </form>
-              </div>
-            )}
-
-            {activeTab === "people" && (
-              <div className="flex-1 overflow-y-auto p-4">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">
-                  In this classroom
-                </h3>
-
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-white/5 mb-3">
-                  <div className="w-10 h-10 rounded-full bg-blue-500/20 flex items-center justify-center overflow-hidden">
-                    {tutorProfileImage ? (
-                      <img
-                        src={tutorProfileImage}
-                        alt={`${tutorName} profile`}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span className="text-sm font-bold text-blue-200">
-                        {tutorInitial}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold truncate">
-                      {tutorName}
-                    </p>
-                    <p className="text-xs text-emerald-400">
-                      Tutor
-                    </p>
-                  </div>
                 </div>
 
-                {participants.map((person, index) => {
-                  const name =
-                    person.name ||
-                    person.studentName ||
-                    person.student_name ||
-                    "Student";
+                {activeTab === "chat" && (
+                  <div className="flex-1 min-h-0 flex flex-col">
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                      {messages.length === 0 ? (
+                        <div className="h-full flex flex-col items-center justify-center text-center text-slate-500">
+                          <MessageCircle className="w-10 h-10 mb-3" />
+                          <p className="text-sm">No messages yet.</p>
+                          <p className="text-xs mt-1">
+                            Send a message or ask your tutor a question.
+                          </p>
+                        </div>
+                      ) : (
+                        messages.map((item, index) => {
+                          const senderId = String(
+                            item.sender_id ||
+                              item.senderId ||
+                              item.student_id ||
+                              item.studentId ||
+                              item.enrollment_id ||
+                              item.enrollmentId ||
+                              ""
+                          );
 
-                  return (
-                    <div
-                      key={getParticipantId(person) || index}
-                      className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/5"
+                          const isMine =
+                            senderId === String(studentReference) ||
+                            item.isMine === true;
+
+                          return (
+                            <div
+                              key={getMessageId(item) || index}
+                              className={`flex ${
+                                isMine
+                                  ? "justify-end"
+                                  : "justify-start"
+                              }`}
+                            >
+                              <div
+                                className={`max-w-[85%] rounded-2xl px-3 py-2 ${
+                                  isMine
+                                    ? "bg-blue-600 text-white rounded-br-sm"
+                                    : "bg-white/5 text-slate-200 rounded-bl-sm"
+                                }`}
+                              >
+                                <p className="text-[10px] opacity-70 mb-1">
+                                  {isMine
+                                    ? "You"
+                                    : getSenderName(item)}
+                                </p>
+
+                                <p className="text-sm break-words whitespace-pre-wrap">
+                                  {getMessageText(item)}
+                                </p>
+
+                                {(item.created_at ||
+                                  item.createdAt) && (
+                                  <p className="text-[9px] opacity-60 mt-1 text-right">
+                                    {new Date(
+                                      item.created_at ||
+                                        item.createdAt
+                                    ).toLocaleTimeString([], {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+
+                      <div ref={chatEndRef} />
+                    </div>
+
+                    <form
+                      onSubmit={sendMessage}
+                      className="p-3 border-t border-white/10 flex items-center gap-2"
                     >
-                      <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-sm font-bold">
-                        {name.charAt(0).toUpperCase()}
+                      <input
+                        value={messageInput}
+                        onChange={(event) =>
+                          setMessageInput(event.target.value)
+                        }
+                        placeholder="Ask your tutor..."
+                        className="flex-1 min-w-0 bg-white/5 border border-white/10 rounded-xl px-3 py-3 text-sm outline-none focus:border-blue-500"
+                      />
+
+                      <button
+                        type="submit"
+                        disabled={
+                          !messageInput.trim() || sendingMessage
+                        }
+                        className="w-11 h-11 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 flex items-center justify-center"
+                      >
+                        {sendingMessage ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                      </button>
+                    </form>
+                  </div>
+                )}
+
+                {activeTab === "people" && (
+                  <div className="flex-1 overflow-y-auto p-4">
+                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">
+                      In this classroom
+                    </h3>
+
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-white/5 mb-3">
+                      <div className="w-10 h-10 rounded-full bg-blue-500/20 flex items-center justify-center overflow-hidden">
+                        {tutorProfileImage ? (
+                          <img
+                            src={tutorProfileImage}
+                            alt={`${tutorName} profile`}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-sm font-bold text-blue-200">
+                            {tutorInitial}
+                          </span>
+                        )}
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium truncate">
-                          {name}
+                        <p className="text-sm font-semibold truncate">
+                          {tutorName}
                         </p>
-                        <p className="text-xs text-slate-500">
-                          Student
+                        <p className="text-xs text-emerald-400">
+                          Tutor
                         </p>
                       </div>
                     </div>
-                  );
-                })}
 
-                {participants.length === 0 && (
-                  <p className="text-sm text-slate-500 text-center py-8">
-                    No other participants are listed yet.
-                  </p>
-                )}
-              </div>
-            )}
-
-            {activeTab === "resources" && (
-              <div className="flex-1 overflow-y-auto p-4">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">
-                  Shared learning materials
-                </h3>
-
-                {resources.length === 0 ? (
-                  <div className="text-center py-12 text-slate-500">
-                    <BookOpen className="w-10 h-10 mx-auto mb-3" />
-                    <p className="text-sm">
-                      No materials shared yet.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {resources.map((resource, index) => {
-                      const url = getResourceUrl(resource);
+                    {participants.map((person, index) => {
+                      const name =
+                        person.name ||
+                        person.studentName ||
+                        person.student_name ||
+                        "Student";
 
                       return (
                         <div
-                          key={
-                            resource.id ||
-                            resource._id ||
-                            index
-                          }
-                          className="p-3 rounded-xl bg-white/5 border border-white/10"
+                          key={getParticipantId(person) || index}
+                          className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/5"
                         >
-                          <div className="flex items-start gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center shrink-0">
-                              <FileText className="w-5 h-5 text-blue-400" />
-                            </div>
+                          <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-sm font-bold">
+                            {name.charAt(0).toUpperCase()}
+                          </div>
 
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-semibold break-words">
-                                {getResourceName(resource)}
-                              </p>
-
-                              <p className="text-xs text-slate-500 mt-1">
-                                {resource.type ||
-                                  resource.fileType ||
-                                  resource.resource_type ||
-                                  "Class resource"}
-                              </p>
-
-                              {url && (
-                                <a
-                                  href={url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 mt-3"
-                                >
-                                  <LinkIcon className="w-3 h-3" />
-                                  Open material
-                                </a>
-                              )}
-                            </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium truncate">
+                              {name}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              Student
+                            </p>
                           </div>
                         </div>
                       );
                     })}
+
+                    {participants.length === 0 && (
+                      <p className="text-sm text-slate-500 text-center py-8">
+                        No other participants are listed yet.
+                      </p>
+                    )}
                   </div>
                 )}
-              </div>
+
+                {activeTab === "resources" && (
+                  <div className="flex-1 overflow-y-auto p-4">
+                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">
+                      Shared learning materials
+                    </h3>
+
+                    {resources.length === 0 ? (
+                      <div className="text-center py-12 text-slate-500">
+                        <BookOpen className="w-10 h-10 mx-auto mb-3" />
+                        <p className="text-sm">
+                          No materials shared yet.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {resources.map((resource, index) => {
+                          const url = getResourceUrl(resource);
+
+                          return (
+                            <div
+                              key={
+                                resource.id ||
+                                resource._id ||
+                                index
+                              }
+                              className="p-3 rounded-xl bg-white/5 border border-white/10"
+                            >
+                              <div className="flex items-start gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center shrink-0">
+                                  <FileText className="w-5 h-5 text-blue-400" />
+                                </div>
+
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-semibold break-words">
+                                    {getResourceName(resource)}
+                                  </p>
+
+                                  <p className="text-xs text-slate-500 mt-1">
+                                    {resource.type ||
+                                      resource.fileType ||
+                                      resource.resource_type ||
+                                      "Class resource"}
+                                  </p>
+
+                                  {url && (
+                                    <a
+                                      href={url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 mt-3"
+                                    >
+                                      <LinkIcon className="w-3 h-3" />
+                                      Open material
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </aside>
         </main>
       )}
 
-      <audio ref={audioRef} autoPlay playsInline />
+      {/* Keep this audio element mounted for the whole classroom.
+          Do not set muted here: React state and the speaker button
+          control its muted property. */}
+      <audio
+        ref={audioRef}
+        autoPlay
+        playsInline
+        className="hidden"
+      />
     </div>
   );
 }

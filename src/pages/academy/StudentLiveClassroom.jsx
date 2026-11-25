@@ -60,7 +60,8 @@ const STUDENT_KEYS = [
   "scholiqen_user",
 ];
 
-const clean = (value) => (value == null ? "" : String(value).trim());
+const clean = (value) =>
+  value == null ? "" : String(value).trim();
 
 const getToken = () => {
   for (const key of TOKEN_KEYS) {
@@ -1250,29 +1251,30 @@ function StudentLiveClassroom() {
 
       const peer = new RTCPeerConnection(ICE_SERVERS);
 
-      // Tutor video is received by the student.
-      peer.addTransceiver("video", {
-        direction: "recvonly",
-      });
-
-      // Tutor audio comes to the student.
-      // Student microphone can also travel back to the tutor.
+      // Keep the same media order as the tutor:
+      // 1. Audio
+      // 2. Video
       const audioTransceiver = peer.addTransceiver("audio", {
         direction: "sendrecv",
       });
 
+      peer.addTransceiver("video", {
+        direction: "recvonly",
+      });
+
       studentMicSenderRef.current = audioTransceiver.sender;
 
-      // If the student enabled the microphone before the tutor offer,
-      // attach that microphone to the new peer.
+      // IMPORTANT:
+      // Do not overwrite existingMicTrack.enabled here.
+      // The student may have enabled the microphone before
+      // this peer was created. Overwriting it with React state
+      // can disable the microphone because that state may be stale.
       const existingMicTrack =
         studentMicStreamRef.current
           ?.getAudioTracks()
           .find((track) => track.readyState === "live");
 
       if (existingMicTrack) {
-        existingMicTrack.enabled = studentMicEnabled;
-
         audioTransceiver.sender
           .replaceTrack(existingMicTrack)
           .catch((error) => {
@@ -1322,8 +1324,6 @@ function StudentLiveClassroom() {
           setAudioAvailable(true);
           setMediaConnected(true);
 
-          // The audio effect handles playback using the latest
-          // audioEnabled state, avoiding stale React state closures.
           if (audioRef.current) {
             audioRef.current.srcObject = audioStreamRef.current;
             audioRef.current.muted = !audioEnabled;
@@ -1406,7 +1406,7 @@ function StudentLiveClassroom() {
 
       return peer;
     },
-    [attachCamera, studentMicEnabled, audioEnabled]
+    [attachCamera, audioEnabled]
   );
 
   // Enable the student's microphone after a deliberate click.
@@ -2296,8 +2296,6 @@ function StudentLiveClassroom() {
   }, []);
 
   // This function is called directly by the speaker button.
-  // That click is important because browsers may block autoplay
-  // until the student interacts with the page.
   const enableAudio = useCallback(async () => {
     const audio = audioRef.current;
 
@@ -2496,9 +2494,6 @@ function StudentLiveClassroom() {
               </div>
 
               <div className="flex items-center gap-2">
-                {/* Tutor speaker control.
-                    This button remains enabled even before the
-                    tutor's audio track arrives. */}
                 <button
                   type="button"
                   onClick={
@@ -3119,9 +3114,6 @@ function StudentLiveClassroom() {
         </main>
       )}
 
-      {/* Keep this audio element mounted for the whole classroom.
-          Do not set muted here: React state and the speaker button
-          control its muted property. */}
       <audio
         ref={audioRef}
         autoPlay

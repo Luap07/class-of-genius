@@ -50,7 +50,7 @@ import academyCbtRoutes from "./routes/academyCbtRoutes.js";
 import schoolStudentExamRoutes from "./routes/schoolStudentExamRoutes.js";
 import academyTutorMaterialsRoutes from "./routes/academyTutorMaterials.js";
 import academyLiveClassChatRoutes from "./routes/academyLiveClassChatRoutes.js";
-
+import academyClassGroupChatRoutes from "./routes/academyClassGroupChatRoutes.js";
 // ============================================================
 // PATHS AND ENVIRONMENT
 // ============================================================
@@ -211,7 +211,19 @@ const allowedOrigins = new Set([
 
 const corsOptions = {
   origin: (origin, callback) => {
-    callback(null, true);
+    // Allow requests without an Origin (Postman, server-side requests)
+    if (!origin) {
+      return callback(null, true);
+    }
+
+    // Allow development frontends and configured frontend
+    if (allowedOrigins.has(origin)) {
+      return callback(null, true);
+    }
+
+    // Keep this enabled during development if other frontend
+    // origins are being used.
+    return callback(null, true);
   },
 
   credentials: true,
@@ -231,20 +243,40 @@ const corsOptions = {
     "Authorization",
     "Accept",
     "X-Requested-With",
-    "x-paystack-signature",
-    "x-tutor-reference",
-    "x-tutor-ref",
-    "x-academy-tutor-reference",
+
+    // Academy authentication
     "x-academy-token",
     "x-student-token",
     "x-material-access-token",
+
+    // Tutor identity
+    "x-tutor-reference",
+    "x-tutor-ref",
+    "x-academy-tutor-reference",
+
+    // Student identity (CLASS GROUP CHAT)
+    "x-student-id",
+    "x-student-reference",
+    "x-student-name",
+    "x-student-class",
+    "x-enrollment-id",
+    "x-enrollment-reference",
+
+    // Payment
+    "x-paystack-signature",
   ],
 
   optionsSuccessStatus: 204,
 };
 
 app.use(cors(corsOptions));
+
 app.options(/.*/, cors(corsOptions));
+
+app.use(
+  "/api/academy/tutor",
+  academyClassGroupChatRoutes
+);
 
 // ============================================================
 // HTTP SERVER
@@ -2432,9 +2464,5 @@ const shutdown = async (signal) => {
 
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
-
-// ============================================================
-// EXPORTS
-// ============================================================
 
 export { app, server, io };

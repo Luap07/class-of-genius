@@ -245,7 +245,6 @@ const getPanelIcon = (panel) => {
 
 /* =========================================================
    REMOTE VIDEO
-   Video is muted because audio is played separately.
 ========================================================= */
 
 const RemoteVideoTile = ({ stream, socketId }) => {
@@ -284,7 +283,6 @@ const RemoteVideoTile = ({ stream, socketId }) => {
 
 /* =========================================================
    REMOTE AUDIO PLAYER
-   One player per student.
 ========================================================= */
 
 const RemoteAudioPlayer = ({ stream, socketId }) => {
@@ -370,8 +368,6 @@ const TutorLiveClassroom = () => {
   const pollingRef = useRef(null);
 
   const offerLocksRef = useRef(new Set());
-
-  // Keep one stable stream for each student's incoming tracks.
   const remoteMediaStreamsRef = useRef(new Map());
 
   const [classroom, setClassroom] = useState(null);
@@ -425,7 +421,6 @@ const TutorLiveClassroom = () => {
     );
   }, []);
 
-  // Merge audio/video tracks rather than replacing the stream.
   const handleStudentTrack = useCallback(
     (socketId, event) => {
       if (!socketId || !event?.track) return;
@@ -626,6 +621,7 @@ const TutorLiveClassroom = () => {
 
   /* =======================================================
      OUTGOING MEDIA TRACKS
+     FIX: microphoneStream is independent of cameraStream.
   ======================================================= */
 
   const getOutgoingTracks = useCallback(() => {
@@ -634,17 +630,37 @@ const TutorLiveClassroom = () => {
     if (!media) return [];
 
     const cameraStream = media.cameraStream;
+    const microphoneStream = media.microphoneStream;
     const screenStream = media.screenStream;
 
     const videoTrack =
-      screenStream?.getVideoTracks()?.[0] ||
-      cameraStream?.getVideoTracks()?.[0];
+      screenStream?.getVideoTracks()?.find(
+        (track) => track.readyState === "live"
+      ) ||
+      cameraStream?.getVideoTracks()?.find(
+        (track) => track.readyState === "live"
+      );
 
     const audioTrack =
-      cameraStream?.getAudioTracks()?.[0] ||
-      screenStream?.getAudioTracks()?.[0];
+      microphoneStream?.getAudioTracks()?.find(
+        (track) => track.readyState === "live"
+      ) ||
+      cameraStream?.getAudioTracks()?.find(
+        (track) => track.readyState === "live"
+      ) ||
+      screenStream?.getAudioTracks()?.find(
+        (track) => track.readyState === "live"
+      );
 
-    return [videoTrack, audioTrack].filter(
+    console.log("TUTOR OUTGOING MEDIA:", {
+      microphoneStreamExists: Boolean(microphoneStream),
+      microphoneTrackExists: Boolean(audioTrack),
+      microphoneTrackState: audioTrack?.readyState || "missing",
+      microphoneEnabled: audioTrack?.enabled ?? false,
+      cameraTrackExists: Boolean(videoTrack),
+    });
+
+    return [audioTrack, videoTrack].filter(
       (track) => track && track.readyState === "live"
     );
   }, []);
@@ -681,6 +697,12 @@ const TutorLiveClassroom = () => {
           if (sender.track !== desired[kind]) {
             try {
               await sender.replaceTrack(desired[kind]);
+
+              console.log(
+                `TUTOR ${kind.toUpperCase()} TRACK UPDATED:`,
+                socketId,
+                desired[kind]?.readyState || "removed"
+              );
             } catch (replaceError) {
               console.error(
                 `REPLACE ${kind.toUpperCase()} TRACK ERROR:`,
@@ -699,7 +721,6 @@ const TutorLiveClassroom = () => {
         }
       }
 
-      // A new m-line requires renegotiation.
       if (
         addedNewTrack &&
         peer.signalingState === "stable" &&
@@ -875,9 +896,6 @@ const TutorLiveClassroom = () => {
 
       configurePeer(peer, socketId);
 
-      // Create both media directions from the beginning.
-      // This lets the student send audio even if the tutor
-      // has not enabled their own microphone yet.
       peer.addTransceiver("audio", {
         direction: "sendrecv",
       });
@@ -886,7 +904,6 @@ const TutorLiveClassroom = () => {
         direction: "sendrecv",
       });
 
-      // Attach currently available tutor media tracks.
       const tracks = getOutgoingTracks();
 
       for (const track of tracks) {
@@ -937,37 +954,42 @@ const TutorLiveClassroom = () => {
 
   /* =======================================================
      PUBLISH TUTOR MEDIA STATE
+     FIX: read the independent microphone stream.
   ======================================================= */
 
   const publishTutorMediaState = useCallback(
     (mediaOverride = null) => {
       const media = mediaOverride || mediaRef.current || {};
 
+      const microphoneTrack =
+        media.microphoneStream?.getAudioTracks?.()?.find(
+          (track) => track.readyState === "live"
+        ) ||
+        media.cameraStream?.getAudioTracks?.()?.find(
+          (track) => track.readyState === "live"
+        );
+
+      const cameraTrack =
+        media.cameraStream?.getVideoTracks?.()?.find(
+          (track) => track.readyState === "live"
+        );
+
+      const screenTrack =
+        media.screenStream?.getVideoTracks?.()?.find(
+          (track) => track.readyState === "live"
+        );
+
       const mediaState = {
         cameraEnabled: Boolean(
-          media.cameraEnabled ??
-          media.cameraOn ??
-          media.cameraStream?.getVideoTracks?.()?.some(
-            (track) => track.readyState === "live"
-          )
+          media.cameraEnabled ?? cameraTrack?.enabled
         ),
 
         microphoneEnabled: Boolean(
-          media.microphoneEnabled ??
-          media.micEnabled ??
-          media.audioEnabled ??
-          media.cameraStream?.getAudioTracks?.()?.some(
-            (track) => track.readyState === "live"
-          )
+          media.microphoneEnabled ?? microphoneTrack?.enabled
         ),
 
         screenSharing: Boolean(
-          media.screenSharing ??
-          media.isScreenSharing ??
-          media.sharingScreen ??
-          media.screenStream?.getVideoTracks?.()?.some(
-            (track) => track.readyState === "live"
-          )
+          media.screenSharing ?? screenTrack
         ),
       };
 
@@ -1135,8 +1157,6 @@ const TutorLiveClassroom = () => {
       setSocketConnected(false);
     });
 
-    /* STUDENT JOINED */
-
     socket.on("live:peer-joined", async (payload) => {
       const socketId =
         payload?.socketId ||
@@ -1182,8 +1202,6 @@ const TutorLiveClassroom = () => {
       }
     });
 
-    /* STUDENT LEFT */
-
     socket.on("live:peer-left", (payload) => {
       const socketId =
         payload?.socketId ||
@@ -1195,8 +1213,6 @@ const TutorLiveClassroom = () => {
         closePeer(socketId);
       }
     });
-
-    /* RECEIVE STUDENT ANSWER */
 
     socket.on("webrtc:answer", async (payload) => {
       try {
@@ -1232,8 +1248,6 @@ const TutorLiveClassroom = () => {
         console.error("TUTOR ANSWER ERROR:", peerError);
       }
     });
-
-    /* RECEIVE STUDENT OFFER */
 
     socket.on("webrtc:offer", async (payload) => {
       const socketId =
@@ -1287,8 +1301,7 @@ const TutorLiveClassroom = () => {
           new RTCSessionDescription(payload.offer)
         );
 
-        // Attach tutor tracks to the transceivers negotiated
-        // by the student's offer.
+        // Attach the tutor's independent microphone stream.
         const tracks = getOutgoingTracks();
 
         for (const track of tracks) {
@@ -1328,8 +1341,6 @@ const TutorLiveClassroom = () => {
       }
     });
 
-    /* RECEIVE ICE CANDIDATES */
-
     socket.on("webrtc:ice-candidate", async (payload) => {
       const socketId =
         payload?.fromSocketId ||
@@ -1345,8 +1356,6 @@ const TutorLiveClassroom = () => {
         payload.candidate
       );
     });
-
-    /* CHAT */
 
     socket.on("live:chat-message", (payload) => {
       const item =
@@ -1376,8 +1385,6 @@ const TutorLiveClassroom = () => {
         return exists ? previous : [...previous, item];
       });
     });
-
-    /* PARTICIPANT UPDATE */
 
     socket.on("live:participant-update", (payload) => {
       const participant = payload?.participant || payload;
@@ -2008,8 +2015,7 @@ const TutorLiveClassroom = () => {
   return (
     <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-[#020617] text-white">
 
-      {/* REMOTE AUDIO PLAYERS
-          Always mounted, including while using other panels. */}
+      {/* REMOTE AUDIO PLAYERS */}
 
       {Object.entries(remoteStreams).map(([socketId, stream]) => (
         <RemoteAudioPlayer
@@ -2099,7 +2105,7 @@ const TutorLiveClassroom = () => {
 
       <main className="flex min-h-0 flex-1 overflow-hidden">
 
-        {/* LEFT COLLAPSIBLE CONTROL PANEL */}
+        {/* LEFT CONTROL PANEL */}
 
         <aside
           className={`relative z-40 h-full shrink-0 border-r border-white/10 bg-[#071426] transition-[width] duration-300 ease-in-out ${

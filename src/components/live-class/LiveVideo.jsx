@@ -33,6 +33,7 @@ const LiveVideo = ({
   const screenVideoRef = useRef(null);
 
   const cameraStreamRef = useRef(null);
+  const microphoneStreamRef = useRef(null);
   const screenStreamRef = useRef(null);
 
   const cameraEnabledRef = useRef(false);
@@ -48,6 +49,7 @@ const LiveVideo = ({
   const [previewPaused, setPreviewPaused] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [microphoneBusy, setMicrophoneBusy] = useState(false);
 
   useEffect(() => {
     mediaCallbackRef.current = onMediaStreamChange;
@@ -57,9 +59,10 @@ const LiveVideo = ({
     screenCallbackRef.current = onScreenShareChange;
   }, [onScreenShareChange]);
 
-  // Send BOTH streams to the parent classroom component.
+  // Publish separate camera, microphone and screen streams.
   const notifyMediaStream = useCallback(() => {
     const cameraStream = cameraStreamRef.current;
+    const microphoneStream = microphoneStreamRef.current;
     const screenStream = screenStreamRef.current;
 
     mediaCallbackRef.current?.({
@@ -67,11 +70,15 @@ const LiveVideo = ({
       tutorReference,
 
       cameraStream,
+      microphoneStream,
       screenStream,
 
-      // Backward compatibility only.
-      // TutorLiveClassroom must use cameraStream and screenStream separately.
-      outgoingStream: screenStream || cameraStream || null,
+      // Backward compatibility for existing classroom code.
+      outgoingStream:
+        screenStream ||
+        cameraStream ||
+        microphoneStream ||
+        null,
 
       cameraEnabled: cameraEnabledRef.current,
       microphoneEnabled: microphoneEnabledRef.current,
@@ -111,8 +118,14 @@ const LiveVideo = ({
     }
   }, []);
 
+  // CAMERA: video only. Microphone is acquired separately.
   const startCamera = useCallback(async () => {
     if (cameraStreamRef.current || busy) return;
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError("Camera access is not supported by this browser.");
+      return;
+    }
 
     setBusy(true);
     setCameraError("");
@@ -124,40 +137,43 @@ const LiveVideo = ({
           height: { ideal: 720 },
           frameRate: { ideal: 30 },
         },
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: false,
       });
 
       cameraStreamRef.current = stream;
 
-      cameraEnabledRef.current = true;
-      microphoneEnabledRef.current = true;
-
-      setCameraEnabled(true);
-      setMicrophoneEnabled(true);
-
       const videoTrack = stream.getVideoTracks()[0];
-      const audioTrack = stream.getAudioTracks()[0];
 
-      if (videoTrack) videoTrack.enabled = true;
-      if (audioTrack) audioTrack.enabled = true;
+      if (videoTrack) {
+        videoTrack.enabled = true;
+
+        videoTrack.onended = () => {
+          cameraStreamRef.current = null;
+          cameraEnabledRef.current = false;
+          setCameraEnabled(false);
+
+          if (cameraVideoRef.current) {
+            cameraVideoRef.current.srcObject = null;
+          }
+
+          notifyMediaStream();
+        };
+      }
+
+      cameraEnabledRef.current = true;
+      setCameraEnabled(true);
 
       attachCameraPreview();
-
-      // Notify parent only after refs contain the actual stream.
       notifyMediaStream();
     } catch (error) {
       console.error("CAMERA START ERROR:", error);
 
       setCameraError(
         error?.name === "NotAllowedError"
-          ? "Camera or microphone permission was denied."
+          ? "Camera permission was denied. Allow camera access in your browser."
           : error?.name === "NotFoundError"
-            ? "No camera or microphone was found."
-            : error?.message || "Unable to access camera."
+            ? "No camera was found."
+            : error?.message || "Unable to access the camera."
       );
     } finally {
       setBusy(false);
@@ -177,15 +193,13 @@ const LiveVideo = ({
     cameraStreamRef.current = null;
 
     cameraEnabledRef.current = false;
-    microphoneEnabledRef.current = false;
-
     setCameraEnabled(false);
-    setMicrophoneEnabled(false);
 
     if (cameraVideoRef.current) {
       cameraVideoRef.current.srcObject = null;
     }
 
+    // Do not stop the microphone here.
     notifyMediaStream();
   }, [notifyMediaStream]);
 
@@ -199,8 +213,8 @@ const LiveVideo = ({
 
     const videoTrack = stream.getVideoTracks()[0];
 
-    if (!videoTrack) {
-      await startCamera();
+    if (!videoTrack || videoTrack.readyState !== "live") {
+      stopCamera();
       return;
     }
 
@@ -210,42 +224,99 @@ const LiveVideo = ({
     setCameraEnabled(videoTrack.enabled);
 
     notifyMediaStream();
-  }, [startCamera, notifyMediaStream]);
+  }, [startCamera, stopCamera, notifyMediaStream]);
 
-  const toggleMicrophone = useCallback(async () => {
-    let stream = cameraStreamRef.current;
+  // MICROPHONE: independent audio-only stream.
+  const startMicrophone = useCallback(async () => {
+    if (microphoneStreamRef.current || microphoneBusy) return;
 
-    if (!stream) {
-      await startCamera();
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError("Microphone access is not supported by this browser.");
       return;
     }
 
-    let audioTrack = stream.getAudioTracks()[0];
+    setMicrophoneBusy(true);
+    setCameraError("");
 
-    if (!audioTrack) {
-      try {
-        const audioStream =
-          await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            },
-          });
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
 
-        audioTrack = audioStream.getAudioTracks()[0];
+      const audioTrack = stream.getAudioTracks()[0];
 
-        if (audioTrack) {
-          stream.addTrack(audioTrack);
-        }
-      } catch (error) {
-        console.error("MICROPHONE ERROR:", error);
-        setCameraError("Unable to access the microphone.");
-        return;
+      if (!audioTrack) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw new Error("No microphone audio track was created.");
       }
+
+      audioTrack.enabled = true;
+
+      audioTrack.onended = () => {
+        microphoneStreamRef.current = null;
+        microphoneEnabledRef.current = false;
+        setMicrophoneEnabled(false);
+        notifyMediaStream();
+      };
+
+      microphoneStreamRef.current = stream;
+
+      microphoneEnabledRef.current = true;
+      setMicrophoneEnabled(true);
+
+      notifyMediaStream();
+    } catch (error) {
+      console.error("MICROPHONE START ERROR:", error);
+
+      setCameraError(
+        error?.name === "NotAllowedError"
+          ? "Microphone permission was denied. Allow microphone access in your browser."
+          : error?.name === "NotFoundError"
+            ? "No microphone was found."
+            : error?.message || "Unable to access the microphone."
+      );
+    } finally {
+      setMicrophoneBusy(false);
+    }
+  }, [microphoneBusy, notifyMediaStream]);
+
+  const stopMicrophone = useCallback(() => {
+    const stream = microphoneStreamRef.current;
+
+    if (stream) {
+      stream.getTracks().forEach((track) => {
+        track.onended = null;
+        track.stop();
+      });
     }
 
-    if (!audioTrack) return;
+    microphoneStreamRef.current = null;
+
+    microphoneEnabledRef.current = false;
+    setMicrophoneEnabled(false);
+
+    notifyMediaStream();
+  }, [notifyMediaStream]);
+
+  const toggleMicrophone = useCallback(async () => {
+    const stream = microphoneStreamRef.current;
+
+    if (!stream) {
+      await startMicrophone();
+      return;
+    }
+
+    const audioTrack = stream.getAudioTracks()[0];
+
+    if (!audioTrack || audioTrack.readyState !== "live") {
+      stopMicrophone();
+      return;
+    }
 
     audioTrack.enabled = !audioTrack.enabled;
 
@@ -253,8 +324,9 @@ const LiveVideo = ({
     setMicrophoneEnabled(audioTrack.enabled);
 
     notifyMediaStream();
-  }, [startCamera, notifyMediaStream]);
+  }, [startMicrophone, stopMicrophone, notifyMediaStream]);
 
+  // SCREEN SHARING.
   const stopScreenShare = useCallback(() => {
     const stream = screenStreamRef.current;
 
@@ -275,8 +347,6 @@ const LiveVideo = ({
     }
 
     screenCallbackRef.current?.(false);
-
-    // Tell TutorLiveClassroom that the screen stream has disappeared.
     notifyMediaStream();
   }, [notifyMediaStream]);
 
@@ -317,9 +387,6 @@ const LiveVideo = ({
       attachScreenPreview();
 
       screenCallbackRef.current?.(true);
-
-      // Both cameraStream and screenStream are now available
-      // to TutorLiveClassroom through this callback.
       notifyMediaStream();
     } catch (error) {
       if (
@@ -359,24 +426,27 @@ const LiveVideo = ({
     attachScreenPreview();
   }, [screenSharing, attachScreenPreview]);
 
-  // Publish the current media state when the classroom callback changes.
+  // Publish current media state when the parent callback changes.
   useEffect(() => {
     notifyMediaStream();
   }, [notifyMediaStream]);
 
+  // Clean up all media tracks when the component unmounts.
   useEffect(() => {
     return () => {
-      cameraStreamRef.current?.getTracks().forEach((track) => {
-        track.onended = null;
-        track.stop();
-      });
-
-      screenStreamRef.current?.getTracks().forEach((track) => {
-        track.onended = null;
-        track.stop();
+      [
+        cameraStreamRef.current,
+        microphoneStreamRef.current,
+        screenStreamRef.current,
+      ].forEach((stream) => {
+        stream?.getTracks().forEach((track) => {
+          track.onended = null;
+          track.stop();
+        });
       });
 
       cameraStreamRef.current = null;
+      microphoneStreamRef.current = null;
       screenStreamRef.current = null;
     };
   }, []);
@@ -453,6 +523,8 @@ const LiveVideo = ({
                   : cameraEnabled
                     ? "Camera active"
                     : "Camera disabled"}
+                {" · "}
+                {microphoneEnabled ? "Microphone on" : "Microphone muted"}
               </p>
             </div>
 
@@ -478,7 +550,7 @@ const LiveVideo = ({
               <button
                 type="button"
                 onClick={toggleMicrophone}
-                disabled={busy}
+                disabled={microphoneBusy}
                 title={
                   microphoneEnabled
                     ? "Mute microphone"
@@ -556,10 +628,10 @@ const LiveVideo = ({
             </div>
           )}
 
-          {busy && (
+          {(busy || microphoneBusy) && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/50">
               <div className="text-white text-xs">
-                Starting camera...
+                {busy ? "Starting camera..." : "Starting microphone..."}
               </div>
             </div>
           )}

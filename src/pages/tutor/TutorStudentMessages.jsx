@@ -1,34 +1,53 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
 import { motion } from "framer-motion";
+
 import {
   ArrowLeft,
+  Check,
   CheckCheck,
   Loader2,
   MessageCircle,
   Search,
   Send,
-  User,
+  Users,
+  UserRound,
+  ShieldCheck,
+  RefreshCw,
 } from "lucide-react";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-/*
-|--------------------------------------------------------------------------
-| Tutor reference
-|--------------------------------------------------------------------------
-*/
+const GROUP_CHAT_ENDPOINT =
+  "/api/academy/tutor/class-group/messages";
 
-function getTutorReference() {
-  const keys = [
-    "tutorReference",
-    "tutor_reference",
-    "tutor",
-    "academyTutor",
+const POLLING_INTERVAL = 4000;
+
+/* ============================================================
+   TUTOR INFORMATION
+============================================================ */
+
+function getTutorInfo() {
+  const storageKeys = [
+    "scholiqen_academy_user",
+    "scholiqen_tutor_user",
+    "academy_tutor_user",
+    "tutor_user",
     "scholiqen_user",
+    "academy_user",
+    "tutor",
   ];
 
-  for (const key of keys) {
+  let tutor = {};
+
+  for (const key of storageKeys) {
     try {
       const raw = localStorage.getItem(key);
 
@@ -37,38 +56,129 @@ function getTutorReference() {
       try {
         const parsed = JSON.parse(raw);
 
-        const reference =
-          parsed?.tutorReference ||
-          parsed?.tutor_reference ||
-          parsed?.reference ||
-          parsed?.applicationReference ||
-          parsed?.application_reference ||
-          parsed?.tutor?.reference ||
-          parsed?.tutor?.tutorReference ||
-          parsed?.user?.reference;
-
-        if (reference) {
-          return String(reference);
+        if (parsed && typeof parsed === "object") {
+          tutor = {
+            ...tutor,
+            ...parsed,
+            ...(parsed.tutor || {}),
+            ...(parsed.user || {}),
+          };
         }
       } catch {
-        return String(raw);
+        // Ignore non-JSON storage values.
       }
     } catch {
-      // Ignore localStorage errors
+      // Ignore storage errors.
+    }
+  }
+
+  const referenceKeys = [
+    "tutorReference",
+    "tutor_reference",
+    "reference",
+    "applicationReference",
+    "application_reference",
+  ];
+
+  let reference = "";
+
+  for (const key of referenceKeys) {
+    if (tutor[key]) {
+      reference = String(tutor[key]);
+      break;
+    }
+  }
+
+  // Search individual localStorage entries for reference.
+  if (!reference) {
+    for (const key of storageKeys) {
+      try {
+        const raw = localStorage.getItem(key);
+
+        if (!raw) continue;
+
+        try {
+          const parsed = JSON.parse(raw);
+
+          reference =
+            parsed?.tutorReference ||
+            parsed?.tutor_reference ||
+            parsed?.reference ||
+            parsed?.applicationReference ||
+            parsed?.application_reference ||
+            parsed?.tutor?.reference ||
+            parsed?.user?.reference ||
+            "";
+
+          if (reference) break;
+        } catch {
+          // Ignore invalid data.
+        }
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+  }
+
+  const name =
+    tutor.fullName ||
+    tutor.full_name ||
+    tutor.name ||
+    tutor.tutorName ||
+    tutor.tutor_name ||
+    [tutor.firstName, tutor.lastName]
+      .filter(Boolean)
+      .join(" ") ||
+    [tutor.first_name, tutor.last_name]
+      .filter(Boolean)
+      .join(" ") ||
+    "Tutor";
+
+  return {
+    reference: String(reference || ""),
+    name: String(name),
+    avatar:
+      tutor.avatar ||
+      tutor.profileImage ||
+      tutor.profile_image ||
+      tutor.photo ||
+      "",
+  };
+}
+
+/* ============================================================
+   AUTH TOKEN
+============================================================ */
+
+function getAcademyToken() {
+  const keys = [
+    "scholiqen_academy_token",
+    "academy_token",
+    "scholiqen_token",
+    "access_token",
+    "token",
+  ];
+
+  for (const key of keys) {
+    try {
+      const token = localStorage.getItem(key);
+
+      if (token) return token;
+    } catch {
+      // Ignore storage errors.
     }
   }
 
   return "";
 }
 
-/*
-|--------------------------------------------------------------------------
-| API helper
-|--------------------------------------------------------------------------
-*/
+/* ============================================================
+   API HELPER
+============================================================ */
 
 async function apiFetch(path, options = {}) {
-  const tutorReference = getTutorReference();
+  const tutor = getTutorInfo();
+  const token = getAcademyToken();
 
   const headers = {
     Accept: "application/json",
@@ -80,15 +190,23 @@ async function apiFetch(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  if (tutorReference) {
-    headers["x-tutor-reference"] = tutorReference;
+  if (tutor.reference) {
+    headers["x-tutor-reference"] = tutor.reference;
+    headers["x-tutor-ref"] = tutor.reference;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}${path}`,
+    {
+      ...options,
+      headers,
+      credentials: "include",
+    }
+  );
 
   const contentType =
     response.headers.get("content-type") || "";
@@ -101,7 +219,6 @@ async function apiFetch(path, options = {}) {
     const text = await response.text();
 
     data = {
-      success: response.ok,
       message: text,
     };
   }
@@ -110,141 +227,188 @@ async function apiFetch(path, options = {}) {
     throw new Error(
       data?.message ||
         data?.error ||
-        `Request failed with status ${response.status}`
+        `Request failed (${response.status})`
     );
   }
 
   return data;
 }
 
-/*
-|--------------------------------------------------------------------------
-| Normalize conversation
-|--------------------------------------------------------------------------
-*/
+/* ============================================================
+   NORMALIZE GROUP
+============================================================ */
 
-function normalizeConversation(item) {
+function normalizeGroup(item) {
+  if (!item) return null;
+
   return {
     id:
-      item?.id ||
-      item?.conversationId ||
-      item?.conversation_id,
+      item.id ||
+      item.groupId ||
+      item.group_id ||
+      item.classGroupId ||
+      item.class_group_id ||
+      "class-group",
 
-    studentId:
-      item?.studentId ||
-      item?.student_id ||
-      item?.studentReference ||
-      item?.student_reference ||
-      item?.enrollmentId ||
-      item?.enrollment_id,
-
-    studentName:
-      item?.studentName ||
-      item?.student_name ||
-      item?.name ||
-      "Student",
-
-    studentAvatar:
-      item?.studentAvatar ||
-      item?.student_avatar ||
-      item?.avatar ||
-      item?.profileImage ||
-      item?.profile_image ||
-      "",
-
-    lastMessage:
-      item?.lastMessage ||
-      item?.last_message ||
-      "",
-
-    lastMessageAt:
-      item?.lastMessageAt ||
-      item?.last_message_at ||
-      item?.updatedAt ||
-      item?.updated_at ||
-      item?.createdAt ||
-      item?.created_at ||
-      null,
-
-    unreadCount: Number(
-      item?.unreadCount ??
-        item?.unread_count ??
-        item?.unreadCountTutor ??
-        item?.unread_count_tutor ??
-        0
-    ),
+    name:
+      item.name ||
+      item.groupName ||
+      item.group_name ||
+      item.className ||
+      item.class_name ||
+      "Class Group",
 
     className:
-      item?.className ||
-      item?.class_name ||
-      item?.grade ||
+      item.className ||
+      item.class_name ||
+      item.grade ||
       "",
 
-    subject:
-      item?.subject ||
-      item?.subject_name ||
+    description:
+      item.description ||
+      item.groupDescription ||
+      item.group_description ||
+      "Class group discussion",
+
+    tutorName:
+      item.tutorName ||
+      item.tutor_name ||
+      "",
+
+    tutorReference:
+      item.tutorReference ||
+      item.tutor_reference ||
+      "",
+
+    avatar:
+      item.avatar ||
+      item.groupAvatar ||
+      item.group_avatar ||
       "",
   };
 }
 
-/*
-|--------------------------------------------------------------------------
-| Normalize message
-|--------------------------------------------------------------------------
-*/
+/* ============================================================
+   NORMALIZE MEMBER
+============================================================ */
+
+function normalizeMember(item) {
+  return {
+    id:
+      item.id ||
+      item.userId ||
+      item.user_id ||
+      item.studentId ||
+      item.student_id ||
+      item.reference ||
+      item.studentReference ||
+      item.student_reference ||
+      `${item.name || item.fullName || "member"}`,
+
+    name:
+      item.name ||
+      item.fullName ||
+      item.full_name ||
+      item.studentName ||
+      item.student_name ||
+      item.tutorName ||
+      item.tutor_name ||
+      "Member",
+
+    role:
+      String(
+        item.role ||
+          item.senderRole ||
+          item.sender_role ||
+          item.userType ||
+          item.user_type ||
+          "student"
+      ).toLowerCase(),
+
+    avatar:
+      item.avatar ||
+      item.profileImage ||
+      item.profile_image ||
+      item.photo ||
+      "",
+
+    reference:
+      item.reference ||
+      item.studentReference ||
+      item.student_reference ||
+      item.tutorReference ||
+      item.tutor_reference ||
+      "",
+  };
+}
+
+/* ============================================================
+   NORMALIZE MESSAGE
+============================================================ */
 
 function normalizeMessage(item) {
   return {
     id:
-      item?.id ||
-      item?.messageId ||
-      item?.message_id ||
+      item.id ||
+      item.messageId ||
+      item.message_id ||
+      item.uuid ||
       `${Date.now()}-${Math.random()}`,
 
-    senderType:
-      item?.senderType ||
-      item?.sender_type ||
-      item?.role ||
-      "",
-
     senderId:
-      item?.senderId ||
-      item?.sender_id ||
-      item?.senderReference ||
-      item?.sender_reference ||
+      item.senderId ||
+      item.sender_id ||
+      item.senderReference ||
+      item.sender_reference ||
+      item.userId ||
+      item.user_id ||
       "",
 
     senderName:
-      item?.senderName ||
-      item?.sender_name ||
-      "",
+      item.senderName ||
+      item.sender_name ||
+      item.name ||
+      "Member",
+
+    senderRole:
+      String(
+        item.senderRole ||
+          item.sender_role ||
+          item.senderType ||
+          item.sender_type ||
+          item.role ||
+          "student"
+      ).toLowerCase(),
 
     message:
-      item?.message ||
-      item?.content ||
-      item?.text ||
+      item.message ||
+      item.content ||
+      item.body ||
+      item.text ||
       "",
 
     createdAt:
-      item?.createdAt ||
-      item?.created_at ||
-      item?.sentAt ||
-      item?.sent_at ||
+      item.createdAt ||
+      item.created_at ||
+      item.timestamp ||
+      item.sentAt ||
+      item.sent_at ||
       null,
 
-    read:
-      item?.read ??
-      item?.isRead ??
-      item?.is_read ??
-      false,
+    status:
+      item.status ||
+      "sent",
+
+    replyTo:
+      item.replyTo ||
+      item.reply_to ||
+      null,
   };
 }
 
-/*
-|--------------------------------------------------------------------------
-| Formatting
-|--------------------------------------------------------------------------
-*/
+/* ============================================================
+   DATE / TIME
+============================================================ */
 
 function formatTime(value) {
   if (!value) return "";
@@ -261,50 +425,135 @@ function formatTime(value) {
   });
 }
 
-function formatConversationTime(value) {
-  if (!value) return "";
+function formatDate(value) {
+  if (!value) return "Today";
 
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "";
+    return "Today";
   }
 
   const now = new Date();
 
-  const sameDay =
-    date.toDateString() === now.toDateString();
+  if (date.toDateString() === now.toDateString()) {
+    return "Today";
+  }
 
-  if (sameDay) {
-    return formatTime(value);
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+
+  if (date.toDateString() === yesterday.toDateString()) {
+    return "Yesterday";
   }
 
   return date.toLocaleDateString([], {
+    weekday: "long",
     month: "short",
     day: "numeric",
   });
 }
 
-/*
-|--------------------------------------------------------------------------
-| Main component
-|--------------------------------------------------------------------------
-*/
+function getDateKey(value) {
+  if (!value) {
+    return "unknown";
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "unknown";
+  }
+
+  return date.toDateString();
+}
+
+/* ============================================================
+   ROLE HELPERS
+============================================================ */
+
+function isTutorRole(role) {
+  const value = String(role || "").toLowerCase();
+
+  return (
+    value === "tutor" ||
+    value === "teacher" ||
+    value === "admin_tutor" ||
+    value === "instructor"
+  );
+}
+
+function isSystemMessage(message) {
+  const role = String(
+    message?.senderRole || ""
+  ).toLowerCase();
+
+  return (
+    role === "system" ||
+    role === "announcement"
+  );
+}
+
+/* ============================================================
+   AVATAR
+============================================================ */
+
+function Avatar({
+  name,
+  image,
+  size = "h-10 w-10",
+  role,
+}) {
+  const tutor = isTutorRole(role);
+
+  if (image) {
+    return (
+      <img
+        src={image}
+        alt={name || "Member"}
+        className={`${size} shrink-0 rounded-full object-cover`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`${size} flex shrink-0 items-center justify-center rounded-full ${
+        tutor
+          ? "bg-cyan-500/10 text-cyan-400"
+          : "bg-slate-800 text-slate-400"
+      }`}
+    >
+      {tutor ? (
+        <ShieldCheck className="h-5 w-5" />
+      ) : (
+        <UserRound className="h-5 w-5" />
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
+   MAIN COMPONENT
+============================================================ */
 
 export default function TutorStudentMessages() {
-  const [conversations, setConversations] = useState([]);
+  const tutor = useMemo(
+    () => getTutorInfo(),
+    []
+  );
 
-  const [selectedConversation, setSelectedConversation] =
-    useState(null);
+  const [group, setGroup] = useState(null);
+
+  const [members, setMembers] = useState([]);
 
   const [messages, setMessages] = useState([]);
 
   const [messageText, setMessageText] = useState("");
 
-  const [search, setSearch] = useState("");
+  const [memberSearch, setMemberSearch] = useState("");
 
-  const [loadingConversations, setLoadingConversations] =
-    useState(true);
+  const [loading, setLoading] = useState(true);
 
   const [loadingMessages, setLoadingMessages] =
     useState(false);
@@ -313,603 +562,790 @@ export default function TutorStudentMessages() {
 
   const [error, setError] = useState("");
 
-  /*
-  |--------------------------------------------------------------------------
-  | Load conversations
-  |--------------------------------------------------------------------------
-  */
+  const [showMembers, setShowMembers] =
+    useState(false);
 
-  const loadConversations = useCallback(async () => {
-    setLoadingConversations(true);
-    setError("");
+  const [mobileChatOpen, setMobileChatOpen] =
+    useState(true);
 
-    try {
-      const response = await apiFetch(
-        "/api/academy/tutor/messages"
-      );
+  const [lastUpdated, setLastUpdated] =
+    useState(null);
 
-      const data =
-        response?.conversations ||
-        response?.threads ||
-        response?.data ||
-        [];
+  const messagesEndRef = useRef(null);
 
-      const normalized = Array.isArray(data)
-        ? data.map(normalizeConversation)
-        : [];
+  const messageInputRef = useRef(null);
 
-      setConversations(normalized);
-    } catch (err) {
-      console.error(
-        "Tutor student messages error:",
-        err
-      );
+  const initialLoadRef = useRef(true);
 
-      setError(
-        err?.message ||
-          "Failed to load student messages."
-      );
+  const sendingRef = useRef(false);
 
-      setConversations([]);
-    } finally {
-      setLoadingConversations(false);
-    }
-  }, []);
+  /* ==========================================================
+     LOAD GROUP DATA
+  ========================================================== */
 
-  useEffect(() => {
-    loadConversations();
-  }, [loadConversations]);
-
-  /*
-  |--------------------------------------------------------------------------
-  | Load conversation messages
-  |--------------------------------------------------------------------------
-  */
-
-  const loadMessages = useCallback(
-    async (conversation) => {
-      if (!conversation?.id) return;
-
-      setLoadingMessages(true);
-      setError("");
+  const loadGroupData = useCallback(
+    async ({
+      silent = false,
+    } = {}) => {
+      if (!silent) {
+        setLoading(true);
+      }
 
       try {
         const response = await apiFetch(
-          `/api/academy/tutor/messages/${encodeURIComponent(
-            conversation.id
-          )}`
+          GROUP_CHAT_ENDPOINT
         );
 
-        const data =
+        const groupData =
+          response?.group ||
+          response?.classGroup ||
+          response?.class_group ||
+          response?.data?.group ||
+          response?.data?.classGroup ||
+          null;
+
+        const memberData =
+          response?.members ||
+          response?.participants ||
+          response?.students ||
+          response?.data?.members ||
+          response?.data?.participants ||
+          [];
+
+        const messageData =
           response?.messages ||
+          response?.data?.messages ||
           response?.data ||
           [];
 
-        const normalized = Array.isArray(data)
-          ? data.map(normalizeMessage)
-          : [];
+        const normalizedGroup =
+          normalizeGroup(groupData);
 
-        setMessages(normalized);
+        const normalizedMembers =
+          Array.isArray(memberData)
+            ? memberData.map(normalizeMember)
+            : [];
+
+        const normalizedMessages =
+          Array.isArray(messageData)
+            ? messageData.map(normalizeMessage)
+            : [];
+
+        setGroup(normalizedGroup);
+
+        setMembers(normalizedMembers);
+
+        setMessages((previous) => {
+          /*
+           * During polling, preserve any temporary
+           * optimistic messages that haven't been
+           * confirmed by the server yet.
+           */
+
+          const serverIds = new Set(
+            normalizedMessages.map((message) =>
+              String(message.id)
+            )
+          );
+
+          const pendingMessages =
+            previous.filter(
+              (message) =>
+                String(message.id).startsWith(
+                  "temp-"
+                ) &&
+                !message.failed
+            );
+
+          const combined = [
+            ...normalizedMessages,
+            ...pendingMessages.filter(
+              (message) =>
+                !serverIds.has(
+                  String(message.id)
+                )
+            ),
+          ];
+
+          const unique = new Map();
+
+          combined.forEach((message) => {
+            unique.set(
+              String(message.id),
+              message
+            );
+          });
+
+          return Array.from(unique.values()).sort(
+            (a, b) => {
+              const first = new Date(
+                a.createdAt || 0
+              ).getTime();
+
+              const second = new Date(
+                b.createdAt || 0
+              ).getTime();
+
+              return first - second;
+            }
+          );
+        });
+
+        setLastUpdated(new Date());
+
+        setError("");
       } catch (err) {
         console.error(
-          "Conversation messages error:",
+          "Tutor class group chat:",
           err
         );
 
-        setError(
-          err?.message ||
-            "Failed to load this conversation."
-        );
-
-        setMessages([]);
+        if (!silent) {
+          setError(
+            err?.message ||
+              "Unable to load class group messages."
+          );
+        }
       } finally {
-        setLoadingMessages(false);
+        setLoading(false);
       }
     },
     []
   );
 
-  /*
-  |--------------------------------------------------------------------------
-  | Open conversation
-  |--------------------------------------------------------------------------
-  */
+  /* ==========================================================
+     INITIAL LOAD
+  ========================================================== */
 
-  const openConversation = async (conversation) => {
-    setSelectedConversation(conversation);
+  useEffect(() => {
+    loadGroupData();
 
-    setConversations((previous) =>
-      previous.map((item) =>
-        item.id === conversation.id
-          ? {
-              ...item,
-              unreadCount: 0,
-            }
-          : item
-      )
-    );
+    initialLoadRef.current = false;
+  }, [loadGroupData]);
 
-    await loadMessages(conversation);
-  };
+  /* ==========================================================
+     POLLING
+  ========================================================== */
 
-  /*
-  |--------------------------------------------------------------------------
-  | SEND REPLY
-  |--------------------------------------------------------------------------
-  */
+  useEffect(() => {
+    const interval = setInterval(() => {
+      loadGroupData({
+        silent: true,
+      });
+    }, POLLING_INTERVAL);
+
+    return () => clearInterval(interval);
+  }, [loadGroupData]);
+
+  /* ==========================================================
+     AUTO SCROLL
+  ========================================================== */
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "end",
+    });
+  }, [messages]);
+
+  /* ==========================================================
+     FILTER MEMBERS
+  ========================================================== */
+
+  const filteredMembers = useMemo(() => {
+    const query = memberSearch
+      .trim()
+      .toLowerCase();
+
+    if (!query) {
+      return members;
+    }
+
+    return members.filter((member) => {
+      return (
+        member.name
+          .toLowerCase()
+          .includes(query) ||
+        member.role
+          .toLowerCase()
+          .includes(query) ||
+        String(member.reference)
+          .toLowerCase()
+          .includes(query)
+      );
+    });
+  }, [members, memberSearch]);
+
+  /* ==========================================================
+     MESSAGE DATE GROUPING
+  ========================================================== */
+
+  const groupedMessages = useMemo(() => {
+    const groups = [];
+
+    let currentDate = null;
+
+    messages.forEach((message) => {
+      const dateKey = getDateKey(
+        message.createdAt
+      );
+
+      if (dateKey !== currentDate) {
+        currentDate = dateKey;
+
+        groups.push({
+          type: "date",
+          key: dateKey,
+          label: formatDate(
+            message.createdAt
+          ),
+        });
+      }
+
+      groups.push({
+        type: "message",
+        message,
+      });
+    });
+
+    return groups;
+  }, [messages]);
+
+  /* ==========================================================
+     SEND MESSAGE
+  ========================================================== */
 
   const sendMessage = async () => {
     const text = messageText.trim();
 
-    if (!text || !selectedConversation || sending) {
+    if (!text || sendingRef.current) {
       return;
     }
 
-    const conversationId =
-      selectedConversation.id;
-
-    if (!conversationId) {
-      setError(
-        "This conversation does not have a valid conversation ID."
-      );
-      return;
-    }
-
+    sendingRef.current = true;
     setSending(true);
     setError("");
 
+    const temporaryId =
+      `temp-${Date.now()}-${Math.random()}`;
+
+    const optimisticMessage = {
+      id: temporaryId,
+      senderId: tutor.reference,
+      senderName: tutor.name,
+      senderRole: "tutor",
+      message: text,
+      createdAt: new Date().toISOString(),
+      status: "sending",
+    };
+
+    setMessages((previous) => [
+      ...previous,
+      optimisticMessage,
+    ]);
+
+    setMessageText("");
+
     try {
       const response = await apiFetch(
-        `/api/academy/tutor/messages/${encodeURIComponent(
-          conversationId
-        )}`,
+        GROUP_CHAT_ENDPOINT,
         {
           method: "POST",
           body: JSON.stringify({
+            tutorReference: tutor.reference,
+            tutorName: tutor.name,
+            groupId: group?.id,
+            groupName: group?.name,
             message: text,
-            content: text,
           }),
         }
       );
 
-      /*
-      |--------------------------------------------------------------------------
-      | Backend returns the created message
-      |--------------------------------------------------------------------------
-      */
-
       const returnedMessage =
         response?.message ||
         response?.data?.message ||
-        response?.data;
+        response?.data ||
+        null;
 
       if (returnedMessage) {
         const normalized =
           normalizeMessage(returnedMessage);
 
-        /*
-        * Prevent duplicate message if backend
-        * happens to return something unexpected.
-        */
         setMessages((previous) => {
-          const exists = previous.some(
-            (item) =>
-              String(item.id) ===
-              String(normalized.id)
-          );
+          const withoutTemporary =
+            previous.filter(
+              (message) =>
+                message.id !== temporaryId
+            );
 
-          if (exists) {
-            return previous;
+          const alreadyExists =
+            withoutTemporary.some(
+              (message) =>
+                String(message.id) ===
+                String(normalized.id)
+            );
+
+          if (alreadyExists) {
+            return withoutTemporary;
           }
 
-          return [...previous, normalized];
+          return [
+            ...withoutTemporary,
+            normalized,
+          ];
         });
       } else {
-        /*
-        * If backend does not return the created
-        * message, reload the conversation.
-        */
-        await loadMessages(
-          selectedConversation
+        setMessages((previous) =>
+          previous.map((message) =>
+            message.id === temporaryId
+              ? {
+                  ...message,
+                  status: "sent",
+                }
+              : message
+          )
         );
       }
-
-      /*
-      |--------------------------------------------------------------------------
-      | Clear composer
-      |--------------------------------------------------------------------------
-      */
-
-      setMessageText("");
-
-      /*
-      |--------------------------------------------------------------------------
-      | Update conversation preview
-      |--------------------------------------------------------------------------
-      */
-
-      setConversations((previous) =>
-        previous.map((item) =>
-          item.id === conversationId
-            ? {
-                ...item,
-                lastMessage: text,
-                lastMessageAt:
-                  new Date().toISOString(),
-                unreadCount: 0,
-              }
-            : item
-        )
-      );
     } catch (err) {
       console.error(
-        "Send student message error:",
+        "Tutor send group message:",
         err
       );
 
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.id === temporaryId
+            ? {
+                  ...message,
+                  status: "failed",
+                  failed: true,
+                }
+            : message
+        )
+      );
+
+      setMessageText(text);
+
       setError(
         err?.message ||
-          "Failed to send message."
+          "Message could not be sent. Please try again."
       );
     } finally {
+      sendingRef.current = false;
       setSending(false);
+
+      messageInputRef.current?.focus();
     }
   };
 
-  /*
-  |--------------------------------------------------------------------------
-  | Enter key
-  |--------------------------------------------------------------------------
-  */
+  /* ==========================================================
+     RETRY FAILED MESSAGE
+  ========================================================== */
 
-  const handleMessageKeyDown = (event) => {
+  const retryMessage = async (message) => {
+    if (!message?.message) return;
+
+    setMessages((previous) =>
+      previous.filter(
+        (item) => item.id !== message.id
+      )
+    );
+
+    setMessageText(message.message);
+
+    setTimeout(() => {
+      messageInputRef.current?.focus();
+    }, 50);
+  };
+
+  /* ==========================================================
+     ENTER TO SEND
+  ========================================================== */
+
+  const handleKeyDown = (event) => {
     if (
       event.key === "Enter" &&
       !event.shiftKey
     ) {
       event.preventDefault();
+
       sendMessage();
     }
   };
 
-  /*
-  |--------------------------------------------------------------------------
-  | Filter conversations
-  |--------------------------------------------------------------------------
-  */
+  /* ==========================================================
+     MEMBER ROLE
+  ========================================================== */
 
-  const filteredConversations = useMemo(() => {
-    const value = search
-      .trim()
-      .toLowerCase();
-
-    if (!value) {
-      return conversations;
+  const getRoleLabel = (member) => {
+    if (isTutorRole(member.role)) {
+      return "Tutor";
     }
 
-    return conversations.filter(
-      (conversation) => {
-        return (
-          conversation.studentName
-            .toLowerCase()
-            .includes(value) ||
-          conversation.className
-            .toLowerCase()
-            .includes(value) ||
-          conversation.subject
-            .toLowerCase()
-            .includes(value) ||
-          conversation.lastMessage
-            .toLowerCase()
-            .includes(value)
-        );
-      }
-    );
-  }, [conversations, search]);
-
-  /*
-  |--------------------------------------------------------------------------
-  | Message ownership
-  |--------------------------------------------------------------------------
-  */
-
-  const isTutorMessage = (message) => {
-    const type = String(
-      message?.senderType || ""
-    ).toLowerCase();
-
-    return (
-      type === "tutor" ||
-      type === "teacher" ||
-      type === "admin_tutor"
-    );
+    return "Student";
   };
 
-  /*
-  |--------------------------------------------------------------------------
-  | Render
-  |--------------------------------------------------------------------------
-  */
+  /* ==========================================================
+     RENDER
+  ========================================================== */
 
   return (
-    <div className="min-h-screen bg-[#020617] text-white p-4 md:p-6">
+    <div className="min-h-screen bg-[#020617] p-3 text-white sm:p-4 md:p-6">
       <div className="mx-auto max-w-[1500px]">
 
         {/* PAGE HEADER */}
 
-        <div className="mb-6">
+        <div className="mb-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10">
-              <MessageCircle className="h-6 w-6 text-blue-400" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-500/10 bg-cyan-500/10">
+              <MessageCircle className="h-5 w-5 text-cyan-400" />
             </div>
 
             <div>
-              <h1 className="text-2xl font-bold">
-                Student Messages
+              <h1 className="text-xl font-bold sm:text-2xl">
+                Class Group Chat
               </h1>
 
-              <p className="text-sm text-slate-400">
-                Private messages from your students.
+              <p className="text-xs text-slate-500 sm:text-sm">
+                Communicate with your students
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => loadGroupData()}
+            disabled={loading}
+            title="Refresh messages"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-400 transition hover:bg-slate-800 hover:text-white disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${
+                loading
+                  ? "animate-spin"
+                  : ""
+              }`}
+            />
+          </button>
         </div>
 
         {/* ERROR */}
 
         {error && (
-          <div className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-            {error}
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            <span className="flex-1">
+              {error}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setError("")}
+              className="text-red-400 hover:text-white"
+            >
+              ×
+            </button>
           </div>
         )}
 
-        {/* MESSAGES */}
+        {/* MAIN CHAT */}
 
-        <div className="grid min-h-[680px] overflow-hidden rounded-2xl border border-slate-800 bg-[#0b1120] lg:grid-cols-[340px_1fr]">
+        <div className="flex h-[calc(100vh-180px)] min-h-[550px] overflow-hidden rounded-2xl border border-slate-800 bg-[#0b1120]">
 
-          {/* CONVERSATION LIST */}
+          {/* MEMBERS SIDEBAR */}
 
-          <div
-            className={`border-r border-slate-800 ${
-              selectedConversation
-                ? "hidden lg:block"
-                : "block"
-            }`}
+          <aside
+            className={`${
+              mobileChatOpen
+                ? "hidden"
+                : "flex"
+            } w-full flex-col border-r border-slate-800 md:flex md:w-[280px] lg:w-[310px]`}
           >
+
+            {/* GROUP INFO */}
+
             <div className="border-b border-slate-800 p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-cyan-500/10">
+                  <Users className="h-6 w-6 text-cyan-400" />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate text-sm font-semibold">
+                    {group?.name ||
+                      "Class Group"}
+                  </h2>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    {members.length} members
+                  </p>
+                </div>
+              </div>
+
+              {group?.description && (
+                <p className="mt-3 text-xs leading-5 text-slate-500">
+                  {group.description}
+                </p>
+              )}
+            </div>
+
+            {/* MEMBERS SEARCH */}
+
+            <div className="border-b border-slate-800 p-3">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
 
                 <input
                   type="text"
-                  value={search}
+                  value={memberSearch}
                   onChange={(event) =>
-                    setSearch(event.target.value)
+                    setMemberSearch(
+                      event.target.value
+                    )
                   }
-                  placeholder="Search students..."
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pl-10 pr-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-blue-500/50"
+                  placeholder="Search group members..."
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pl-10 pr-3 text-xs text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-500/40"
                 />
               </div>
             </div>
 
-            <div className="max-h-[600px] overflow-y-auto">
-              {loadingConversations ? (
-                <div className="flex items-center justify-center py-16">
-                  <Loader2 className="h-5 w-5 animate-spin text-blue-400" />
+            {/* MEMBER LIST */}
+
+            <div className="flex-1 overflow-y-auto">
+
+              <div className="px-4 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Group members
+                </p>
+              </div>
+
+              {loading ? (
+                <div className="flex justify-center py-12">
+                  <Loader2 className="h-5 w-5 animate-spin text-cyan-400" />
                 </div>
-              ) : filteredConversations.length === 0 ? (
-                <div className="px-6 py-16 text-center">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-800">
-                    <MessageCircle className="h-5 w-5 text-slate-500" />
-                  </div>
+              ) : filteredMembers.length ===
+                0 ? (
+                <div className="px-5 py-10 text-center">
+                  <Users className="mx-auto mb-3 h-6 w-6 text-slate-700" />
 
-                  <p className="text-sm font-medium text-slate-300">
-                    No student messages
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    Messages from students will appear here.
+                  <p className="text-xs text-slate-500">
+                    No members found
                   </p>
                 </div>
               ) : (
-                filteredConversations.map(
-                  (conversation) => {
-                    const active =
-                      selectedConversation?.id ===
-                      conversation.id;
+                filteredMembers.map(
+                  (member, index) => {
+                    const tutorMember =
+                      isTutorRole(member.role);
 
                     return (
-                      <button
-                        key={conversation.id}
-                        type="button"
-                        onClick={() =>
-                          openConversation(
-                            conversation
-                          )
-                        }
-                        className={`flex w-full gap-3 border-b border-slate-800/70 p-4 text-left transition ${
-                          active
-                            ? "bg-blue-500/10"
-                            : "hover:bg-slate-900"
-                        }`}
+                      <div
+                        key={`${member.id}-${index}`}
+                        className="flex items-center gap-3 px-4 py-3 transition hover:bg-slate-900/60"
                       >
-                        {/* AVATAR */}
-
-                        <div className="relative shrink-0">
-                          {conversation.studentAvatar ? (
-                            <img
-                              src={
-                                conversation.studentAvatar
-                              }
-                              alt={
-                                conversation.studentName
-                              }
-                              className="h-11 w-11 rounded-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-800">
-                              <User className="h-5 w-5 text-slate-500" />
-                            </div>
-                          )}
-
-                          {conversation.unreadCount >
-                            0 && (
-                            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold text-white">
-                              {conversation.unreadCount >
-                              9
-                                ? "9+"
-                                : conversation.unreadCount}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* INFO */}
+                        <Avatar
+                          name={member.name}
+                          image={member.avatar}
+                          role={member.role}
+                        />
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="truncate text-sm font-semibold text-slate-100">
-                              {conversation.studentName}
-                            </p>
-
-                            <span className="shrink-0 text-[10px] text-slate-600">
-                              {formatConversationTime(
-                                conversation.lastMessageAt
-                              )}
-                            </span>
-                          </div>
-
-                          {(conversation.className ||
-                            conversation.subject) && (
-                            <p className="mt-0.5 truncate text-[10px] text-blue-400">
-                              {conversation.className}
-
-                              {conversation.subject
-                                ? ` • ${conversation.subject}`
-                                : ""}
-                            </p>
-                          )}
+                          <p className="truncate text-sm font-medium text-slate-200">
+                            {member.name}
+                          </p>
 
                           <p
-                            className={`mt-1 truncate text-xs ${
-                              conversation.unreadCount >
-                              0
-                                ? "font-medium text-slate-300"
+                            className={`mt-0.5 text-[10px] ${
+                              tutorMember
+                                ? "text-cyan-400"
                                 : "text-slate-500"
                             }`}
                           >
-                            {conversation.lastMessage ||
-                              "No messages yet"}
+                            {getRoleLabel(member)}
                           </p>
                         </div>
-                      </button>
+
+                        {tutorMember && (
+                          <ShieldCheck className="h-4 w-4 text-cyan-500" />
+                        )}
+                      </div>
                     );
                   }
                 )
               )}
             </div>
-          </div>
+
+            {/* TUTOR PROFILE */}
+
+            <div className="border-t border-slate-800 p-3">
+              <div className="flex items-center gap-3 rounded-xl bg-slate-900/60 p-3">
+                <Avatar
+                  name={tutor.name}
+                  image={tutor.avatar}
+                  role="tutor"
+                />
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">
+                    {tutor.name}
+                  </p>
+
+                  <p className="text-[10px] text-cyan-400">
+                    You · Tutor
+                  </p>
+                </div>
+
+                <ShieldCheck className="h-4 w-4 text-cyan-400" />
+              </div>
+            </div>
+          </aside>
 
           {/* CHAT PANEL */}
 
-          <div
-            className={`flex min-h-[680px] flex-col ${
-              selectedConversation
+          <main
+            className={`${
+              mobileChatOpen
                 ? "flex"
-                : "hidden lg:flex"
-            }`}
+                : "hidden"
+            } min-w-0 flex-1 flex-col md:flex`}
           >
-            {!selectedConversation ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-500/10">
-                  <MessageCircle className="h-8 w-8 text-blue-400" />
+
+            {/* CHAT HEADER */}
+
+            <header className="flex items-center justify-between gap-3 border-b border-slate-800 px-3 py-3 sm:px-4">
+
+              <div className="flex min-w-0 items-center gap-3">
+
+                {/* MOBILE BACK */}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMobileChatOpen(false)
+                  }
+                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 md:hidden"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-500/10">
+                  <Users className="h-5 w-5 text-cyan-400" />
                 </div>
 
-                <h2 className="text-lg font-semibold">
-                  Your student messages
-                </h2>
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-semibold text-white">
+                    {group?.name ||
+                      "Class Group"}
+                  </h2>
 
-                <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
-                  Select a student conversation to view
-                  messages and reply privately.
-                </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {members.length} members
+                    {" · "}
+                    <span className="text-emerald-400">
+                      Group conversation
+                    </span>
+                  </p>
+                </div>
               </div>
-            ) : (
-              <>
-                {/* CHAT HEADER */}
 
-                <div className="flex items-center gap-3 border-b border-slate-800 p-4">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedConversation(null)
-                    }
-                    className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
-                  >
-                    <ArrowLeft className="h-5 w-5" />
-                  </button>
+              {/* MEMBER TOGGLE */}
 
-                  {selectedConversation.studentAvatar ? (
-                    <img
-                      src={
-                        selectedConversation.studentAvatar
-                      }
-                      alt={
-                        selectedConversation.studentName
-                      }
-                      className="h-10 w-10 rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-800">
-                      <User className="h-5 w-5 text-slate-500" />
-                    </div>
-                  )}
+              <button
+                type="button"
+                onClick={() =>
+                  setShowMembers(
+                    (previous) => !previous
+                  )
+                }
+                className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition ${
+                  showMembers
+                    ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-400"
+                    : "border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
+                }`}
+              >
+                <Users className="h-4 w-4" />
 
-                  <div className="min-w-0">
-                    <h2 className="truncate text-sm font-semibold">
-                      {selectedConversation.studentName}
-                    </h2>
+                <span className="hidden sm:inline">
+                  Members
+                </span>
 
-                    <p className="truncate text-xs text-slate-500">
-                      {selectedConversation.className ||
-                        "Student"}
+                <span>
+                  {members.length}
+                </span>
+              </button>
+            </header>
 
-                      {selectedConversation.subject
-                        ? ` • ${selectedConversation.subject}`
-                        : ""}
-                    </p>
-                  </div>
-                </div>
+            {/* MESSAGE AREA + OPTIONAL MEMBER PANEL */}
 
-                {/* MESSAGES */}
+            <div className="flex min-h-0 flex-1">
 
-                <div className="flex-1 space-y-4 overflow-y-auto p-4 md:p-6">
-                  {loadingMessages ? (
+              {/* MESSAGES */}
+
+              <div className="flex min-w-0 flex-1 flex-col">
+
+                <div className="flex-1 space-y-3 overflow-y-auto px-3 py-4 sm:px-5 sm:py-5">
+
+                  {loading &&
+                  messages.length === 0 ? (
                     <div className="flex h-full items-center justify-center">
-                      <Loader2 className="h-6 w-6 animate-spin text-blue-400" />
+                      <Loader2 className="h-6 w-6 animate-spin text-cyan-400" />
                     </div>
                   ) : messages.length === 0 ? (
-                    <div className="flex h-full flex-col items-center justify-center text-center">
-                      <MessageCircle className="mb-3 h-8 w-8 text-slate-700" />
+                    <div className="flex h-full flex-col items-center justify-center px-5 text-center">
+                      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-500/10">
+                        <MessageCircle className="h-8 w-8 text-cyan-400" />
+                      </div>
 
-                      <p className="text-sm text-slate-500">
-                        No messages in this conversation yet.
+                      <h3 className="text-sm font-semibold text-slate-300">
+                        No messages yet
+                      </h3>
+
+                      <p className="mt-2 max-w-xs text-xs leading-5 text-slate-500">
+                        Start the conversation with your students. Messages sent here are visible to everyone in this group.
                       </p>
                     </div>
                   ) : (
-                    messages.map((message) => {
-                      const tutorMessage =
-                        isTutorMessage(message);
+                    groupedMessages.map(
+                      (item, index) => {
+                        if (
+                          item.type === "date"
+                        ) {
+                          return (
+                            <div
+                              key={`date-${item.key}-${index}`}
+                              className="flex justify-center py-2"
+                            >
+                              <span className="rounded-full border border-slate-800 bg-slate-900 px-3 py-1 text-[10px] text-slate-500">
+                                {item.label}
+                              </span>
+                            </div>
+                          );
+                        }
 
-                      return (
-                        <div
-                          key={message.id}
-                          className={`flex ${
-                            tutorMessage
-                              ? "justify-end"
-                              : "justify-start"
-                          }`}
-                        >
+                        const message =
+                          item.message;
+
+                        const tutorMessage =
+                          isTutorRole(
+                            message.senderRole
+                          );
+
+                        const systemMessage =
+                          isSystemMessage(
+                            message
+                          );
+
+                        const failed =
+                          message.status ===
+                            "failed" ||
+                          message.failed;
+
+                        const pending =
+                          message.status ===
+                          "sending";
+
+                        return (
                           <motion.div
+                            key={message.id}
                             initial={{
                               opacity: 0,
                               y: 5,
@@ -918,86 +1354,258 @@ export default function TutorStudentMessages() {
                               opacity: 1,
                               y: 0,
                             }}
-                            className={`max-w-[80%] rounded-2xl px-4 py-3 ${
+                            className={`flex ${
                               tutorMessage
-                                ? "rounded-br-md bg-blue-600 text-white"
-                                : "rounded-bl-md bg-slate-800 text-slate-200"
+                                ? "justify-end"
+                                : "justify-start"
                             }`}
                           >
-                            <p className="whitespace-pre-wrap text-sm leading-6">
-                              {message.message}
-                            </p>
-
-                            <div
-                              className={`mt-1.5 flex items-center justify-end gap-1 text-[10px] ${
-                                tutorMessage
-                                  ? "text-blue-100/70"
-                                  : "text-slate-500"
-                              }`}
-                            >
-                              <span>
-                                {formatTime(
-                                  message.createdAt
+                            {systemMessage ? (
+                              <div className="mx-auto max-w-[90%] rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2 text-center text-xs text-slate-500">
+                                {message.message}
+                              </div>
+                            ) : (
+                              <div
+                                className={`flex max-w-[90%] gap-2 sm:max-w-[78%] ${
+                                  tutorMessage
+                                    ? "flex-row-reverse"
+                                    : "flex-row"
+                                }`}
+                              >
+                                {!tutorMessage && (
+                                  <Avatar
+                                    name={
+                                      message.senderName
+                                    }
+                                    role={
+                                      message.senderRole
+                                    }
+                                    size="h-8 w-8"
+                                  />
                                 )}
-                              </span>
 
-                              {tutorMessage && (
-                                <CheckCheck className="h-3 w-3" />
-                              )}
-                            </div>
+                                <div className="min-w-0">
+                                  {/* SENDER NAME */}
+
+                                  <div
+                                    className={`mb-1 flex items-center gap-2 ${
+                                      tutorMessage
+                                        ? "justify-end"
+                                        : "justify-start"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`text-[10px] font-semibold ${
+                                        tutorMessage
+                                          ? "text-cyan-400"
+                                          : "text-slate-400"
+                                      }`}
+                                    >
+                                      {tutorMessage
+                                        ? "You"
+                                        : message.senderName}
+                                    </span>
+
+                                    {tutorMessage && (
+                                      <span className="rounded-full border border-cyan-500/20 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] text-cyan-400">
+                                        TUTOR
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {/* MESSAGE BUBBLE */}
+
+                                  <div
+                                    className={`rounded-2xl px-3.5 py-2.5 ${
+                                      tutorMessage
+                                        ? "rounded-br-md border border-cyan-500/10 bg-cyan-600 text-white"
+                                        : "rounded-bl-md border border-slate-800 bg-slate-800/90 text-slate-200"
+                                    }`}
+                                  >
+                                    <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                                      {message.message}
+                                    </p>
+
+                                    {/* MESSAGE FOOTER */}
+
+                                    <div
+                                      className={`mt-1.5 flex items-center justify-end gap-1.5 text-[10px] ${
+                                        tutorMessage
+                                          ? "text-cyan-100/70"
+                                          : "text-slate-500"
+                                      }`}
+                                    >
+                                      <span>
+                                        {formatTime(
+                                          message.createdAt
+                                        )}
+                                      </span>
+
+                                      {tutorMessage &&
+                                        !failed &&
+                                        !pending && (
+                                          <CheckCheck className="h-3 w-3" />
+                                        )}
+
+                                      {pending && (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* FAILED MESSAGE */}
+
+                                  {failed && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        retryMessage(
+                                          message
+                                        )
+                                      }
+                                      className={`mt-1 text-[10px] text-red-400 hover:text-red-300 ${
+                                        tutorMessage
+                                          ? "text-right"
+                                          : "text-left"
+                                      }`}
+                                    >
+                                      Failed to send · Tap to retry
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                           </motion.div>
-                        </div>
-                      );
-                    })
+                        );
+                      }
+                    )
                   )}
+
+                  <div ref={messagesEndRef} />
                 </div>
 
                 {/* COMPOSER */}
 
-                <div className="border-t border-slate-800 p-4">
-                  <div className="flex items-end gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-2">
+                <div className="border-t border-slate-800 p-3 sm:p-4">
+
+                  <div className="rounded-2xl border border-slate-800 bg-slate-950 p-2 transition focus-within:border-cyan-500/30">
+
                     <textarea
+                      ref={messageInputRef}
                       value={messageText}
                       onChange={(event) =>
                         setMessageText(
                           event.target.value
                         )
                       }
-                      onKeyDown={
-                        handleMessageKeyDown
-                      }
+                      onKeyDown={handleKeyDown}
                       rows={1}
                       disabled={sending}
-                      placeholder="Type a reply..."
-                      className="max-h-32 min-h-[42px] flex-1 resize-none bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-slate-600 disabled:opacity-50"
+                      placeholder="Message everyone in the group..."
+                      className="max-h-32 min-h-[42px] w-full resize-none bg-transparent px-2 py-2 text-sm leading-6 text-white outline-none placeholder:text-slate-600 disabled:opacity-50"
                     />
 
-                    <button
-                      type="button"
-                      onClick={sendMessage}
-                      disabled={
-                        sending ||
-                        !messageText.trim()
-                      }
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
-                      title="Send reply"
-                    >
-                      {sending ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Send className="h-4 w-4" />
-                      )}
-                    </button>
+                    <div className="flex items-center justify-between gap-2 px-1">
+
+                      <p className="text-[10px] text-slate-600">
+                        Enter to send · Shift + Enter for new line
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={sendMessage}
+                        disabled={
+                          sending ||
+                          !messageText.trim()
+                        }
+                        className="flex h-9 items-center gap-2 rounded-xl bg-cyan-600 px-3 text-xs font-medium text-white transition hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {sending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Send className="h-4 w-4" />
+                        )}
+
+                        <span>Send</span>
+                      </button>
+                    </div>
                   </div>
 
-                  <p className="mt-2 text-[10px] text-slate-600">
-                    Press Enter to send • Shift + Enter
-                    for a new line
+                  <p className="mt-2 text-center text-[10px] text-slate-600">
+                    Messages are visible to all group members.
                   </p>
                 </div>
-              </>
-            )}
-          </div>
+              </div>
+
+              {/* INLINE MEMBER PANEL */}
+
+              {showMembers && (
+                <aside className="hidden w-[230px] shrink-0 flex-col border-l border-slate-800 bg-[#080e1b] lg:flex">
+
+                  <div className="border-b border-slate-800 p-3">
+                    <h3 className="text-xs font-semibold">
+                      Group Members
+                    </h3>
+
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      {members.length} people
+                    </p>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto p-2">
+
+                    {members.map(
+                      (member, index) => (
+                        <div
+                          key={`${member.id}-${index}`}
+                          className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-slate-900"
+                        >
+                          <Avatar
+                            name={member.name}
+                            image={member.avatar}
+                            role={member.role}
+                            size="h-8 w-8"
+                          />
+
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-medium text-slate-300">
+                              {member.name}
+                            </p>
+
+                            <p
+                              className={`text-[9px] ${
+                                isTutorRole(
+                                  member.role
+                                )
+                                  ? "text-cyan-400"
+                                  : "text-slate-600"
+                              }`}
+                            >
+                              {getRoleLabel(
+                                member
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </aside>
+              )}
+            </div>
+          </main>
+        </div>
+
+        {/* LAST UPDATED */}
+
+        <div className="mt-3 flex justify-end">
+          <p className="text-[10px] text-slate-700">
+            {lastUpdated
+              ? `Last synced ${formatTime(
+                  lastUpdated
+                )}`
+              : ""}
+          </p>
         </div>
       </div>
     </div>

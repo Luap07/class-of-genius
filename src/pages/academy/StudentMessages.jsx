@@ -1,4 +1,3 @@
-
 import React, {
   useCallback,
   useEffect,
@@ -10,31 +9,36 @@ import React, {
 import {
   AlertCircle,
   ArrowLeft,
+  FileText,
   Loader2,
   MessageCircle,
+  Paperclip,
   RefreshCw,
   Search,
   Send,
   Users,
   UserRound,
   GraduationCap,
+  X,
+  Download,
 } from "lucide-react";
 
 import { motion } from "framer-motion";
 import { useOutletContext } from "react-router-dom";
 
 const API_URL = (
-  import.meta.env.VITE_API_URL ||
-  "http://localhost:5000"
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
 const MESSAGES_ENDPOINT =
   `${API_URL}/api/academy/tutor/class-group/messages`;
 
 const POLL_INTERVAL = 4000;
+const MAX_MESSAGE_LENGTH = 5000;
+const MAX_PDF_SIZE = 20 * 1024 * 1024;
 
 /* --------------------------------------------------
-   STORAGE AND AUTHENTICATION
+   STUDENT AUTHENTICATION
 -------------------------------------------------- */
 
 const getStudentToken = () => {
@@ -166,6 +170,38 @@ const getStudentClass = (student) => {
 };
 
 /* --------------------------------------------------
+   ROLE HELPERS
+-------------------------------------------------- */
+
+const getRole = (value = "") =>
+  String(value).trim().toLowerCase();
+
+const isTutorRole = (role = "") => {
+  const value = getRole(role);
+
+  return (
+    value.includes("tutor") ||
+    value.includes("teacher") ||
+    value.includes("admin") ||
+    value.includes("instructor")
+  );
+};
+
+const isStudentRole = (role = "") => {
+  const value = getRole(role);
+
+  return (
+    !isTutorRole(value) &&
+    (
+      value === "" ||
+      value.includes("student") ||
+      value.includes("learner") ||
+      value.includes("pupil")
+    )
+  );
+};
+
+/* --------------------------------------------------
    MESSAGE HELPERS
 -------------------------------------------------- */
 
@@ -177,9 +213,47 @@ const normalizeMessage = (item, index = 0) => {
     item?.sender_id ||
     item?.studentId ||
     item?.student_id ||
-    item?.tutorReference ||
-    item?.tutor_reference ||
     "";
+
+  const rawAttachment =
+    item?.attachment ||
+    item?.file ||
+    item?.document ||
+    null;
+
+  const attachment =
+    typeof rawAttachment === "string"
+      ? {
+          url: rawAttachment,
+          name:
+            rawAttachment.split("/").pop() ||
+            "PDF document",
+        }
+      : rawAttachment
+        ? {
+            url:
+              rawAttachment.url ||
+              rawAttachment.fileUrl ||
+              rawAttachment.file_url ||
+              rawAttachment.path ||
+              "",
+            name:
+              rawAttachment.name ||
+              rawAttachment.originalName ||
+              rawAttachment.original_name ||
+              rawAttachment.filename ||
+              "PDF document",
+            mimeType:
+              rawAttachment.mimeType ||
+              rawAttachment.mime_type ||
+              "application/pdf",
+            size:
+              rawAttachment.size ||
+              rawAttachment.fileSize ||
+              rawAttachment.file_size ||
+              0,
+          }
+        : null;
 
   return {
     id: String(
@@ -190,7 +264,6 @@ const normalizeMessage = (item, index = 0) => {
     ),
 
     senderId: String(senderReference),
-
     senderReference: String(senderReference),
 
     senderName:
@@ -199,7 +272,7 @@ const normalizeMessage = (item, index = 0) => {
       item?.name ||
       item?.fullName ||
       item?.full_name ||
-      "Group Member",
+      "Classmate",
 
     senderRole:
       item?.senderRole ||
@@ -215,14 +288,15 @@ const normalizeMessage = (item, index = 0) => {
       item?.body ||
       "",
 
+    attachment,
+
     createdAt:
       item?.createdAt ||
       item?.created_at ||
       item?.timestamp ||
       new Date().toISOString(),
 
-    type: item?.type || "text",
-
+    type: item?.type || (attachment ? "file" : "text"),
     pending: Boolean(item?.pending),
     failed: Boolean(item?.failed),
   };
@@ -230,7 +304,9 @@ const normalizeMessage = (item, index = 0) => {
 
 const mergeMessages = (serverMessages, currentMessages) => {
   const server = Array.isArray(serverMessages)
-    ? serverMessages.map(normalizeMessage)
+    ? serverMessages
+        .map(normalizeMessage)
+        .filter((item) => isStudentRole(item.senderRole))
     : [];
 
   const pending = currentMessages.filter(
@@ -279,6 +355,20 @@ const formatDate = (value) => {
   });
 };
 
+const formatFileSize = (bytes = 0) => {
+  const size = Number(bytes);
+
+  if (!size || Number.isNaN(size)) return "PDF";
+
+  if (size < 1024) return `${size} B`;
+
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+};
+
 const getInitials = (name = "") => {
   return String(name)
     .trim()
@@ -288,16 +378,6 @@ const getInitials = (name = "") => {
     .map((word) => word[0])
     .join("")
     .toUpperCase();
-};
-
-const isTutor = (role = "") => {
-  const value = String(role).toLowerCase();
-
-  return (
-    value.includes("tutor") ||
-    value.includes("teacher") ||
-    value.includes("admin")
-  );
 };
 
 /* --------------------------------------------------
@@ -315,11 +395,8 @@ export default function StudentMessages() {
     {};
 
   const studentToken = getStudentToken();
-
   const storedStudent = readStoredStudent();
-
-  const tokenStudent =
-    getStudentFromToken(studentToken);
+  const tokenStudent = getStudentFromToken(studentToken);
 
   const student =
     contextStudent && Object.keys(contextStudent).length
@@ -329,66 +406,54 @@ export default function StudentMessages() {
         : tokenStudent;
 
   const fallbackStudentName = getStudentName(student);
-
   const fallbackStudentClass = getStudentClass(student);
 
   const [group, setGroup] = useState(null);
-
   const [currentUser, setCurrentUser] = useState(null);
-
   const [messages, setMessages] = useState([]);
-
   const [members, setMembers] = useState([]);
 
   const [message, setMessage] = useState("");
-
+  const [selectedFile, setSelectedFile] = useState(null);
   const [search, setSearch] = useState("");
 
   const [loading, setLoading] = useState(true);
-
   const [sending, setSending] = useState(false);
-
   const [error, setError] = useState("");
 
-  const [mobileChatOpen, setMobileChatOpen] =
-    useState(false);
-
-  const [lastUpdated, setLastUpdated] =
-    useState(null);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
   const bottomRef = useRef(null);
-
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   const sendingRef = useRef(false);
-
   const loadingRef = useRef(false);
-
   const loadedRef = useRef(false);
-
   const mountedRef = useRef(true);
-
   const messageSequenceRef = useRef(0);
 
   /* --------------------------------------------------
      AUTH HEADERS
-
-     Do not send student ID, class or name as
-     authentication information. The server resolves
-     the authenticated student from the JWT.
   -------------------------------------------------- */
 
-  const getHeaders = useCallback(() => {
-    const headers = {
-      "Content-Type": "application/json",
-    };
+  const getHeaders = useCallback(
+    (isMultipart = false) => {
+      const headers = {};
 
-    if (studentToken) {
-      headers.Authorization = `Bearer ${studentToken}`;
-    }
+      if (!isMultipart) {
+        headers["Content-Type"] = "application/json";
+      }
 
-    return headers;
-  }, [studentToken]);
+      if (studentToken) {
+        headers.Authorization = `Bearer ${studentToken}`;
+      }
+
+      return headers;
+    },
+    [studentToken]
+  );
 
   /* --------------------------------------------------
      RESPONSE HANDLER
@@ -400,14 +465,24 @@ export default function StudentMessages() {
     if (!response.ok || data.success === false) {
       if (response.status === 401) {
         throw new Error(
-          "Your session has expired or your student login token is invalid. Please sign in again."
+          "Your student session has expired. Please sign in again."
         );
       }
 
       if (response.status === 403) {
         throw new Error(
           data.message ||
-          "You do not have permission to access this class group."
+          "You are not enrolled in this class group."
+        );
+      }
+
+      if (
+        response.status === 413 ||
+        response.status === 422
+      ) {
+        throw new Error(
+          data.message ||
+          "The PDF could not be uploaded. Check that it is a valid PDF under 20 MB."
         );
       }
 
@@ -422,7 +497,7 @@ export default function StudentMessages() {
   };
 
   /* --------------------------------------------------
-     LOAD CLASS GROUP AND MESSAGES
+     LOAD STUDENT CLASS GROUP
   -------------------------------------------------- */
 
   const loadGroupMessages = useCallback(
@@ -431,11 +506,9 @@ export default function StudentMessages() {
 
       if (!studentToken) {
         setLoading(false);
-
         setError(
           "Your student login token could not be found. Please sign in again."
         );
-
         return;
       }
 
@@ -446,14 +519,11 @@ export default function StudentMessages() {
       }
 
       try {
-        const response = await fetch(
-          MESSAGES_ENDPOINT,
-          {
-            method: "GET",
-            credentials: "include",
-            headers: getHeaders(),
-          }
-        );
+        const response = await fetch(MESSAGES_ENDPOINT, {
+          method: "GET",
+          credentials: "include",
+          headers: getHeaders(),
+        });
 
         const data = await readResponse(response);
 
@@ -492,11 +562,10 @@ export default function StudentMessages() {
           name:
             serverUser.name ||
             serverUser.fullName ||
+            serverUser.full_name ||
             fallbackStudentName,
 
-          role:
-            serverUser.role ||
-            "student",
+          role: "student",
         });
 
         setGroup({
@@ -525,33 +594,34 @@ export default function StudentMessages() {
 
           description:
             groupData.description ||
-            "Communicate, collaborate and learn together.",
-
-          tutorName:
-            groupData.tutorName ||
-            groupData.tutor_name ||
-            groupData.teacherName ||
-            groupData.teacher_name ||
-            "",
+            "A space for students in your class to communicate and learn together.",
         });
 
         setMessages((current) =>
           mergeMessages(rawMessages, current)
         );
 
-        setMembers(
-          Array.isArray(rawMembers)
-            ? rawMembers
-            : []
-        );
+        const studentMembers = Array.isArray(rawMembers)
+          ? rawMembers.filter((member) => {
+              const role =
+                member.role ||
+                member.senderRole ||
+                member.sender_role ||
+                member.userType ||
+                member.user_type ||
+                "student";
+
+              return isStudentRole(role);
+            })
+          : [];
+
+        setMembers(studentMembers);
 
         setLastUpdated(new Date().toISOString());
-
         setError("");
-
         loadedRef.current = true;
       } catch (err) {
-        console.error("CLASS GROUP ERROR:", err);
+        console.error("STUDENT CLASS GROUP ERROR:", err);
 
         if (mountedRef.current) {
           setError(err.message);
@@ -608,9 +678,7 @@ export default function StudentMessages() {
   }, [messages.length, mobileChatOpen]);
 
   /* --------------------------------------------------
-     CURRENT USER ID
-
-     The backend reference is authoritative.
+     CURRENT STUDENT
   -------------------------------------------------- */
 
   const currentUserReference = String(
@@ -621,15 +689,25 @@ export default function StudentMessages() {
     currentUser?.name || fallbackStudentName;
 
   /* --------------------------------------------------
-     SEARCH MEMBERS
+     FILTER CLASSMATES
   -------------------------------------------------- */
 
   const filteredMembers = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    if (!query) return members;
+    const classmates = members.filter((member) => {
+      const role =
+        member.role ||
+        member.senderRole ||
+        member.sender_role ||
+        "student";
 
-    return members.filter((member) => {
+      return isStudentRole(role);
+    });
+
+    if (!query) return classmates;
+
+    return classmates.filter((member) => {
       const name =
         member.name ||
         member.fullName ||
@@ -638,159 +716,263 @@ export default function StudentMessages() {
         member.student_name ||
         "";
 
-      const role =
-        member.role ||
-        member.senderRole ||
-        member.sender_role ||
-        "Student";
-
-      return (
-        String(name).toLowerCase().includes(query) ||
-        String(role).toLowerCase().includes(query)
-      );
+      return String(name).toLowerCase().includes(query);
     });
   }, [members, search]);
 
   /* --------------------------------------------------
-     SEND MESSAGE
+     SELECT PDF
   -------------------------------------------------- */
 
-  const sendMessage = async () => {
-    const trimmed = message.trim();
+  const handleFileSelect = (event) => {
+    const file = event.target.files?.[0];
 
-    if (!trimmed || sendingRef.current || !group) {
-      return;
-    }
+    if (!file) return;
 
-    if (!studentToken) {
-      setError(
-        "Your login session is missing. Please sign in again."
-      );
-      return;
-    }
-
-    if (trimmed.length > 5000) {
-      setError(
-        "Your message is too long. Maximum is 5,000 characters."
-      );
-      return;
-    }
-
-    sendingRef.current = true;
-    setSending(true);
     setError("");
 
-    const tempId =
-      `local-${Date.now()}-${++messageSequenceRef.current}`;
+    const isPdf =
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
 
-    const optimisticMessage = {
-      id: tempId,
-      senderId: currentUserReference,
-      senderReference: currentUserReference,
-      senderName: currentUserName,
-      senderRole: "student",
-      message: trimmed,
-      createdAt: new Date().toISOString(),
-      type: "text",
-      pending: true,
-      failed: false,
-    };
+    if (!isPdf) {
+      setError("Only PDF documents are allowed.");
+      event.target.value = "";
+      setSelectedFile(null);
+      return;
+    }
 
-    setMessages((current) => [
-      ...current,
-      optimisticMessage,
-    ]);
+    if (file.size > MAX_PDF_SIZE) {
+      setError("The PDF must not exceed 20 MB.");
+      event.target.value = "";
+      setSelectedFile(null);
+      return;
+    }
 
-    setMessage("");
+    setSelectedFile(file);
+  };
 
-    try {
-      const response = await fetch(
-        MESSAGES_ENDPOINT,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: getHeaders(),
-          body: JSON.stringify({
-            message: trimmed,
-          }),
-        }
-      );
+  const removeSelectedFile = () => {
+    setSelectedFile(null);
 
-      const data = await readResponse(response);
-
-      const savedMessage = normalizeMessage(
-        data.message ||
-        data.data ||
-        data,
-        0
-      );
-
-      setMessages((current) => {
-        const withoutTemporary = current.filter(
-          (item) => item.id !== tempId
-        );
-
-        const alreadyExists = withoutTemporary.some(
-          (item) =>
-            String(item.id) === String(savedMessage.id)
-        );
-
-        if (alreadyExists) return withoutTemporary;
-
-        return [
-          ...withoutTemporary,
-          {
-            ...savedMessage,
-            pending: false,
-            failed: false,
-          },
-        ];
-      });
-
-      setError("");
-
-      // Refresh messages from the server.
-      loadGroupMessages(false);
-    } catch (err) {
-      console.error("SEND GROUP MESSAGE ERROR:", err);
-
-      setMessages((current) =>
-        current.map((item) =>
-          item.id === tempId
-            ? {
-                ...item,
-                failed: true,
-                pending: false,
-              }
-            : item
-        )
-      );
-
-      setError(err.message);
-
-      // Restore the text so the student can retry.
-      setMessage(trimmed);
-    } finally {
-      sendingRef.current = false;
-      setSending(false);
-
-      inputRef.current?.focus();
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
     }
   };
+    
+  
+const sendMessage = async () => {
+  const trimmed = String(message || "").trim();
+  const fileToSend = selectedFile;
+
+  if (sendingRef.current) return;
+
+  if (!group) {
+    setError("Your class group is not available yet.");
+    return;
+  }
+
+  if (!trimmed && !fileToSend) {
+    setError("Type a message or attach a PDF before sending.");
+    return;
+  }
+
+  if (!studentToken) {
+    setError("Your login session is missing. Please sign in again.");
+    return;
+  }
+
+  if (trimmed.length > MAX_MESSAGE_LENGTH) {
+    setError("Your message is too long. Maximum is 5,000 characters.");
+    return;
+  }
+
+  if (fileToSend) {
+    const isPdf =
+      fileToSend.type === "application/pdf" ||
+      fileToSend.name.toLowerCase().endsWith(".pdf");
+
+    if (!isPdf) {
+      setError("Only PDF documents are allowed.");
+      return;
+    }
+
+    if (fileToSend.size > MAX_PDF_SIZE) {
+      setError("The PDF must not exceed 20 MB.");
+      return;
+    }
+  }
+
+  const messageToSend =
+    trimmed ||
+    (fileToSend
+      ? `Shared a PDF document: ${fileToSend.name}`
+      : "");
+
+  if (!messageToSend) {
+    setError("Type a message or attach a PDF before sending.");
+    return;
+  }
+
+  sendingRef.current = true;
+  setSending(true);
+  setError("");
+
+  const tempId =
+    `local-${Date.now()}-${++messageSequenceRef.current}`;
+
+  const optimisticMessage = {
+    id: tempId,
+    senderId: currentUserReference,
+    senderReference: currentUserReference,
+    senderName: currentUserName,
+    senderRole: "student",
+    message: messageToSend,
+    attachment: fileToSend
+      ? {
+          name: fileToSend.name,
+          size: fileToSend.size,
+          mimeType: "application/pdf",
+          url: "",
+        }
+      : null,
+    createdAt: new Date().toISOString(),
+    type: fileToSend ? "file" : "text",
+    pending: true,
+    failed: false,
+  };
+
+  setMessages((current) => [...current, optimisticMessage]);
+  setMessage("");
+
+  try {
+    // Always send FormData, including text-only messages.
+    const formData = new FormData();
+
+    formData.append("message", messageToSend);
+
+    if (fileToSend) {
+      formData.append(
+        "attachment",
+        fileToSend,
+        fileToSend.name
+      );
+    }
+
+    // Confirm what is actually being sent.
+    console.log("CLASS GROUP CHAT REQUEST:", {
+      endpoint: MESSAGES_ENDPOINT,
+      message: formData.get("message"),
+      attachment: formData.get("attachment"),
+      hasFile: formData.get("attachment") instanceof File,
+      fileName: fileToSend?.name || null,
+      fileSize: fileToSend?.size || null,
+    });
+
+    // Only Authorization is required.
+    // Never manually set multipart Content-Type.
+    const headers = {};
+
+    if (studentToken) {
+      headers.Authorization = `Bearer ${studentToken}`;
+    }
+
+    const response = await fetch(MESSAGES_ENDPOINT, {
+      method: "POST",
+      credentials: "include",
+      headers,
+      body: formData,
+    });
+
+    const data = await readResponse(response);
+
+    const savedMessage = normalizeMessage(
+      data.message || data.data || data,
+      0
+    );
+
+    setMessages((current) => {
+      const withoutTemporary = current.filter(
+        (item) => item.id !== tempId
+      );
+
+      if (!isStudentRole(savedMessage.senderRole)) {
+        return withoutTemporary;
+      }
+
+      const alreadyExists = withoutTemporary.some(
+        (item) =>
+          String(item.id) === String(savedMessage.id)
+      );
+
+      if (alreadyExists) return withoutTemporary;
+
+      return [
+        ...withoutTemporary,
+        {
+          ...savedMessage,
+          pending: false,
+          failed: false,
+        },
+      ];
+    });
+
+    setSelectedFile(null);
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
+    setError("");
+
+    await loadGroupMessages(false);
+  } catch (err) {
+    console.error("SEND CLASS GROUP MESSAGE ERROR:", err);
+
+    setMessages((current) =>
+      current.map((item) =>
+        item.id === tempId
+          ? {
+              ...item,
+              failed: true,
+              pending: false,
+            }
+          : item
+      )
+    );
+
+    setError(err.message || "Unable to send message.");
+
+    setMessage(trimmed);
+
+    if (fileToSend) {
+      setSelectedFile(fileToSend);
+    }
+  } finally {
+    sendingRef.current = false;
+    setSending(false);
+    inputRef.current?.focus();
+  }
+};
 
   /* --------------------------------------------------
      RETRY MESSAGE
   -------------------------------------------------- */
 
   const retryMessage = (item) => {
-    if (!item?.message || sendingRef.current) return;
+    if (!item || sendingRef.current) return;
 
-    setMessage(item.message);
+    setMessage(item.message || "");
+
+    if (item.attachment && !item.attachment.url) {
+      setError(
+        "Please select the PDF again before retrying the upload."
+      );
+    }
 
     setMessages((current) =>
       current.filter(
-        (messageItem) =>
-          messageItem.id !== item.id
+        (messageItem) => messageItem.id !== item.id
       )
     );
 
@@ -812,7 +994,7 @@ export default function StudentMessages() {
   };
 
   /* --------------------------------------------------
-     MESSAGE DATE DIVIDER
+     DATE DIVIDER
   -------------------------------------------------- */
 
   const shouldShowDate = (current, previous) => {
@@ -827,6 +1009,58 @@ export default function StudentMessages() {
     ).toDateString();
 
     return currentDate !== previousDate;
+  };
+
+  /* --------------------------------------------------
+     MESSAGE ATTACHMENT
+  -------------------------------------------------- */
+
+  const renderAttachment = (attachment) => {
+    if (!attachment) return null;
+
+    const fileName =
+      attachment.name || "PDF document";
+
+    const fileUrl = attachment.url || "";
+
+    return (
+      <div className="mt-2 flex min-w-0 items-center gap-3 rounded-xl border border-white/10 bg-black/10 p-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-400/10 text-red-300">
+          <FileText size={20} />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-semibold">
+            {fileName}
+          </p>
+
+          <p className="mt-1 text-[10px] text-current opacity-60">
+            PDF · {formatFileSize(attachment.size)}
+          </p>
+        </div>
+
+        {fileUrl ? (
+          <a
+            href={
+              fileUrl.startsWith("http")
+                ? fileUrl
+                : `${API_URL}${fileUrl.startsWith("/") ? "" : "/"}${fileUrl}`
+            }
+            target="_blank"
+            rel="noopener noreferrer"
+            download
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 transition hover:bg-white/20"
+            title="Open or download PDF"
+          >
+            <Download size={16} />
+          </a>
+        ) : (
+          <span className="text-[10px] opacity-60">
+            Uploading...
+          </span>
+        )}
+      </div>
+    );
   };
 
   /* --------------------------------------------------
@@ -854,14 +1088,12 @@ export default function StudentMessages() {
               </h1>
 
               <p className="text-xs text-slate-400 sm:text-sm">
-                Learn and collaborate with your classmates.
+                Chat and share learning materials with your classmates.
               </p>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {/* MOBILE CHAT NAVIGATION */}
-
             <button
               type="button"
               onClick={() =>
@@ -872,7 +1104,7 @@ export default function StudentMessages() {
               {mobileChatOpen ? (
                 <>
                   <Users size={15} />
-                  Members
+                  Classmates
                 </>
               ) : (
                 <>
@@ -923,19 +1155,17 @@ export default function StudentMessages() {
           </div>
         )}
 
-        {/* MAIN GROUP CHAT */}
+        {/* MAIN CHAT */}
 
         <div className="flex min-h-0 flex-1 overflow-hidden rounded-3xl border border-white/10 bg-[#071426]">
 
-          {/* MEMBERS SIDEBAR */}
+          {/* CLASSMATES SIDEBAR */}
 
           <aside
             className={`w-full shrink-0 border-r border-white/10 md:flex md:w-[300px] ${
               mobileChatOpen ? "hidden" : "flex"
             } flex-col`}
           >
-            {/* GROUP HEADER */}
-
             <div className="border-b border-white/10 p-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400/20 to-blue-500/10 text-cyan-300">
@@ -959,11 +1189,11 @@ export default function StudentMessages() {
 
               <p className="mt-3 text-xs leading-5 text-slate-500">
                 {group?.description ||
-                  "A space for your class to communicate, ask questions and work together."}
+                  "A space for students in your class to communicate, ask questions and share documents."}
               </p>
             </div>
 
-            {/* SEARCH MEMBERS */}
+            {/* SEARCH CLASSMATES */}
 
             <div className="border-b border-white/10 p-3">
               <div className="relative">
@@ -977,18 +1207,17 @@ export default function StudentMessages() {
                   onChange={(event) =>
                     setSearch(event.target.value)
                   }
-                  placeholder="Find classmates..."
+                  placeholder="Find a classmate..."
                   className="w-full rounded-xl border border-white/10 bg-[#020617] py-2.5 pl-9 pr-3 text-xs text-white outline-none focus:border-cyan-400/40"
                 />
               </div>
             </div>
-
-            {/* GROUP MEMBERS */}
+                        {/* STUDENT MEMBERS ONLY */}
 
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="flex items-center justify-between px-4 py-3">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Group Members
+                  Classmates
                 </h3>
 
                 <span className="rounded-full bg-white/5 px-2 py-1 text-[10px] text-slate-500">
@@ -1006,8 +1235,8 @@ export default function StudentMessages() {
               ) : filteredMembers.length === 0 ? (
                 <div className="px-4 py-6 text-center text-xs text-slate-500">
                   {members.length === 0
-                    ? "No group members were returned by the server."
-                    : "No members found."}
+                    ? "No classmates were returned by the server."
+                    : "No classmates found."}
                 </div>
               ) : (
                 filteredMembers.map((member, index) => {
@@ -1017,27 +1246,19 @@ export default function StudentMessages() {
                     member.full_name ||
                     member.studentName ||
                     member.student_name ||
-                    "Group Member";
-
-                  const role =
-                    member.role ||
-                    member.senderRole ||
-                    member.sender_role ||
-                    "Student";
+                    "Classmate";
 
                   const memberId = String(
                     member.reference ||
                     member.senderReference ||
                     member.sender_reference ||
+                    member.studentReference ||
+                    member.student_reference ||
                     member.id ||
                     member.studentId ||
                     member.student_id ||
-                    member.tutorReference ||
-                    member.tutor_reference ||
                     index
                   );
-
-                  const tutor = isTutor(role);
 
                   const isMe =
                     currentUserReference &&
@@ -1045,16 +1266,10 @@ export default function StudentMessages() {
 
                   return (
                     <div
-                      key={`${role}-${memberId}`}
+                      key={`student-${memberId}`}
                       className="flex items-center gap-3 px-4 py-3 transition hover:bg-white/[0.03]"
                     >
-                      <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                          tutor
-                            ? "bg-violet-400/10 text-violet-300"
-                            : "bg-cyan-400/10 text-cyan-300"
-                        }`}
-                      >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cyan-400/10 text-xs font-bold text-cyan-300">
                         {getInitials(name) || (
                           <UserRound size={16} />
                         )}
@@ -1071,14 +1286,8 @@ export default function StudentMessages() {
                           )}
                         </p>
 
-                        <p
-                          className={`mt-0.5 text-[10px] ${
-                            tutor
-                              ? "text-violet-300"
-                              : "text-slate-500"
-                          }`}
-                        >
-                          {tutor ? "Tutor" : "Classmate"}
+                        <p className="mt-0.5 text-[10px] text-slate-500">
+                          Student
                         </p>
                       </div>
                     </div>
@@ -1097,7 +1306,7 @@ export default function StudentMessages() {
                 />
 
                 <p className="text-[10px] leading-4 text-slate-500">
-                  Only students belonging to this class and their assigned tutor can participate.
+                  This conversation is for students enrolled in this class.
                 </p>
               </div>
             </div>
@@ -1158,15 +1367,13 @@ export default function StudentMessages() {
                     <div className="mt-1 flex items-center gap-2">
                       <span className="flex items-center gap-1 text-[10px] text-emerald-400">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                        Group conversation
+                        Student discussion
                       </span>
 
-                      <span className="text-slate-700">
-                        •
-                      </span>
+                      <span className="text-slate-700">•</span>
 
                       <span className="text-[10px] text-slate-500">
-                        {members.length} members
+                        {members.length} classmates
                       </span>
                     </div>
                   </div>
@@ -1181,7 +1388,7 @@ export default function StudentMessages() {
                         size={20}
                         className="mr-2 animate-spin"
                       />
-                      Loading group chat...
+                      Loading class discussion...
                     </div>
                   ) : messages.length === 0 ? (
                     <div className="flex h-full flex-col items-center justify-center text-center">
@@ -1194,7 +1401,7 @@ export default function StudentMessages() {
                       </h3>
 
                       <p className="mt-2 max-w-xs text-sm leading-6 text-slate-500">
-                        Send the first message. Discuss lessons, ask questions and help your classmates.
+                        Send a message, ask a question or share a PDF with your classmates.
                       </p>
                     </div>
                   ) : (
@@ -1205,14 +1412,10 @@ export default function StudentMessages() {
                           String(item.senderId) ===
                             currentUserReference;
 
-                        const tutor = isTutor(item.senderRole);
-
                         const previous = messages[index - 1];
 
                         return (
                           <React.Fragment key={item.id}>
-                            {/* DATE DIVIDER */}
-
                             {shouldShowDate(item, previous) && (
                               <div className="flex justify-center py-2">
                                 <span className="rounded-full border border-white/5 bg-white/[0.03] px-3 py-1 text-[10px] text-slate-500">
@@ -1220,8 +1423,6 @@ export default function StudentMessages() {
                                 </span>
                               </div>
                             )}
-
-                            {/* MESSAGE */}
 
                             <motion.div
                               initial={{
@@ -1246,50 +1447,34 @@ export default function StudentMessages() {
                                 }`}
                               >
                                 {!mine && (
-                                  <div
-                                    className={`mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                                      tutor
-                                        ? "bg-violet-400/10 text-violet-300"
-                                        : "bg-cyan-400/10 text-cyan-300"
-                                    }`}
-                                  >
+                                  <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cyan-400/10 text-[10px] font-bold text-cyan-300">
                                     {getInitials(item.senderName)}
                                   </div>
                                 )}
 
                                 <div className="min-w-0">
-                                  {/* SENDER */}
-
                                   {!mine && (
-                                    <div className="mb-1 flex items-center gap-2">
+                                    <div className="mb-1">
                                       <span className="text-[11px] font-semibold text-slate-400">
                                         {item.senderName}
                                       </span>
-
-                                      {tutor && (
-                                        <span className="rounded-md bg-violet-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-violet-300">
-                                          TUTOR
-                                        </span>
-                                      )}
                                     </div>
                                   )}
-
-                                  {/* MESSAGE BUBBLE */}
 
                                   <div
                                     className={`rounded-2xl px-3.5 py-2.5 ${
                                       mine
                                         ? "rounded-br-md bg-cyan-400 text-slate-950"
-                                        : tutor
-                                          ? "rounded-bl-md border border-violet-400/10 bg-violet-400/[0.06] text-slate-200"
-                                          : "rounded-bl-md bg-[#020617] text-slate-200"
+                                        : "rounded-bl-md bg-[#020617] text-slate-200"
                                     }`}
                                   >
-                                    <p className="whitespace-pre-wrap break-words text-sm leading-6">
-                                      {item.message}
-                                    </p>
+                                    {item.message && (
+                                      <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                                        {item.message}
+                                      </p>
+                                    )}
 
-                                    {/* TIME + STATUS */}
+                                    {renderAttachment(item.attachment)}
 
                                     <div
                                       className={`mt-1 flex items-center justify-end gap-2 text-[9px] ${
@@ -1329,11 +1514,63 @@ export default function StudentMessages() {
                   <div ref={bottomRef} />
                 </div>
 
-                {/* MESSAGE INPUT */}
+                {/* MESSAGE COMPOSER */}
 
                 <div className="border-t border-white/10 p-3 sm:p-4">
+                  {selectedFile && (
+                    <div className="mb-3 flex items-center gap-3 rounded-xl border border-cyan-400/20 bg-cyan-400/[0.06] p-3">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-400/10 text-red-300">
+                        <FileText size={18} />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-slate-200">
+                          {selectedFile.name}
+                        </p>
+
+                        <p className="mt-1 text-[10px] text-slate-500">
+                          {formatFileSize(selectedFile.size)}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={removeSelectedFile}
+                        disabled={sending}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                        title="Remove PDF"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  )}
+
                   <div className="rounded-2xl border border-white/10 bg-[#020617] p-2">
                     <div className="flex items-end gap-2">
+                      {/* PDF ATTACHMENT */}
+
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        onChange={handleFileSelect}
+                        className="hidden"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          fileInputRef.current?.click()
+                        }
+                        disabled={sending}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-cyan-300 disabled:opacity-40"
+                        title="Attach PDF"
+                      >
+                        <Paperclip size={19} />
+                      </button>
+
+                      {/* TEXT MESSAGE */}
+
                       <textarea
                         ref={inputRef}
                         value={message}
@@ -1342,20 +1579,23 @@ export default function StudentMessages() {
                         }
                         onKeyDown={handleKeyDown}
                         rows={1}
-                        maxLength={5000}
-                        placeholder="Message your classmates and tutor..."
+                        maxLength={MAX_MESSAGE_LENGTH}
+                        placeholder="Message your classmates..."
                         className="max-h-32 min-h-[42px] flex-1 resize-none bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-slate-600"
                       />
+
+                      {/* SEND */}
 
                       <button
                         type="button"
                         onClick={sendMessage}
                         disabled={
-                          !message.trim() ||
+                          (!message.trim() && !selectedFile) ||
                           sending ||
                           !group
                         }
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-400 text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+                        title="Send message"
                       >
                         {sending ? (
                           <Loader2
@@ -1371,7 +1611,7 @@ export default function StudentMessages() {
 
                   <div className="mt-2 flex items-center justify-between px-2">
                     <p className="text-[10px] text-slate-600">
-                      Enter to send · Shift + Enter for a new line
+                      Enter to send · Shift + Enter for a new line · PDF up to 20 MB
                     </p>
 
                     {lastUpdated && (

@@ -26,6 +26,7 @@ import ResetPassword from "./pages/ResetPassword";
 /* ============================================================
    SCHOLIQEN ACADEMY
 ============================================================ */
+
 import StudentLiveClassroom from "./pages/academy/StudentLiveClassroom";
 import StudentTaskSubmission from "./pages/academy/StudentTaskSubmission";
 import AcademyEnvironment from "./pages/academy/AcademyEnvironment";
@@ -39,6 +40,7 @@ import Resources from "./pages/academy/Resources";
 import Community from "./pages/academy/Community";
 import OurStory from "./pages/academy/OurStory";
 import TutorStudents from "./pages/academy/TutorStudents";
+import ClassGroupMessages from "./pages/academy/ClassGroupMessages";
 
 /* ============================================================
    STUDENT PORTAL
@@ -217,7 +219,6 @@ import ChatSupport from "./pages/support/ChatSupport";
 /* ============================================================
    DASHBOARD LAYOUT
 ============================================================ */
-
 import DashboardLayout from "./layout/DashboardLayout";
 
 /* ============================================================
@@ -253,8 +254,6 @@ const getAcademyToken = () => {
 
 /* ============================================================
    GET ACADEMY USER
-
-   Reads the canonical Academy user first, then legacy keys.
 ============================================================ */
 
 const getAcademyUser = () => {
@@ -316,9 +315,6 @@ const getAcademyUser = () => {
 
 /* ============================================================
    GET VALID TUTOR REFERENCE
-
-   A valid tutor reference must start with SQA-.
-   Never use a UUID or tutor.id as the tutor reference.
 ============================================================ */
 
 const getTutorReference = (user) => {
@@ -792,6 +788,13 @@ const AnimatedRoutes = () => {
             element={<StudentTextbooks />}
           />
 
+          {/* FIXED CLASS GROUP ROUTE */}
+
+          <Route
+            path="class-group"
+            element={<ClassGroupMessages />}
+          />
+
           <Route
             path="tasks"
             element={<StudentTasks />}
@@ -837,162 +840,7 @@ const AnimatedRoutes = () => {
             element={<StudentProfile />}
           />
         </Route>
-
-        {/* LEGACY STUDENT PORTAL URL */}
-
-        <Route
-          path="/academy/student-portal"
-          element={
-            <Navigate
-              to="/academy/student"
-              replace
-            />
-          }
-        />
-
-        {/* STUDENT TASK SUBMISSION */}
-
-        <Route
-          path="/academy/student/task/:taskId"
-          element={
-            <AcademyProtectedRoute>
-              <StudentTaskSubmission />
-            </AcademyProtectedRoute>
-          }
-        />
-
-        {/* TUTOR REGISTRATION */}
-
-        <Route
-          path="/academy/tutor-register"
-          element={
-            <PageWrapper>
-              <TutorEnrollment />
-            </PageWrapper>
-          }
-        />
-
-        {/* TUTOR LOGIN */}
-
-        <Route
-          path="/academy/login"
-          element={
-            <PageWrapper>
-              <TutorEnrollmentLogin />
-            </PageWrapper>
-          }
-        />
-
-        {/* ACADEMICS */}
-
-        <Route
-          path="/academics"
-          element={
-            <PageWrapper>
-              <Academics />
-            </PageWrapper>
-          }
-        />
-
-        {/* COMMUNITY */}
-
-        <Route
-          path="/community"
-          element={
-            <PageWrapper>
-              <Community />
-            </PageWrapper>
-          }
-        />
-
-        {/* RESOURCES */}
-
-        <Route
-          path="/resources"
-          element={
-            <PageWrapper>
-              <Resources />
-            </PageWrapper>
-          }
-        />
-
-        {/* ABOUT */}
-
-        <Route
-          path="/about"
-          element={
-            <PageWrapper>
-              <OurStory />
-            </PageWrapper>
-          }
-        />
-
-        {/* TUTOR DASHBOARD */}
-
-        <Route
-          path="/academy/tutor"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout>
-                <TutorDashboard />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
-
-        {/* TUTOR STUDENTS */}
-
-        <Route
-          path="/academy/tutor/students"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Students">
-                <TutorStudents />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
-
-        {/* TUTOR CALENDAR */}
-
-        <Route
-          path="/academy/tutor/calendar"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Calendar">
-                <TutorCalendar />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
-
-        {/* TUTOR ATTENDANCE */}
-
-        <Route
-          path="/academy/tutor/attendance"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Attendance">
-                <TutorAttendance />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
-
-        {/* TUTOR LIVE CLASSES */}
-
-        <Route
-          path="/academy/tutor/live/start"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Live Classes">
-                <TutorLiveClasses />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
-
-        {/* TUTOR LIVE CLASSROOM */}
+                {/* TUTOR LIVE CLASSROOM */}
 
         <Route
           path="/academy/tutor/live/:id"
@@ -1094,14 +942,7 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* =====================================================
-            ALL ASSIGNMENT SUBMISSIONS
-
-            This explicit route handles the sidebar link:
-            /academy/tutor/assignments/submissions
-
-            It must render the submissions landing page.
-        ===================================================== */}
+        {/* ALL ASSIGNMENT SUBMISSIONS */}
 
         <Route
           path="/academy/tutor/assignments/submissions"
@@ -1621,14 +1462,17 @@ const AnimatedRoutes = () => {
             </ProtectedRoute>
           }
         />
+
+        {/* STUDENT LIVE CLASS */}
+
         <Route
-  path="/academy/live-class/:roomCode"
-  element={
-    <AcademyProtectedRoute>
-      <StudentLiveClassroom />
-    </AcademyProtectedRoute>
-  }
-/>
+          path="/academy/live-class/:roomCode"
+          element={
+            <AcademyProtectedRoute>
+              <StudentLiveClassroom />
+            </AcademyProtectedRoute>
+          }
+        />
 
         <Route
           path="/cbt/start"

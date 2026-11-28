@@ -1,1126 +1,1722 @@
+
 import React, {
+  useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
+import { motion } from "framer-motion";
+
 import {
-  motion,
-} from "framer-motion";
+  Activity,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Clock3,
+  GraduationCap,
+  RefreshCw,
+  TrendingUp,
+  Award,
+  CalendarDays,
+  ChevronRight,
+  CircleCheck,
+  Target,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 
 import {
   useNavigate,
   useOutletContext,
 } from "react-router-dom";
 
-import {
-  Award,
-  BarChart3,
-  BookOpen,
-  CalendarDays,
-  CheckCircle2,
-  ChevronDown,
-  Clock3,
-  GraduationCap,
-  Target,
-  TrendingUp,
-  Trophy,
-  XCircle,
-} from "lucide-react";
-
 /* =========================================================
-   SUBJECT PROGRESS DATA
+   CONSTANTS
 ========================================================= */
 
-const SUBJECT_PROGRESS = [
-  {
-    id: "mathematics",
-    name: "Mathematics",
-    code: "MTH",
-    category: "Science",
-    progress: 82,
-    completed: 26,
-    totalLessons: 32,
-    score: 82,
-    studyTime: 18,
-    trend: "+8%",
-    color: "cyan",
-  },
-  {
-    id: "english",
-    name: "English Language",
-    code: "ENG",
-    category: "Languages",
-    progress: 76,
-    completed: 21,
-    totalLessons: 28,
-    score: 76,
-    studyTime: 15,
-    trend: "+5%",
-    color: "blue",
-  },
-  {
-    id: "biology",
-    name: "Biology",
-    code: "BIO",
-    category: "Science",
-    progress: 68,
-    completed: 20,
-    totalLessons: 30,
-    score: 68,
-    studyTime: 14,
-    trend: "+7%",
-    color: "emerald",
-  },
-  {
-    id: "physics",
-    name: "Physics",
-    code: "PHY",
-    category: "Science",
-    progress: 61,
-    completed: 16,
-    totalLessons: 26,
-    score: 61,
-    studyTime: 12,
-    trend: "+3%",
-    color: "violet",
-  },
-  {
-    id: "chemistry",
-    name: "Chemistry",
-    code: "CHE",
-    category: "Science",
-    progress: 48,
-    completed: 14,
-    totalLessons: 29,
-    score: 48,
-    studyTime: 10,
-    trend: "+6%",
-    color: "amber",
-  },
-  {
-    id: "computer-science",
-    name: "Computer Science",
-    code: "CSC",
-    category: "Technology",
-    progress: 35,
-    completed: 8,
-    totalLessons: 24,
-    score: 35,
-    studyTime: 8,
-    trend: "+4%",
-    color: "rose",
-  },
-  {
-    id: "economics",
-    name: "Economics",
-    code: "ECO",
-    category: "Social Science",
-    progress: 24,
-    completed: 5,
-    totalLessons: 22,
-    score: 24,
-    studyTime: 6,
-    trend: "+2%",
-    color: "sky",
-  },
-  {
-    id: "civic-education",
-    name: "Civic Education",
-    code: "CVE",
-    category: "Social Science",
-    progress: 15,
-    completed: 3,
-    totalLessons: 18,
-    score: 15,
-    studyTime: 4,
-    trend: "+1%",
-    color: "orange",
-  },
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:5000";
+
+const REFRESH_INTERVAL = 5000;
+
+const SUBJECT_COLORS = [
+  "#8B5CF6",
+  "#06B6D4",
+  "#10B981",
+  "#F59E0B",
+  "#EC4899",
+  "#3B82F6",
+  "#F97316",
+  "#14B8A6",
+];
+
+const PERIOD_OPTIONS = [
+  { label: "This Week", value: "week" },
+  { label: "This Month", value: "month" },
+  { label: "This Year", value: "year" },
 ];
 
 /* =========================================================
-   RECENT ACTIVITY
+   GENERAL HELPERS
 ========================================================= */
 
-const RECENT_ACTIVITY = [
-  {
-    id: "activity-001",
-    title: "Completed Introduction to Algebra",
-    subject: "Mathematics",
-    date: "Today",
-    score: "92%",
-    type: "Lesson",
-    icon: BookOpen,
-    iconClass: "bg-cyan-400/10 text-cyan-300",
-  },
-  {
-    id: "activity-002",
-    title: "Completed JAMB Mathematics CBT",
-    subject: "Mathematics",
-    date: "Yesterday",
-    score: "78%",
-    type: "CBT",
-    icon: Target,
-    iconClass: "bg-blue-400/10 text-blue-300",
-  },
-  {
-    id: "activity-003",
-    title: "Submitted Cell Biology Worksheet",
-    subject: "Biology",
-    date: "Sep 16, 2026",
-    score: "Pending",
-    type: "Task",
-    icon: CheckCircle2,
-    iconClass: "bg-emerald-400/10 text-emerald-300",
-  },
-  {
-    id: "activity-004",
-    title: "Completed Reading Comprehension",
-    subject: "English",
-    date: "Sep 15, 2026",
-    score: "86%",
-    type: "Lesson",
-    icon: BookOpen,
-    iconClass: "bg-violet-400/10 text-violet-300",
-  },
-];
+const clean = (value) => {
+  if (value === undefined || value === null) {
+    return "";
+  }
 
-/* =========================================================
-   WEEKLY STUDY DATA
-========================================================= */
+  return String(value).trim();
+};
 
-const WEEKLY_ACTIVITY = [
-  {
-    day: "Mon",
-    hours: 1.5,
-  },
-  {
-    day: "Tue",
-    hours: 2.1,
-  },
-  {
-    day: "Wed",
-    hours: 1.2,
-  },
-  {
-    day: "Thu",
-    hours: 2.8,
-  },
-  {
-    day: "Fri",
-    hours: 1.9,
-  },
-  {
-    day: "Sat",
-    hours: 3.2,
-  },
-  {
-    day: "Sun",
-    hours: 2.4,
-  },
-];
+const parseStoredValue = (value) => {
+  if (!value) return null;
 
-/* =========================================================
-   HELPERS
-========================================================= */
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+};
 
-const getProgressClasses = (color) => {
-  const styles = {
-    cyan: {
-      bar: "bg-cyan-400",
-      text: "text-cyan-300",
-      icon: "bg-cyan-400/10 text-cyan-300",
-    },
-    blue: {
-      bar: "bg-blue-400",
-      text: "text-blue-300",
-      icon: "bg-blue-400/10 text-blue-300",
-    },
-    emerald: {
-      bar: "bg-emerald-400",
-      text: "text-emerald-300",
-      icon: "bg-emerald-400/10 text-emerald-300",
-    },
-    violet: {
-      bar: "bg-violet-400",
-      text: "text-violet-300",
-      icon: "bg-violet-400/10 text-violet-300",
-    },
-    amber: {
-      bar: "bg-amber-400",
-      text: "text-amber-300",
-      icon: "bg-amber-400/10 text-amber-300",
-    },
-    rose: {
-      bar: "bg-rose-400",
-      text: "text-rose-300",
-      icon: "bg-rose-400/10 text-rose-300",
-    },
-    sky: {
-      bar: "bg-sky-400",
-      text: "text-sky-300",
-      icon: "bg-sky-400/10 text-sky-300",
-    },
-    orange: {
-      bar: "bg-orange-400",
-      text: "text-orange-300",
-      icon: "bg-orange-400/10 text-orange-300",
-    },
-  };
+const getStoredObject = (keys = []) => {
+  const stores = [
+    window.localStorage,
+    window.sessionStorage,
+  ];
 
-  return styles[color] || styles.cyan;
+  for (const store of stores) {
+    for (const key of keys) {
+      try {
+        const value = store.getItem(key);
+
+        if (!value) continue;
+
+        const parsed = parseStoredValue(value);
+
+        if (
+          parsed &&
+          typeof parsed === "object"
+        ) {
+          return parsed;
+        }
+      } catch {
+        // Continue checking other keys.
+      }
+    }
+  }
+
+  return {};
 };
 
 /* =========================================================
-   COMPONENT
+   STUDENT REFERENCE EXTRACTION
 ========================================================= */
 
-const StudentProgress = () => {
-  const navigate = useNavigate();
-  const { student } = useOutletContext() || {};
+const extractStudentReference = (
+  source,
+  depth = 0
+) => {
+  if (!source || depth > 6) {
+    return "";
+  }
 
-  const [period, setPeriod] = useState("This Week");
+  if (typeof source === "string") {
+    const parsed = parseStoredValue(source);
 
-  const studentName =
-    student?.full_name ||
-    student?.name ||
-    student?.student_name ||
-    student?.first_name ||
-    "Student";
+    if (
+      parsed &&
+      typeof parsed === "object"
+    ) {
+      return extractStudentReference(
+        parsed,
+        depth + 1
+      );
+    }
 
-  /* =======================================================
-     OVERALL CALCULATIONS
-  ======================================================= */
+    return "";
+  }
 
-  const overallProgress = useMemo(() => {
-    const totalProgress = SUBJECT_PROGRESS.reduce(
-      (total, subject) => total + subject.progress,
+  if (typeof source !== "object") {
+    return "";
+  }
+
+  const referenceKeys = [
+    "studentReference",
+    "student_reference",
+    "studentRef",
+    "student_ref",
+    "referenceNumber",
+    "reference_number",
+    "studentReferenceNumber",
+    "student_reference_number",
+    "reference",
+  ];
+
+  for (const key of referenceKeys) {
+    const value = clean(source[key]);
+
+    if (value) {
+      return value;
+    }
+  }
+
+  const nestedKeys = [
+    "student",
+    "user",
+    "data",
+    "profile",
+    "account",
+    "academyUser",
+    "academy_user",
+    "studentData",
+    "student_data",
+    "currentStudent",
+    "current_student",
+    "currentUser",
+    "current_user",
+  ];
+
+  for (const key of nestedKeys) {
+    if (!source[key]) continue;
+
+    const result = extractStudentReference(
+      source[key],
+      depth + 1
+    );
+
+    if (result) return result;
+  }
+
+  return "";
+};
+
+/* =========================================================
+   GET ACADEMY TOKEN
+========================================================= */
+
+const getAcademyToken = () => {
+  const keys = [
+    "scholiqen_academy_token",
+    "academy_token",
+    "scholiqen_token",
+    "access_token",
+    "token",
+  ];
+
+  const stores = [
+    window.localStorage,
+    window.sessionStorage,
+  ];
+
+  for (const store of stores) {
+    for (const key of keys) {
+      try {
+        const value = clean(
+          store.getItem(key)
+        );
+
+        if (value) return value;
+      } catch {
+        // Continue.
+      }
+    }
+  }
+
+  return "";
+};
+
+/* =========================================================
+   GET STUDENT REFERENCE
+========================================================= */
+
+const getStudentReference = (student) => {
+  // 1. Check the React Router outlet context.
+  const contextReference =
+    extractStudentReference(student);
+
+  if (contextReference) {
+    return contextReference;
+  }
+
+  // 2. Check known student session objects.
+  const storedStudent = getStoredObject([
+    "scholiqen_academy_user",
+    "academy_user",
+    "academy_student",
+    "scholiqen_student",
+    "student",
+    "studentUser",
+    "student_user",
+    "currentStudent",
+    "current_student",
+    "scholiqen_user",
+    "user",
+  ]);
+
+  const storedReference =
+    extractStudentReference(storedStudent);
+
+  if (storedReference) {
+    return storedReference;
+  }
+
+  // 3. Check separately stored reference values.
+  const directKeys = [
+    "studentReference",
+    "student_reference",
+    "student_ref",
+    "studentRef",
+    "student_reference_number",
+    "referenceNumber",
+  ];
+
+  const stores = [
+    window.localStorage,
+    window.sessionStorage,
+  ];
+
+  for (const store of stores) {
+    for (const key of directKeys) {
+      try {
+        const value = clean(
+          store.getItem(key)
+        );
+
+        if (value) return value;
+      } catch {
+        // Continue.
+      }
+    }
+  }
+
+  // 4. Scan student-related session objects.
+  for (const store of stores) {
+    try {
+      for (
+        let index = 0;
+        index < store.length;
+        index++
+      ) {
+        const key = store.key(index);
+
+        if (!key) continue;
+
+        const normalizedKey =
+          key.toLowerCase();
+
+        if (
+          !normalizedKey.includes("student") &&
+          !normalizedKey.includes("academy_user") &&
+          !normalizedKey.includes("scholiqen_user")
+        ) {
+          continue;
+        }
+
+        const parsed = parseStoredValue(
+          store.getItem(key)
+        );
+
+        const reference =
+          extractStudentReference(parsed);
+
+        if (reference) return reference;
+      }
+    } catch {
+      // Continue.
+    }
+  }
+
+  // 5. Check readable JWT claims.
+  const token = getAcademyToken();
+
+  if (token) {
+    try {
+      const payload = token.split(".")[1];
+
+      if (payload) {
+        const normalized = payload
+          .replace(/-/g, "+")
+          .replace(/_/g, "/");
+
+        const decoded = JSON.parse(
+          window.atob(normalized)
+        );
+
+        const reference =
+          extractStudentReference(decoded);
+
+        if (reference) return reference;
+      }
+    } catch {
+      // Token may not be a readable JWT.
+    }
+  }
+
+  return "";
+};
+
+/* =========================================================
+   DATE HELPERS
+========================================================= */
+
+const getDate = (value) => {
+  if (!value) return null;
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  return date;
+};
+
+const formatDate = (value) => {
+  const date = getDate(value);
+
+  if (!date) return "Date unavailable";
+
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+};
+
+const formatTime = (value) => {
+  const date = getDate(value);
+
+  if (!date) return "";
+
+  return date.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+const getTimeAgo = (value) => {
+  const date = getDate(value);
+
+  if (!date) return "Recently";
+
+  const difference =
+    Date.now() - date.getTime();
+
+  const minutes = Math.floor(
+    difference / 60000
+  );
+
+  if (minutes < 1) return "Just now";
+
+  if (minutes < 60) {
+    return `${minutes} min ago`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+
+  if (hours < 24) {
+    return `${hours} hr${hours > 1 ? "s" : ""} ago`;
+  }
+
+  const days = Math.floor(hours / 24);
+
+  if (days < 7) {
+    return `${days} day${days > 1 ? "s" : ""} ago`;
+  }
+
+  return formatDate(value);
+};
+
+/* =========================================================
+   ACTIVITY PERIOD HELPERS
+========================================================= */
+
+const getPeriodStart = (period) => {
+  const now = new Date();
+  const start = new Date(now);
+
+  if (period === "week") {
+    const day = start.getDay();
+
+    start.setDate(
+      start.getDate() - day
+    );
+
+    start.setHours(0, 0, 0, 0);
+
+    return start;
+  }
+
+  if (period === "month") {
+    start.setDate(1);
+    start.setHours(0, 0, 0, 0);
+
+    return start;
+  }
+
+  start.setMonth(0, 1);
+  start.setHours(0, 0, 0, 0);
+
+  return start;
+};
+
+const getPeriodDays = (period) => {
+  if (period === "week") return 7;
+
+  if (period === "month") {
+    return new Date(
+      new Date().getFullYear(),
+      new Date().getMonth() + 1,
       0
-    );
+    ).getDate();
+  }
 
-    return Math.round(
-      totalProgress / SUBJECT_PROGRESS.length
-    );
-  }, []);
-
-  const totalLessons = useMemo(() => {
-    return SUBJECT_PROGRESS.reduce(
-      (total, subject) =>
-        total + subject.totalLessons,
-      0
-    );
-  }, []);
-
-  const completedLessons = useMemo(() => {
-    return SUBJECT_PROGRESS.reduce(
-      (total, subject) =>
-        total + subject.completed,
-      0
-    );
-  }, []);
-
-  const totalStudyHours = useMemo(() => {
-    return WEEKLY_ACTIVITY.reduce(
-      (total, day) => total + day.hours,
-      0
-    );
-  }, []);
-
-  const averageScore = useMemo(() => {
-    const total = SUBJECT_PROGRESS.reduce(
-      (sum, subject) => sum + subject.score,
-      0
-    );
-
-    return Math.round(
-      total / SUBJECT_PROGRESS.length
-    );
-  }, []);
-
-  const bestSubject = useMemo(() => {
-    return [...SUBJECT_PROGRESS].sort(
-      (a, b) => b.progress - a.progress
-    )[0];
-  }, []);
-
-  /* =======================================================
-     RENDER
-  ======================================================= */
+  const year = new Date().getFullYear();
 
   return (
-    <div className="min-h-full bg-[#020617] px-4 py-6 text-white sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl">
+    (new Date(year, 11, 31) -
+      new Date(year, 0, 1)) /
+      86400000
+  ) + 1;
+};
 
-        {/* =================================================
-            HEADER
-        ================================================= */}
+const getActivityLabel = (date, period) => {
+  if (period === "week") {
+    return date.toLocaleDateString("en-US", {
+      weekday: "short",
+    });
+  }
 
+  if (period === "month") {
+    return date.toLocaleDateString("en-US", {
+      day: "numeric",
+    });
+  }
+
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+  });
+};
+
+/* =========================================================
+   API
+========================================================= */
+
+const fetchStudentLessons = async (
+  studentReference,
+  signal
+) => {
+  if (!studentReference) {
+    throw new Error(
+      "Your student reference could not be found. Please sign in again."
+    );
+  }
+
+  const token = getAcademyToken();
+
+  const headers = {
+    Accept: "application/json",
+    "x-student-reference": studentReference,
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+    headers["x-academy-token"] = token;
+  }
+
+  const url = new URL(
+    `${API_BASE_URL}/api/academy/student/lessons`
+  );
+
+  url.searchParams.set(
+    "reference",
+    studentReference
+  );
+
+  url.searchParams.set(
+    "studentReference",
+    studentReference
+  );
+
+  const response = await fetch(
+    url.toString(),
+    {
+      method: "GET",
+      headers,
+      credentials: "include",
+      signal,
+    }
+  );
+
+  let data = {};
+
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(
+      "The server returned an invalid response."
+    );
+  }
+
+  if (!response.ok || data.success === false) {
+    throw new Error(
+      data.message ||
+      `Unable to load your lesson progress (${response.status}).`
+    );
+  }
+
+  return Array.isArray(data.lessons)
+    ? data.lessons
+    : [];
+};
+
+/* =========================================================
+   DATA PROCESSING
+========================================================= */
+
+const isLessonCompleted = (lesson) => {
+  return (
+    lesson?.completed === true ||
+    lesson?.completed === "true" ||
+    lesson?.completed === 1 ||
+    lesson?.completed === "1"
+  );
+};
+
+const calculateProgress = (lessons = []) => {
+  const totalLessons = lessons.length;
+
+  const completedLessons =
+    lessons.filter(isLessonCompleted);
+
+  const completedCount =
+    completedLessons.length;
+
+  const percentage =
+    totalLessons > 0
+      ? Math.round(
+          (completedCount / totalLessons) * 100
+        )
+      : 0;
+
+  const subjectMap = new Map();
+
+  lessons.forEach((lesson) => {
+    const subject =
+      clean(lesson.subject) || "Other";
+
+    if (!subjectMap.has(subject)) {
+      subjectMap.set(subject, {
+        subject,
+        total: 0,
+        completed: 0,
+        lessons: [],
+      });
+    }
+
+    const item = subjectMap.get(subject);
+
+    item.total += 1;
+
+    if (isLessonCompleted(lesson)) {
+      item.completed += 1;
+    }
+
+    item.lessons.push(lesson);
+  });
+
+  const subjects = Array.from(
+    subjectMap.values()
+  )
+    .map((item, index) => ({
+      ...item,
+      percentage:
+        item.total > 0
+          ? Math.round(
+              (item.completed / item.total) * 100
+            )
+          : 0,
+      color:
+        SUBJECT_COLORS[
+          index % SUBJECT_COLORS.length
+        ],
+    }))
+    .sort((a, b) => {
+      return (
+        b.percentage - a.percentage ||
+        b.completed - a.completed
+      );
+    });
+
+  const completedWithDates =
+    completedLessons
+      .filter((lesson) => {
+        return getDate(lesson.completed_at);
+      })
+      .sort((a, b) => {
+        return (
+          new Date(b.completed_at) -
+          new Date(a.completed_at)
+        );
+      });
+
+  return {
+    totalLessons,
+    completedCount,
+    remainingLessons: Math.max(
+      0,
+      totalLessons - completedCount
+    ),
+    percentage,
+    subjects,
+    completedLessons: completedWithDates,
+    recentActivity: completedWithDates.slice(0, 6),
+    bestSubject:
+      subjects.find(
+        (subject) => subject.completed > 0
+      ) || null,
+  };
+};
+
+/* =========================================================
+   ACTIVITY CHART DATA
+========================================================= */
+
+const buildActivityData = (
+  lessons,
+  period
+) => {
+  const now = new Date();
+  const start = getPeriodStart(period);
+
+  const completedLessons = lessons.filter(
+    (lesson) => {
+      const date = getDate(
+        lesson.completed_at
+      );
+
+      return (
+        isLessonCompleted(lesson) &&
+        date &&
+        date >= start &&
+        date <= now
+      );
+    }
+  );
+
+  if (period === "week") {
+    return Array.from(
+      { length: 7 },
+      (_, index) => {
+        const date = new Date(start);
+
+        date.setDate(
+          start.getDate() + index
+        );
+
+        const count = completedLessons.filter(
+          (lesson) => {
+            const completedAt = getDate(
+              lesson.completed_at
+            );
+
+            return (
+              completedAt &&
+              completedAt.toDateString() ===
+                date.toDateString()
+            );
+          }
+        ).length;
+
+        return {
+          label: getActivityLabel(date, period),
+          count,
+          date,
+        };
+      }
+    );
+  }
+
+  if (period === "month") {
+    const days = getPeriodDays("month");
+
+    return Array.from(
+      { length: days },
+      (_, index) => {
+        const date = new Date(
+          start.getFullYear(),
+          start.getMonth(),
+          index + 1
+        );
+
+        const count = completedLessons.filter(
+          (lesson) => {
+            const completedAt = getDate(
+              lesson.completed_at
+            );
+
+            return (
+              completedAt &&
+              completedAt.toDateString() ===
+                date.toDateString()
+            );
+          }
+        ).length;
+
+        return {
+          label: String(index + 1),
+          count,
+          date,
+        };
+      }
+    );
+  }
+
+  return Array.from(
+    { length: 12 },
+    (_, index) => {
+      const date = new Date(
+        now.getFullYear(),
+        index,
+        1
+      );
+
+      const count = completedLessons.filter(
+        (lesson) => {
+          const completedAt = getDate(
+            lesson.completed_at
+          );
+
+          return (
+            completedAt &&
+            completedAt.getFullYear() ===
+              date.getFullYear() &&
+            completedAt.getMonth() ===
+              date.getMonth()
+          );
+        }
+      ).length;
+
+      return {
+        label: date.toLocaleDateString(
+          "en-US",
+          { month: "short" }
+        ),
+        count,
+        date,
+      };
+    }
+  );
+};
+
+/* =========================================================
+   MAIN COMPONENT
+========================================================= */
+
+export default function StudentProgress() {
+  const navigate = useNavigate();
+
+  const outletContext =
+    useOutletContext() || {};
+
+  const student =
+    outletContext.student ||
+    outletContext.user ||
+    outletContext.currentStudent ||
+    outletContext.currentUser ||
+    outletContext.studentData ||
+    outletContext;
+
+  const studentReference = useMemo(
+    () => getStudentReference(student),
+    [student]
+  );
+
+  const [lessons, setLessons] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [error, setError] = useState("");
+
+  const [connected, setConnected] = useState(false);
+
+  const [lastUpdated, setLastUpdated] = useState(null);
+
+  const [period, setPeriod] = useState("week");
+
+  const abortControllerRef = useRef(null);
+
+  const mountedRef = useRef(false);
+
+  const requestRunningRef = useRef(false);
+
+  /* -------------------------------------------------------
+     FETCH PROGRESS
+  ------------------------------------------------------- */
+
+  const loadProgress = useCallback(
+    async (manual = false) => {
+      if (!studentReference) {
+        setLoading(false);
+        setConnected(false);
+
+        setError(
+          "Your student reference could not be found. Please sign in again."
+        );
+
+        return;
+      }
+
+      if (requestRunningRef.current) {
+        return;
+      }
+
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+
+      const controller = new AbortController();
+
+      abortControllerRef.current = controller;
+
+      requestRunningRef.current = true;
+
+      if (manual) {
+        setRefreshing(true);
+      } else if (lessons.length === 0) {
+        setLoading(true);
+      }
+
+      try {
+        const result = await fetchStudentLessons(
+          studentReference,
+          controller.signal
+        );
+
+        if (!mountedRef.current) return;
+
+        setLessons(result);
+        setConnected(true);
+        setError("");
+        setLastUpdated(new Date());
+      } catch (err) {
+        if (err.name === "AbortError") {
+          return;
+        }
+
+        if (!mountedRef.current) return;
+
+        setConnected(false);
+
+        setError(
+          err.message ||
+          "Unable to connect to the progress server."
+        );
+      } finally {
+        requestRunningRef.current = false;
+
+        if (mountedRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [studentReference, lessons.length]
+  );
+
+  /* -------------------------------------------------------
+     AUTOMATIC LIVE UPDATES
+  ------------------------------------------------------- */
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    loadProgress();
+
+    const interval = setInterval(() => {
+      loadProgress();
+    }, REFRESH_INTERVAL);
+
+    return () => {
+      mountedRef.current = false;
+
+      clearInterval(interval);
+
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+
+      requestRunningRef.current = false;
+    };
+  }, [loadProgress]);
+
+  /* -------------------------------------------------------
+     CALCULATED DATA
+  ------------------------------------------------------- */
+
+  const progress = useMemo(
+    () => calculateProgress(lessons),
+    [lessons]
+  );
+
+  const activityData = useMemo(
+    () => buildActivityData(lessons, period),
+    [lessons, period]
+  );
+
+  const totalActivity = useMemo(
+    () =>
+      activityData.reduce(
+        (total, item) => total + item.count,
+        0
+      ),
+    [activityData]
+  );
+
+  const maxActivity = useMemo(
+    () =>
+      Math.max(
+        1,
+        ...activityData.map(
+          (item) => item.count
+        )
+      ),
+    [activityData]
+  );
+
+  const studentName =
+    clean(
+      student?.firstName ||
+      student?.first_name ||
+      student?.name ||
+      student?.fullName ||
+      student?.full_name
+    ) || "Student";
+
+  const greeting = useMemo(() => {
+    const hour = new Date().getHours();
+
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+
+    return "Good evening";
+  }, []);
+
+  /* -------------------------------------------------------
+     NAVIGATION
+  ------------------------------------------------------- */
+
+  const goToSubjects = () => {
+    navigate("/academy/student/subjects");
+  };
+
+  const goToLessons = () => {
+    navigate("/academy/student/lessons");
+  };
+
+  const goToCBT = () => {
+    navigate("/academy/student/cbt");
+  };
+
+  const goToAchievements = () => {
+    navigate("/academy/student/achievements");
+  };
+
+  /* -------------------------------------------------------
+     LOADING SCREEN
+  ------------------------------------------------------- */
+
+  if (loading && lessons.length === 0) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center bg-[#080B14] text-white">
+        <div className="text-center">
+          <div className="w-14 h-14 rounded-2xl border border-violet-400/20 bg-violet-500/10 flex items-center justify-center mx-auto mb-5">
+            <RefreshCw className="w-6 h-6 text-violet-400 animate-spin" />
+          </div>
+
+          <h2 className="text-lg font-semibold">
+            Loading your progress
+          </h2>
+
+          <p className="text-sm text-gray-500 mt-2">
+            Getting your latest learning activity...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  /* -------------------------------------------------------
+     DASHBOARD CONTINUES IN PART 2
+  ------------------------------------------------------- */
+  /* -------------------------------------------------------
+     DASHBOARD
+  ------------------------------------------------------- */
+
+  return (
+    <div className="min-h-screen bg-[#080B14] text-white px-4 py-6 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto space-y-7">
+
+        {/* HEADER */}
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+          <div>
+            <div className="flex items-center gap-2 text-sm text-violet-400 mb-2">
+              <Activity className="w-4 h-4" />
+              <span>Learning overview</span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              {greeting}, {studentName}
+            </h1>
+
+            <p className="text-gray-400 text-sm mt-2">
+              Track your learning progress and celebrate your achievements.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/[0.03]">
+              {connected ? (
+                <Wifi className="w-4 h-4 text-emerald-400" />
+              ) : (
+                <WifiOff className="w-4 h-4 text-red-400" />
+              )}
+
+              <span className={`text-xs font-medium ${
+                connected ? "text-emerald-400" : "text-red-400"
+              }`}>
+                {connected ? "Connected" : "Disconnected"}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => loadProgress(true)}
+              disabled={refreshing}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold transition"
+            >
+              <RefreshCw className={`w-4 h-4 ${
+                refreshing ? "animate-spin" : ""
+              }`} />
+
+              {refreshing ? "Refreshing..." : "Refresh"}
+            </button>
+          </div>
+        </div>
+
+        {/* ERROR MESSAGE */}
+        {error && (
+          <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.07] p-4">
+            <div className="flex items-start gap-3">
+              <WifiOff className="w-5 h-5 text-red-400 mt-0.5 shrink-0" />
+
+              <div className="flex-1 min-w-0">
+                <h3 className="text-sm font-semibold text-red-300">
+                  Unable to update your progress
+                </h3>
+
+                <p className="text-sm text-red-200/70 mt-1 break-words">
+                  {error}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => loadProgress(true)}
+                  className="mt-3 text-sm font-semibold text-red-300 hover:text-white transition"
+                >
+                  Try again
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* LAST UPDATED */}
+        <div className="flex items-center justify-between gap-3 text-xs text-gray-500">
+          <span>
+            {lastUpdated
+              ? `Last updated ${getTimeAgo(lastUpdated)}`
+              : "Waiting for your latest activity"}
+          </span>
+
+          <span>
+            Automatic updates every 5 seconds
+          </span>
+        </div>
+
+        {/* OVERALL PROGRESS */}
         <motion.div
-          initial={{
-            opacity: 0,
-            y: 12,
-          }}
-          animate={{
-            opacity: 1,
-            y: 0,
-          }}
-          transition={{
-            duration: 0.35,
-          }}
-          className="mb-8"
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="relative overflow-hidden rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-600/20 via-[#17152B] to-[#101827] p-6 sm:p-8"
         >
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="absolute -right-16 -top-20 w-72 h-72 rounded-full bg-violet-500/10 blur-3xl pointer-events-none" />
 
+          <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
             <div>
-              <div className="mb-2 flex items-center gap-2 text-sm text-cyan-300">
-                <TrendingUp size={16} />
-                <span>Learning Progress</span>
+              <div className="inline-flex items-center gap-2 rounded-full border border-violet-400/20 bg-violet-400/10 px-3 py-1.5 text-xs text-violet-300 mb-5">
+                <TrendingUp className="w-3.5 h-3.5" />
+                Overall learning progress
               </div>
 
-              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                Your Progress
-              </h1>
+              <h2 className="text-3xl sm:text-4xl font-bold">
+                {progress.percentage}%
+                <span className="text-lg font-medium text-gray-400 ml-2">
+                  completed
+                </span>
+              </h2>
 
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-                Track your lessons, scores, study activity,
-                and overall academic progress.
+              <p className="text-sm text-gray-400 mt-3 max-w-md leading-relaxed">
+                Keep learning, complete your lessons, and build consistent study habits. Every completed lesson moves you forward.
               </p>
+
+              <div className="mt-7 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={goToLessons}
+                  className="inline-flex items-center gap-2 rounded-xl bg-violet-600 hover:bg-violet-500 px-5 py-3 text-sm font-semibold transition"
+                >
+                  Continue learning
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={goToSubjects}
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] px-5 py-3 text-sm font-semibold transition"
+                >
+                  View subjects
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#071426] px-4 py-3">
+            <div className="flex justify-center lg:justify-end">
+              <div className="relative w-48 h-48 sm:w-56 sm:h-56">
+                <svg
+                  viewBox="0 0 200 200"
+                  className="w-full h-full -rotate-90"
+                >
+                  <circle
+                    cx="100"
+                    cy="100"
+                    r="82"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.08)"
+                    strokeWidth="13"
+                  />
 
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-300">
-                <GraduationCap size={20} />
+                  <circle
+                    cx="100"
+                    cy="100"
+                    r="82"
+                    fill="none"
+                    stroke="#A78BFA"
+                    strokeWidth="13"
+                    strokeLinecap="round"
+                    strokeDasharray={`${(progress.percentage / 100) * 515.22} 515.22`}
+                    className="transition-all duration-1000"
+                  />
+                </svg>
+
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <GraduationCap className="w-7 h-7 text-violet-300 mb-2" />
+
+                  <span className="text-4xl font-bold">
+                    {progress.percentage}%
+                  </span>
+
+                  <span className="text-xs text-gray-400 mt-1">
+                    Course progress
+                  </span>
+                </div>
               </div>
-
-              <div>
-                <p className="text-xs text-slate-500">
-                  Student
-                </p>
-
-                <p className="text-sm font-semibold text-white">
-                  {studentName}
-                </p>
-              </div>
-
             </div>
-
           </div>
         </motion.div>
 
-        {/* =================================================
-            OVERALL PROGRESS HERO
-        ================================================= */}
+        {/* STATISTICS */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {[
+            {
+              title: "Total Lessons",
+              value: progress.totalLessons,
+              description: "Available lessons",
+              icon: BookOpen,
+              color: "text-blue-400",
+              bg: "bg-blue-500/10",
+              border: "border-blue-500/20",
+            },
+            {
+              title: "Completed",
+              value: progress.completedCount,
+              description: "Lessons completed",
+              icon: CheckCircle2,
+              color: "text-emerald-400",
+              bg: "bg-emerald-500/10",
+              border: "border-emerald-500/20",
+            },
+            {
+              title: "Remaining",
+              value: progress.remainingLessons,
+              description: "Lessons to complete",
+              icon: Target,
+              color: "text-amber-400",
+              bg: "bg-amber-500/10",
+              border: "border-amber-500/20",
+            },
+            {
+              title: "Subjects",
+              value: progress.subjects.length,
+              description: "Subjects with lessons",
+              icon: GraduationCap,
+              color: "text-violet-400",
+              bg: "bg-violet-500/10",
+              border: "border-violet-500/20",
+            },
+          ].map((item, index) => {
+            const Icon = item.icon;
 
-        <motion.section
-          initial={{
-            opacity: 0,
-            y: 12,
-          }}
-          animate={{
-            opacity: 1,
-            y: 0,
-          }}
-          transition={{
-            duration: 0.35,
-            delay: 0.04,
-          }}
-          className="mb-8 overflow-hidden rounded-2xl border border-cyan-400/10 bg-gradient-to-br from-cyan-400/[0.08] via-[#071426] to-[#071426] p-6"
-        >
-          <div className="grid gap-8 lg:grid-cols-[1fr_auto] lg:items-center">
-
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                  Overall Performance
-                </span>
-
-                <span className="text-xs text-slate-500">
-                  All Subjects
-                </span>
-              </div>
-
-              <div className="mt-5 flex items-end gap-3">
-                <span className="text-5xl font-bold tracking-tight text-white">
-                  {overallProgress}%
-                </span>
-
-                <span className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-emerald-300">
-                  <TrendingUp size={13} />
-                  +6% this month
-                </span>
-              </div>
-
-              <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">
-                You have completed {completedLessons} of{" "}
-                {totalLessons} lessons across your subjects.
-                Keep building consistency to improve your
-                overall performance.
-              </p>
-
-              <div className="mt-5 max-w-xl">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs text-slate-500">
-                    Overall completion
-                  </span>
-
-                  <span className="text-xs font-semibold text-cyan-300">
-                    {overallProgress}%
-                  </span>
-                </div>
-
-                <div className="h-2 overflow-hidden rounded-full bg-white/5">
-                  <motion.div
-                    initial={{
-                      width: 0,
-                    }}
-                    animate={{
-                      width: `${overallProgress}%`,
-                    }}
-                    transition={{
-                      duration: 0.8,
-                      ease: "easeOut",
-                    }}
-                    className="h-full rounded-full bg-cyan-400"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex h-36 w-36 shrink-0 items-center justify-center rounded-full border-8 border-cyan-400/10 bg-[#020617] sm:h-40 sm:w-40">
-
-              <div className="text-center">
-                <p className="text-3xl font-bold text-white">
-                  {overallProgress}%
-                </p>
-
-                <p className="mt-1 text-[10px] uppercase tracking-wider text-slate-500">
-                  Complete
-                </p>
-              </div>
-
-            </div>
-
-          </div>
-        </motion.section>
-
-        {/* =================================================
-            SUMMARY STATS
-        ================================================= */}
-
-        <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-
-          <ProgressStat
-            icon={BookOpen}
-            label="Lessons Completed"
-            value={completedLessons}
-            suffix={` / ${totalLessons}`}
-            iconClass="bg-cyan-400/10 text-cyan-300"
-          />
-
-          <ProgressStat
-            icon={Target}
-            label="Average Score"
-            value={averageScore}
-            suffix="%"
-            iconClass="bg-blue-400/10 text-blue-300"
-          />
-
-          <ProgressStat
-            icon={Clock3}
-            label="Study Time"
-            value={totalStudyHours.toFixed(1)}
-            suffix=" hrs"
-            iconClass="bg-violet-400/10 text-violet-300"
-          />
-
-          <ProgressStat
-            icon={Trophy}
-            label="Top Subject"
-            value={bestSubject.code}
-            suffix=""
-            iconClass="bg-amber-400/10 text-amber-300"
-          />
-
-        </div>
-
-        {/* =================================================
-            MAIN GRID
-        ================================================= */}
-
-        <div className="grid gap-6 xl:grid-cols-[1.55fr_1fr]">
-
-          {/* ===============================================
-              SUBJECT PROGRESS
-          =============================================== */}
-
-          <section className="rounded-2xl border border-white/10 bg-[#071426] p-5 sm:p-6">
-
-            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-
-              <div>
-                <h2 className="text-lg font-semibold text-white">
-                  Subject Progress
-                </h2>
-
-                <p className="mt-1 text-xs text-slate-500">
-                  Your current progress across every subject.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  navigate("/academy/student/subjects")
-                }
-                className="inline-flex items-center gap-2 self-start rounded-lg px-2 py-1.5 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-400/5"
+            return (
+              <motion.div
+                key={item.title}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.06 }}
+                className={`rounded-2xl border ${item.border} bg-[#111522] p-5`}
               >
-                View Subjects
-                <TrendingUp size={14} />
-              </button>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-gray-400">
+                      {item.title}
+                    </p>
 
-            </div>
+                    <h3 className="text-3xl font-bold mt-3">
+                      {item.value}
+                    </h3>
+                  </div>
 
-            <div className="space-y-5">
+                  <div className={`w-12 h-12 rounded-xl ${item.bg} flex items-center justify-center`}>
+                    <Icon className={`w-6 h-6 ${item.color}`} />
+                  </div>
+                </div>
 
-              {SUBJECT_PROGRESS.map(
-                (subject, index) => {
-                  const styles =
-                    getProgressClasses(
-                      subject.color
-                    );
+                <p className="text-xs text-gray-500 mt-4">
+                  {item.description}
+                </p>
+              </motion.div>
+            );
+          })}
+        </div>
 
-                  return (
-                    <motion.div
-                      key={subject.id}
-                      initial={{
-                        opacity: 0,
-                        x: -8,
-                      }}
-                      animate={{
-                        opacity: 1,
-                        x: 0,
-                      }}
-                      transition={{
-                        duration: 0.3,
-                        delay: index * 0.035,
-                      }}
-                    >
+        {/* ACTIVITY AND SUBJECTS */}
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
 
-                      <div className="mb-2 flex items-center justify-between gap-4">
-
-                        <div className="flex min-w-0 items-center gap-3">
-
-                          <div
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${styles.icon}`}
-                          >
-                            <span className="text-[10px] font-bold">
-                              {subject.code}
-                            </span>
-                          </div>
-
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-white">
-                              {subject.name}
-                            </p>
-
-                            <p className="mt-0.5 text-[10px] text-slate-600">
-                              {subject.completed}/
-                              {subject.totalLessons} lessons
-                            </p>
-                          </div>
-
-                        </div>
-
-                        <div className="text-right">
-                          <p
-                            className={`text-sm font-bold ${styles.text}`}
-                          >
-                            {subject.progress}%
-                          </p>
-
-                          <p className="text-[10px] text-emerald-400">
-                            {subject.trend}
-                          </p>
-                        </div>
-
-                      </div>
-
-                      <div className="h-2 overflow-hidden rounded-full bg-white/5">
-                        <motion.div
-                          initial={{
-                            width: 0,
-                          }}
-                          animate={{
-                            width: `${subject.progress}%`,
-                          }}
-                          transition={{
-                            duration: 0.7,
-                            delay: index * 0.05,
-                            ease: "easeOut",
-                          }}
-                          className={`h-full rounded-full ${styles.bar}`}
-                        />
-                      </div>
-
-                    </motion.div>
-                  );
-                }
-              )}
-
-            </div>
-
-          </section>
-
-          {/* ===============================================
-              WEEKLY STUDY ACTIVITY
-          =============================================== */}
-
-          <section className="rounded-2xl border border-white/10 bg-[#071426] p-5 sm:p-6">
-
-            <div className="flex items-start justify-between gap-4">
-
+          {/* ACTIVITY CHART */}
+          <section className="xl:col-span-2 rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold text-white">
-                  Study Activity
+                <h2 className="text-lg font-semibold">
+                  Learning activity
                 </h2>
 
-                <p className="mt-1 text-xs text-slate-500">
-                  Your learning activity for the week.
+                <p className="text-xs text-gray-500 mt-1">
+                  Your completed lessons over time
                 </p>
               </div>
 
-              <div className="relative">
-                <select
-                  value={period}
-                  onChange={(event) =>
-                    setPeriod(event.target.value)
-                  }
-                  className="appearance-none rounded-lg border border-white/10 bg-[#020617] py-2 pl-3 pr-8 text-[10px] font-medium text-slate-400 outline-none"
-                >
+              <select
+                value={period}
+                onChange={(event) => setPeriod(event.target.value)}
+                className="rounded-xl border border-white/10 bg-[#191E2D] text-sm text-gray-300 px-3 py-2 outline-none focus:border-violet-500"
+              >
+                {PERIOD_OPTIONS.map((option) => (
                   <option
-                    value="This Week"
-                    className="bg-[#020617]"
+                    key={option.value}
+                    value={option.value}
                   >
-                    This Week
+                    {option.label}
                   </option>
-
-                  <option
-                    value="This Month"
-                    className="bg-[#020617]"
-                  >
-                    This Month
-                  </option>
-
-                  <option
-                    value="This Year"
-                    className="bg-[#020617]"
-                  >
-                    This Year
-                  </option>
-                </select>
-
-                <ChevronDown
-                  size={13}
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600"
-                />
-              </div>
-
+                ))}
+              </select>
             </div>
 
-            <div className="mt-8">
-
-              <div className="flex h-52 items-end justify-between gap-2">
-
-                {WEEKLY_ACTIVITY.map(
-                  (day, index) => {
-                    const maxHours = Math.max(
-                      ...WEEKLY_ACTIVITY.map(
-                        (item) => item.hours
-                      )
-                    );
-
-                    const height =
-                      (day.hours / maxHours) *
-                      100;
-
-                    return (
-                      <div
-                        key={day.day}
-                        className="flex h-full flex-1 flex-col items-center justify-end gap-2"
-                      >
-
-                        <div className="relative flex h-full w-full items-end justify-center">
-
-                          <motion.div
-                            initial={{
-                              height: 0,
-                            }}
-                            animate={{
-                              height: `${height}%`,
-                            }}
-                            transition={{
-                              duration: 0.65,
-                              delay: index * 0.06,
-                              ease: "easeOut",
-                            }}
-                            className="group relative w-full max-w-8 rounded-t-lg bg-cyan-400/70 transition hover:bg-cyan-300"
-                          >
-                            <div className="absolute -top-7 left-1/2 hidden -translate-x-1/2 rounded-md border border-white/10 bg-[#020617] px-2 py-1 text-[9px] text-white group-hover:block">
-                              {day.hours}h
-                            </div>
-                          </motion.div>
-
-                        </div>
-
-                        <span className="text-[10px] text-slate-600">
-                          {day.day}
-                        </span>
-
-                      </div>
-                    );
-                  }
-                )}
-
+            <div className="mt-6 flex items-center gap-3">
+              <div className="text-3xl font-bold">
+                {totalActivity}
               </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
-
-                <div className="flex items-center gap-2">
-                  <CalendarDays
-                    size={14}
-                    className="text-slate-600"
-                  />
-
-                  <span className="text-xs text-slate-500">
-                    {period}
-                  </span>
-                </div>
-
-                <span className="text-sm font-bold text-cyan-300">
-                  {totalStudyHours.toFixed(1)} hours
+              <div className="text-xs text-gray-500">
+                <span className="block text-emerald-400 font-medium">
+                  Completed lessons
                 </span>
 
+                <span>During this period</span>
+              </div>
+            </div>
+
+            <div className="mt-7 h-52 flex items-end gap-1.5 sm:gap-3">
+              {activityData.map((item, index) => {
+                const height =
+                  item.count > 0
+                    ? Math.max(
+                        8,
+                        (item.count / maxActivity) * 100
+                      )
+                    : 3;
+
+                return (
+                  <div
+                    key={`${item.label}-${index}`}
+                    className="flex-1 h-full flex flex-col items-center justify-end min-w-0"
+                    title={`${item.count} completed lesson${item.count === 1 ? "" : "s"}`}
+                  >
+                    <span className="text-[10px] text-gray-500 mb-2">
+                      {item.count > 0 ? item.count : ""}
+                    </span>
+
+                    <div className="w-full h-full flex items-end justify-center">
+                      <div
+                        className={`w-full max-w-10 rounded-t-md transition-all duration-500 ${
+                          item.count > 0
+                            ? "bg-gradient-to-t from-violet-700 to-violet-400"
+                            : "bg-white/[0.06]"
+                        }`}
+                        style={{
+                          height: `${height}%`,
+                          minHeight: "3px",
+                        }}
+                      />
+                    </div>
+
+                    <span className="text-[10px] sm:text-xs text-gray-500 mt-3 truncate max-w-full">
+                      {item.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {totalActivity === 0 && (
+              <p className="text-center text-xs text-gray-500 mt-4">
+                No completed lessons recorded during this period.
+              </p>
+            )}
+          </section>
+
+          {/* SUBJECT PROGRESS */}
+          <section className="rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold">
+                  Subject progress
+                </h2>
+
+                <p className="text-xs text-gray-500 mt-1">
+                  Progress across your subjects
+                </p>
               </div>
 
+              <BookOpen className="w-5 h-5 text-violet-400" />
             </div>
 
-          </section>
+            {progress.subjects.length === 0 ? (
+              <div className="py-12 text-center">
+                <BookOpen className="w-9 h-9 text-gray-600 mx-auto mb-3" />
 
+                <p className="text-sm text-gray-400">
+                  No subject lessons available yet.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-6 space-y-5">
+                {progress.subjects.slice(0, 6).map((subject) => (
+                  <div key={subject.subject}>
+                    <div className="flex items-center justify-between gap-3 mb-2">
+                      <span className="text-sm text-gray-300 truncate">
+                        {subject.subject}
+                      </span>
+
+                      <span className="text-xs font-semibold text-gray-400 shrink-0">
+                        {subject.percentage}%
+                      </span>
+                    </div>
+
+                    <div className="h-2 rounded-full bg-white/[0.07] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-700"
+                        style={{
+                          width: `${subject.percentage}%`,
+                          backgroundColor: subject.color,
+                        }}
+                      />
+                    </div>
+
+                    <p className="text-[11px] text-gray-500 mt-1.5">
+                      {subject.completed} of {subject.total} lessons completed
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={goToSubjects}
+              className="mt-6 w-full flex items-center justify-center gap-2 rounded-xl border border-white/10 hover:bg-white/[0.05] py-3 text-sm font-medium text-gray-300 transition"
+            >
+              View all subjects
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </section>
         </div>
 
-        {/* =================================================
-            RECENT ACTIVITY + ACHIEVEMENT
-        ================================================= */}
+        {/* LOWER DASHBOARD */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+          {/* RECENT ACTIVITY */}
+          <section className="rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <div>
+                <h2 className="text-lg font-semibold">
+                  Recent activity
+                </h2>
 
-          {/* ===============================================
-              RECENT ACTIVITY
-          =============================================== */}
+                <p className="text-xs text-gray-500 mt-1">
+                  Your recently completed lessons
+                </p>
+              </div>
 
-          <section className="rounded-2xl border border-white/10 bg-[#071426] p-5 sm:p-6">
-
-            <div className="mb-5">
-              <h2 className="text-lg font-semibold text-white">
-                Recent Activity
-              </h2>
-
-              <p className="mt-1 text-xs text-slate-500">
-                Your latest learning activities.
-              </p>
+              <Clock3 className="w-5 h-5 text-violet-400" />
             </div>
 
-            <div className="space-y-2">
+            {progress.recentActivity.length === 0 ? (
+              <div className="py-10 text-center">
+                <CalendarDays className="w-9 h-9 text-gray-600 mx-auto mb-3" />
 
-              {RECENT_ACTIVITY.map(
-                (activity) => {
-                  const Icon = activity.icon;
+                <p className="text-sm text-gray-400">
+                  No completed lessons to display yet.
+                </p>
 
-                  return (
-                    <div
-                      key={activity.id}
-                      className="flex items-center gap-4 rounded-xl border border-transparent p-3 transition hover:border-white/10 hover:bg-white/[0.02]"
-                    >
-
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${activity.iconClass}`}
-                      >
-                        <Icon size={18} />
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-
-                        <p className="truncate text-sm font-medium text-white">
-                          {activity.title}
-                        </p>
-
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-600">
-                          <span>
-                            {activity.subject}
-                          </span>
-
-                          <span>•</span>
-
-                          <span>
-                            {activity.type}
-                          </span>
-
-                          <span>•</span>
-
-                          <span>
-                            {activity.date}
-                          </span>
-                        </div>
-
-                      </div>
-
-                      <div className="shrink-0 text-right">
-
-                        {activity.score ===
-                        "Pending" ? (
-                          <span className="text-[10px] font-medium text-amber-300">
-                            Pending
-                          </span>
-                        ) : (
-                          <span className="text-sm font-bold text-emerald-300">
-                            {activity.score}
-                          </span>
-                        )}
-
-                      </div>
-
+                <p className="text-xs text-gray-600 mt-2">
+                  Completed lessons will appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {progress.recentActivity.map((lesson, index) => (
+                  <div
+                    key={
+                      lesson.id ||
+                      lesson.lesson_id ||
+                      `${lesson.title}-${index}`
+                    }
+                    className="flex items-start gap-3"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
+                      <CircleCheck className="w-5 h-5 text-emerald-400" />
                     </div>
-                  );
-                }
-              )}
 
-            </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-200 truncate">
+                        {lesson.title ||
+                          lesson.lesson_title ||
+                          "Completed lesson"}
+                      </p>
 
+                      <p className="text-xs text-gray-500 mt-1">
+                        {lesson.subject || "Other"}
+                      </p>
+
+                      <p className="text-[11px] text-gray-600 mt-1">
+                        {formatDate(lesson.completed_at)}
+                        {formatTime(lesson.completed_at)
+                          ? ` · ${formatTime(lesson.completed_at)}`
+                          : ""}
+                      </p>
+                    </div>
+
+                    <span className="text-[10px] text-emerald-400 shrink-0">
+                      Completed
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
-          {/* ===============================================
-              PERFORMANCE SUMMARY
-          =============================================== */}
+          {/* ACHIEVEMENTS */}
+          <section className="rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <div>
+                <h2 className="text-lg font-semibold">
+                  Learning highlights
+                </h2>
 
-          <section className="rounded-2xl border border-white/10 bg-[#071426] p-5 sm:p-6">
+                <p className="text-xs text-gray-500 mt-1">
+                  Your progress milestones
+                </p>
+              </div>
 
-            <div className="mb-6">
-              <h2 className="text-lg font-semibold text-white">
-                Performance Summary
-              </h2>
-
-              <p className="mt-1 text-xs text-slate-500">
-                A quick look at your learning performance.
-              </p>
+              <Award className="w-5 h-5 text-amber-400" />
             </div>
 
             <div className="space-y-4">
-
-              <PerformanceRow
-                icon={Trophy}
-                label="Highest Progress"
-                value={`${bestSubject.name} • ${bestSubject.progress}%`}
-                iconClass="bg-amber-400/10 text-amber-300"
-              />
-
-              <PerformanceRow
-                icon={Target}
-                label="Average Score"
-                value={`${averageScore}%`}
-                iconClass="bg-cyan-400/10 text-cyan-300"
-              />
-
-              <PerformanceRow
-                icon={BookOpen}
-                label="Lessons Completed"
-                value={`${completedLessons}`}
-                iconClass="bg-blue-400/10 text-blue-300"
-              />
-
-              <PerformanceRow
-                icon={Clock3}
-                label="Weekly Study Time"
-                value={`${totalStudyHours.toFixed(1)} hrs`}
-                iconClass="bg-violet-400/10 text-violet-300"
-              />
-
-            </div>
-
-            <div className="mt-6 rounded-xl border border-emerald-400/10 bg-emerald-400/[0.04] p-4">
-
-              <div className="flex items-start gap-3">
-
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300">
-                  <TrendingUp size={17} />
+              <div className="flex items-center gap-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
+                <div className="w-11 h-11 rounded-xl bg-amber-500/10 flex items-center justify-center shrink-0">
+                  <Award className="w-6 h-6 text-amber-400" />
                 </div>
 
-                <div>
-                  <p className="text-sm font-semibold text-white">
-                    Keep your momentum
-                  </p>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-sm font-semibold">
+                    Lessons completed
+                  </h3>
 
-                  <p className="mt-1 text-xs leading-5 text-slate-500">
-                    Consistent study sessions can help you
-                    maintain progress across your subjects.
+                  <p className="text-xs text-gray-500 mt-1">
+                    You have completed {progress.completedCount} lesson{progress.completedCount === 1 ? "" : "s"}.
                   </p>
                 </div>
-
               </div>
 
+              <div className="flex items-center gap-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
+                <div className="w-11 h-11 rounded-xl bg-violet-500/10 flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-6 h-6 text-violet-400" />
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-sm font-semibold">
+                    Overall progress
+                  </h3>
+
+                  <p className="text-xs text-gray-500 mt-1">
+                    You have completed {progress.percentage}% of your available lessons.
+                  </p>
+                </div>
+              </div>
+
+              {progress.bestSubject && (
+                <div className="flex items-center gap-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
+                  <div className="w-11 h-11 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
+                    <Target className="w-6 h-6 text-emerald-400" />
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-sm font-semibold">
+                      Strongest subject
+                    </h3>
+
+                    <p className="text-xs text-gray-500 mt-1">
+                      {progress.bestSubject.subject} — {progress.bestSubject.percentage}% completed.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
+            <button
+              type="button"
+              onClick={goToAchievements}
+              className="mt-5 w-full flex items-center justify-center gap-2 rounded-xl bg-violet-600/10 hover:bg-violet-600/20 border border-violet-500/20 py-3 text-sm font-medium text-violet-300 transition"
+            >
+              View achievements
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </section>
-
         </div>
 
-        {/* =================================================
-            BOTTOM ACTIONS
-        ================================================= */}
+        {/* QUICK ACTIONS */}
+        <section className="rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+          <div className="mb-5">
+            <h2 className="text-lg font-semibold">
+              Quick access
+            </h2>
 
-        <section className="mt-6 grid gap-4 sm:grid-cols-3">
+            <p className="text-xs text-gray-500 mt-1">
+              Continue with your learning activities
+            </p>
+          </div>
 
-          <ProgressAction
-            icon={BookOpen}
-            title="Continue Lessons"
-            description="Continue where you stopped."
-            onClick={() =>
-              navigate("/academy/student/lessons")
-            }
-          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            {[
+              {
+                title: "My Subjects",
+                description: "Explore your registered subjects",
+                icon: BookOpen,
+                action: goToSubjects,
+                color: "text-blue-400",
+                bg: "bg-blue-500/10",
+              },
+              {
+                title: "My Lessons",
+                description: "Continue your learning",
+                icon: GraduationCap,
+                action: goToLessons,
+                color: "text-violet-400",
+                bg: "bg-violet-500/10",
+              },
+              {
+                title: "CBT Practice",
+                description: "Test your knowledge",
+                icon: Target,
+                action: goToCBT,
+                color: "text-emerald-400",
+                bg: "bg-emerald-500/10",
+              },
+              {
+                title: "Achievements",
+                description: "View your milestones",
+                icon: Award,
+                action: goToAchievements,
+                color: "text-amber-400",
+                bg: "bg-amber-500/10",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
 
-          <ProgressAction
-            icon={Target}
-            title="Practice CBT"
-            description="Test your knowledge."
-            onClick={() =>
-              navigate("/academy/student/cbt")
-            }
-          />
+              return (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={item.action}
+                  className="group flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] hover:bg-white/[0.06] hover:border-violet-500/30 p-4 text-left transition"
+                >
+                  <div className={`w-11 h-11 rounded-xl ${item.bg} flex items-center justify-center shrink-0`}>
+                    <Icon className={`w-5 h-5 ${item.color}`} />
+                  </div>
 
-          <ProgressAction
-            icon={Award}
-            title="View Achievements"
-            description="See your earned milestones."
-            onClick={() =>
-              navigate("/academy/student/achievements")
-            }
-          />
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-sm font-semibold text-gray-200">
+                      {item.title}
+                    </h3>
 
+                    <p className="text-xs text-gray-500 mt-1">
+                      {item.description}
+                    </p>
+                  </div>
+
+                  <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-violet-400 transition shrink-0" />
+                </button>
+              );
+            })}
+          </div>
         </section>
 
-      </div>
-    </div>
-  );
-};
+        {/* FOOTER */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-white/[0.06] pt-5 pb-3 text-xs text-gray-600">
+          <span>
+            Scholiqen Academy · Student Progress
+          </span>
 
-/* =========================================================
-   PROGRESS STAT
-========================================================= */
-
-const ProgressStat = ({
-  icon: Icon,
-  label,
-  value,
-  suffix,
-  iconClass,
-}) => {
-  return (
-    <div className="rounded-2xl border border-white/10 bg-[#071426] p-4">
-
-      <div className="flex items-start justify-between gap-3">
-
-        <div>
-          <p className="text-xs text-slate-500">
-            {label}
-          </p>
-
-          <p className="mt-2 text-2xl font-bold text-white">
-            {value}
-            <span className="text-sm font-medium text-slate-500">
-              {suffix}
-            </span>
-          </p>
+          <span>
+            Keep learning. Keep growing.
+          </span>
         </div>
-
-        <div
-          className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconClass}`}
-        >
-          <Icon size={19} />
-        </div>
-
       </div>
-
     </div>
   );
-};
-
-/* =========================================================
-   PERFORMANCE ROW
-========================================================= */
-
-const PerformanceRow = ({
-  icon: Icon,
-  label,
-  value,
-  iconClass,
-}) => {
-  return (
-    <div className="flex items-center gap-3 rounded-xl border border-white/5 bg-[#020617]/50 p-3">
-
-      <div
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconClass}`}
-      >
-        <Icon size={16} />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="text-[10px] text-slate-600">
-          {label}
-        </p>
-
-        <p className="mt-0.5 truncate text-xs font-semibold text-white">
-          {value}
-        </p>
-      </div>
-
-    </div>
-  );
-};
-
-/* =========================================================
-   PROGRESS ACTION
-========================================================= */
-
-const ProgressAction = ({
-  icon: Icon,
-  title,
-  description,
-  onClick,
-}) => {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex items-center gap-4 rounded-2xl border border-white/10 bg-[#071426] p-4 text-left transition hover:border-cyan-400/20 hover:bg-[#0a182b]"
-    >
-
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-300 transition group-hover:bg-cyan-400/15">
-        <Icon size={18} />
-      </div>
-
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-white">
-          {title}
-        </p>
-
-        <p className="mt-1 text-xs text-slate-500">
-          {description}
-        </p>
-      </div>
-
-    </button>
-  );
-};
-
-export default StudentProgress;
+}

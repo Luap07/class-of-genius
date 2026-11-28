@@ -1,4 +1,3 @@
-
 import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -15,37 +14,30 @@ router.use(express.urlencoded({ extended: true }));
 ============================================================ */
 
 const clean = (value) => {
-  if (value === undefined || value === null) {
-    return "";
-  }
-
+  if (value === undefined || value === null) return "";
   return String(value).trim();
 };
 
 const firstValue = (...values) => {
   for (const value of values) {
     const cleaned = clean(value);
-
-    if (cleaned) {
-      return cleaned;
-    }
+    if (cleaned) return cleaned;
   }
 
   return "";
 };
 
 const parseJsonValue = (value, fallback = []) => {
-  if (value === undefined || value === null || value === "") {
+  if (
+    value === undefined ||
+    value === null ||
+    value === ""
+  ) {
     return fallback;
   }
 
-  if (Array.isArray(value)) {
-    return value;
-  }
-
-  if (typeof value === "object") {
-    return value;
-  }
+  if (Array.isArray(value)) return value;
+  if (typeof value === "object") return value;
 
   try {
     return JSON.parse(value);
@@ -61,15 +53,11 @@ const uniqueStrings = (values = []) => {
   for (const value of values) {
     const cleaned = clean(value);
 
-    if (!cleaned) {
-      continue;
-    }
+    if (!cleaned) continue;
 
     const key = cleaned.toLowerCase();
 
-    if (seen.has(key)) {
-      continue;
-    }
+    if (seen.has(key)) continue;
 
     seen.add(key);
     result.push(cleaned);
@@ -86,37 +74,27 @@ const SUBJECT_ALIASES = {
   "english studies": "English Language",
   "english study": "English Language",
   english: "English Language",
-
   maths: "Mathematics",
   math: "Mathematics",
-
   "basic science": "Basic Science",
   "basic technology": "Basic Technology",
   "social studies": "Social Studies",
   "civic education": "Civic Education",
-
   "computer studies": "Computer Studies",
   ict: "Computer Studies",
-
   "christian religious studies": "Christian Religious Studies",
   crs: "Christian Religious Studies",
-
   "islamic religious studies": "Islamic Religious Studies",
   irs: "Islamic Religious Studies",
-
   "home economics": "Home Economics",
   "agricultural science": "Agricultural Science",
-
   "physical health education": "Physical and Health Education",
   phe: "Physical and Health Education",
-
   "cultural and creative arts": "Cultural and Creative Arts",
   cca: "Cultural and Creative Arts",
-
   "business studies": "Business Studies",
   "literature in english": "Literature in English",
   "further mathematics": "Further Mathematics",
-
   economics: "Economics",
   biology: "Biology",
   chemistry: "Chemistry",
@@ -132,22 +110,19 @@ const SUBJECT_ALIASES = {
 const normalizeSubject = (value) => {
   const subject = clean(value).replace(/\s+/g, " ");
 
-  if (!subject) {
-    return "";
-  }
+  if (!subject) return "";
 
-  const alias = SUBJECT_ALIASES[subject.toLowerCase()];
-
-  return alias || subject;
+  return (
+    SUBJECT_ALIASES[subject.toLowerCase()] ||
+    subject
+  );
 };
 
 const subjectsMatch = (a, b) => {
   const first = normalizeSubject(a);
   const second = normalizeSubject(b);
 
-  if (!first || !second) {
-    return false;
-  }
+  if (!first || !second) return false;
 
   return first.toLowerCase() === second.toLowerCase();
 };
@@ -161,18 +136,14 @@ const normalizeClass = (value) => {
 };
 
 const normalizeClassKey = (value) => {
-  return normalizeClass(value)
-    .toLowerCase()
-    .replace(/\s+/g, " ");
+  return normalizeClass(value).toLowerCase();
 };
 
 const classesMatch = (a, b) => {
   const first = normalizeClassKey(a);
   const second = normalizeClassKey(b);
 
-  if (!first || !second) {
-    return false;
-  }
+  if (!first || !second) return false;
 
   return first === second;
 };
@@ -198,9 +169,7 @@ const getBearerToken = (req) => {
     return clean(authorization.substring(7));
   }
 
-  const academyToken = req.headers["x-academy-token"];
-
-  return clean(academyToken);
+  return clean(req.headers["x-academy-token"]);
 };
 
 /* ============================================================
@@ -243,9 +212,7 @@ const findEnrollmentTable = async () => {
 ============================================================ */
 
 const getTableColumns = async (table) => {
-  if (!table) {
-    return [];
-  }
+  if (!table) return [];
 
   const [schema, tableName] = table.split(".");
 
@@ -268,9 +235,7 @@ const getTableColumns = async (table) => {
 ============================================================ */
 
 const ensurePasswordColumns = async (table) => {
-  if (!table) {
-    return;
-  }
+  if (!table) return;
 
   await pool.query(
     `
@@ -361,7 +326,10 @@ const findStudentEnrollment = async ({
 
   const normalizedEmail = clean(email).toLowerCase();
 
-  if (normalizedEmail && emailColumns.length) {
+  if (
+    normalizedEmail &&
+    emailColumns.length
+  ) {
     for (const column of emailColumns) {
       const result = await pool.query(
         `
@@ -386,7 +354,10 @@ const findStudentEnrollment = async ({
    STUDENT SUBJECT EXTRACTION
 ============================================================ */
 
-const getSubjectsFromEnrollment = (student, columns) => {
+const getSubjectsFromEnrollment = (
+  student,
+  columns
+) => {
   const possibleColumns = [
     "subjects",
     "subject",
@@ -401,9 +372,7 @@ const getSubjectsFromEnrollment = (student, columns) => {
   ];
 
   for (const column of possibleColumns) {
-    if (!columns.includes(column)) {
-      continue;
-    }
+    if (!columns.includes(column)) continue;
 
     const raw = student[column];
 
@@ -439,10 +408,7 @@ const getSubjectsFromEnrollment = (student, columns) => {
           return normalizeSubject(item);
         }
 
-        if (
-          item &&
-          typeof item === "object"
-        ) {
+        if (item && typeof item === "object") {
           return normalizeSubject(
             firstValue(
               item.subject,
@@ -488,15 +454,11 @@ const getStudentClass = (student, columns) => {
   ];
 
   for (const column of possibleColumns) {
-    if (!columns.includes(column)) {
-      continue;
-    }
+    if (!columns.includes(column)) continue;
 
     const value = normalizeClass(student[column]);
 
-    if (value) {
-      return value;
-    }
+    if (value) return value;
   }
 
   return "";
@@ -506,7 +468,10 @@ const getStudentClass = (student, columns) => {
    STUDENT SCHOOL LEVEL
 ============================================================ */
 
-const getStudentSchoolLevel = (student, columns) => {
+const getStudentSchoolLevel = (
+  student,
+  columns
+) => {
   const possibleColumns = [
     "school_level",
     "schoolLevel",
@@ -518,15 +483,11 @@ const getStudentSchoolLevel = (student, columns) => {
   ];
 
   for (const column of possibleColumns) {
-    if (!columns.includes(column)) {
-      continue;
-    }
+    if (!columns.includes(column)) continue;
 
     const value = clean(student[column]);
 
-    if (value) {
-      return value;
-    }
+    if (value) return value;
   }
 
   return "";
@@ -536,10 +497,10 @@ const getStudentSchoolLevel = (student, columns) => {
    TUTOR ASSIGNMENT SUBJECTS
 ============================================================ */
 
-const getSubjectsFromTutorAssignments = async (studentClass) => {
-  if (!studentClass) {
-    return [];
-  }
+const getSubjectsFromTutorAssignments = async (
+  studentClass
+) => {
+  if (!studentClass) return [];
 
   try {
     const result = await pool.query(
@@ -560,9 +521,7 @@ const getSubjectsFromTutorAssignments = async (studentClass) => {
         []
       );
 
-      if (!Array.isArray(assignments)) {
-        continue;
-      }
+      if (!Array.isArray(assignments)) continue;
 
       for (const assignment of assignments) {
         if (
@@ -592,9 +551,7 @@ const getSubjectsFromTutorAssignments = async (studentClass) => {
           classesMatch(assignedClass, studentClass) &&
           assignedSubject
         ) {
-          subjects.push(
-            normalizeSubject(assignedSubject)
-          );
+          subjects.push(normalizeSubject(assignedSubject));
         }
       }
     }
@@ -614,7 +571,10 @@ const getSubjectsFromTutorAssignments = async (studentClass) => {
    BUILD STUDENT SUBJECTS
 ============================================================ */
 
-const buildStudentSubjects = (subjects, studentClass) => {
+const buildStudentSubjects = (
+  subjects,
+  studentClass
+) => {
   return uniqueStrings(subjects).map(
     (subject, index) => ({
       id: `student-subject-${index + 1}`,
@@ -638,9 +598,7 @@ const buildStudentSubjects = (subjects, studentClass) => {
 ============================================================ */
 
 const serializeEnrollment = (row) => {
-  if (!row) {
-    return null;
-  }
+  if (!row) return null;
 
   const firstName = firstValue(
     row.first_name,
@@ -667,24 +625,34 @@ const serializeEnrollment = (row) => {
     row.studentEmail
   );
 
+  // Internal identifiers. These are not public references.
   const studentId = firstValue(
     row.student_id,
     row.studentId,
     row.enrollment_id,
     row.enrollmentId,
-    row.enrollment_reference,
-    row.enrollmentReference,
-    row.reference,
     row.id
   );
 
   const enrollmentId = firstValue(
     row.enrollment_id,
     row.enrollmentId,
+    row.id
+  );
+
+  // Public reference must never fall back to the database row ID.
+  const studentReference = firstValue(
+    row.student_reference,
+    row.studentReference,
+    row.student_reference_number,
+    row.studentReferenceNumber,
     row.enrollment_reference,
     row.enrollmentReference,
     row.reference,
-    row.id
+    row.reference_number,
+    row.referenceNumber,
+    row.admission_number,
+    row.admissionNumber
   );
 
   const grade = firstValue(
@@ -711,6 +679,8 @@ const serializeEnrollment = (row) => {
   return {
     ...row,
 
+    id: row.id,
+
     userType: "student",
     user_type: "student",
 
@@ -719,6 +689,12 @@ const serializeEnrollment = (row) => {
 
     enrollmentId,
     enrollment_id: enrollmentId,
+
+    studentReference,
+    student_reference: studentReference,
+    studentRef: studentReference,
+    student_ref: studentReference,
+    reference: studentReference,
 
     firstName,
     first_name: firstName,
@@ -739,7 +715,6 @@ const serializeEnrollment = (row) => {
     school_level: schoolLevel,
   };
 };
-
 /* ============================================================
    RESOLVE AUTHENTICATED STUDENT
 ============================================================ */
@@ -780,68 +755,73 @@ const resolveAuthenticatedStudent = async (req) => {
     req.body?.email
   );
 
-  let student = await findStudentEnrollment({
-    table,
-    columns,
-    studentId,
-    enrollmentId,
-    email,
-  });
-
+  let student = null;
   let decoded = null;
 
-  if (!student) {
-    const token = getBearerToken(req);
+  /*
+   * Authenticate using the token first.
+   * Do not allow an arbitrary query parameter to bypass authentication.
+   */
+  const token = getBearerToken(req);
 
-    if (!token) {
-      const error = new Error(
-        "Student authentication required."
-      );
+  if (!token) {
+    const error = new Error(
+      "Student authentication required."
+    );
 
-      error.status = 401;
-      throw error;
-    }
-
-    try {
-      decoded = jwt.verify(
-        token,
-        getJwtSecret()
-      );
-    } catch {
-      const error = new Error(
-        "Invalid or expired student authentication token."
-      );
-
-      error.status = 401;
-      throw error;
-    }
-
-    if (decoded?.userType !== "student") {
-      const error = new Error(
-        "Student access required."
-      );
-
-      error.status = 403;
-      throw error;
-    }
-
-    student = await findStudentEnrollment({
-      table,
-      columns,
-
-      studentId: firstValue(
-        decoded.studentId,
-        decoded.student_id
-      ),
-
-      enrollmentId: firstValue(
-        decoded.enrollmentId,
-        decoded.enrollment_id
-      ),
-
-      email: firstValue(decoded.email),
-    });
+    error.status = 401;
+    throw error;
   }
+
+  try {
+    decoded = jwt.verify(
+      token,
+      getJwtSecret()
+    );
+  } catch {
+    const error = new Error(
+      "Invalid or expired student authentication token."
+    );
+
+    error.status = 401;
+    throw error;
+  }
+
+  if (
+    decoded?.userType !== "student" &&
+    decoded?.user_type !== "student"
+  ) {
+    const error = new Error(
+      "Student access required."
+    );
+
+    error.status = 403;
+    throw error;
+  }
+
+  student = await findStudentEnrollment({
+    table,
+    columns,
+
+    studentId: firstValue(
+      decoded.studentId,
+      decoded.student_id,
+      studentId
+    ),
+
+    enrollmentId: firstValue(
+      decoded.enrollmentId,
+      decoded.enrollment_id,
+      decoded.studentReference,
+      decoded.student_reference,
+      enrollmentId
+    ),
+
+    email: firstValue(
+      decoded.email,
+      email
+    ),
+  });
 
   if (!student) {
     const error = new Error(
@@ -876,13 +856,25 @@ const resolveAuthenticatedStudent = async (req) => {
 };
 
 /* ============================================================
+   COMPATIBILITY HELPER
+============================================================ */
+
+function getStudentSubjectsFromEnrollment(
+  student,
+  columns = []
+) {
+  return getSubjectsFromEnrollment(
+    student,
+    columns
+  );
+}
+
+/* ============================================================
    RESOURCE FORMATTER
 ============================================================ */
 
 const formatStudentResource = (resource) => {
-  if (!resource) {
-    return null;
-  }
+  if (!resource) return null;
 
   return {
     id: resource.id,
@@ -896,7 +888,6 @@ const formatStudentResource = (resource) => {
     file_url: clean(resource.file_url),
 
     videoUrl: clean(resource.file_url),
-
     video_url: clean(resource.file_url),
 
     topic_id: resource.topic_id,
@@ -906,15 +897,11 @@ const formatStudentResource = (resource) => {
     class_name: normalizeClass(resource.class_name),
 
     class: normalizeClass(resource.class_name),
-
     grade: normalizeClass(resource.class_name),
-
     className: normalizeClass(resource.class_name),
 
     subject: normalizeSubject(resource.subject),
-
     subject_name: normalizeSubject(resource.subject),
-
     subject_title: normalizeSubject(resource.subject),
 
     created_at: resource.created_at,
@@ -923,20 +910,6 @@ const formatStudentResource = (resource) => {
 
 /* ============================================================
    TUTOR PROFILE
-===============================================================
-   GET /api/academy/tutor-application/:tutorReference
-
-   Database table: academy_tutor_applications
-
-   Actual database columns:
-   - reference
-   - first_name
-   - middle_name
-   - last_name
-   - profile_image_url
-
-   This endpoint is used by the student live classroom
-   to display the tutor's uploaded profile photograph.
 ============================================================ */
 
 router.get(
@@ -1109,7 +1082,9 @@ router.get(
         `
       );
 
-      const data = result.rows.map(serializeEnrollment);
+      const data = result.rows.map(
+        serializeEnrollment
+      );
 
       return res.json({
         success: true,
@@ -1145,6 +1120,13 @@ router.get(
   async (req, res) => {
     try {
       const table = await findEnrollmentTable();
+
+      if (!table) {
+        return res.status(404).json({
+          success: false,
+          message: "Student enrollment table not found.",
+        });
+      }
 
       const columns = await getTableColumns(table);
 
@@ -1190,6 +1172,13 @@ router.patch(
     try {
       const table = await findEnrollmentTable();
 
+      if (!table) {
+        return res.status(404).json({
+          success: false,
+          message: "Student enrollment table not found.",
+        });
+      }
+
       const columns = await getTableColumns(table);
 
       const student = await findStudentEnrollment({
@@ -1234,11 +1223,12 @@ router.patch(
         });
       }
 
-      const statusColumn = columns.includes("enrollment_status")
-        ? "enrollment_status"
-        : columns.includes("status")
-          ? "status"
-          : null;
+      const statusColumn =
+        columns.includes("enrollment_status")
+          ? "enrollment_status"
+          : columns.includes("status")
+            ? "status"
+            : null;
 
       if (!statusColumn) {
         return res.status(500).json({
@@ -1354,7 +1344,10 @@ router.post(
         });
       }
 
-      const passwordHash = await bcrypt.hash(password, 12);
+      const passwordHash = await bcrypt.hash(
+        password,
+        12
+      );
 
       const result = await pool.query(
         `
@@ -1368,7 +1361,7 @@ router.post(
         [passwordHash, identifier]
       );
 
-      if (result.rows.length === 0) {
+      if (!result.rows.length) {
         return res.status(404).json({
           success: false,
           message: "Student password could not be updated.",
@@ -1447,7 +1440,9 @@ router.post(
         });
       }
 
-      const storedHash = firstValue(student.password_hash);
+      const storedHash = firstValue(
+        student.password_hash
+      );
 
       if (!storedHash) {
         return res.status(401).json({
@@ -1468,40 +1463,59 @@ router.post(
         });
       }
 
-      const serialized = serializeEnrollment(student);
-
       const studentIdentifier = firstValue(
         student.student_id,
         student.studentId,
         student.enrollment_id,
         student.enrollmentId,
-        student.enrollment_reference,
-        student.enrollmentReference,
-        student.reference,
         student.id
       );
 
       const enrollmentIdentifier = firstValue(
         student.enrollment_id,
         student.enrollmentId,
-        student.enrollment_reference,
-        student.enrollmentReference,
-        student.reference,
         student.id
       );
 
-      const token = jwt.sign(
-        {
-          studentId: studentIdentifier,
-          enrollmentId: enrollmentIdentifier,
-          email,
-          userType: "student",
-        },
-        getJwtSecret(),
-        {
-          expiresIn: "7d",
-        }
+      let studentReference = firstValue(
+        student.student_reference,
+        student.studentReference,
+        student.student_reference_number,
+        student.studentReferenceNumber,
+        student.enrollment_reference,
+        student.enrollmentReference,
+        student.reference,
+        student.reference_number,
+        student.referenceNumber,
+        student.admission_number,
+        student.admissionNumber
       );
+
+      if (
+        !studentReference &&
+        student.student_id !== undefined &&
+        student.student_id !== null
+      ) {
+        const candidate = clean(student.student_id);
+
+        if (candidate && !/^\d+$/.test(candidate)) {
+          studentReference = candidate;
+        }
+      }
+
+      if (
+        !studentReference &&
+        student.enrollment_id !== undefined &&
+        student.enrollment_id !== null
+      ) {
+        const candidate = clean(student.enrollment_id);
+
+        if (candidate && !/^\d+$/.test(candidate)) {
+          studentReference = candidate;
+        }
+      }
+
+      const serialized = serializeEnrollment(student);
 
       const grade = firstValue(
         student.grade,
@@ -1520,66 +1534,125 @@ router.post(
         student.programmeLevel
       );
 
-      return res.json({
-        success: true,
+      const firstName = firstValue(
+        student.first_name,
+        student.firstName
+      );
 
-        message: "Student login successful.",
+      const lastName = firstValue(
+        student.last_name,
+        student.lastName
+      );
 
-        token,
+      const fullName = firstValue(
+        student.full_name,
+        student.fullName,
+        `${firstName} ${lastName}`.trim()
+      );
 
-        user: {
-          ...serialized,
-
-          userType: "student",
-
+      const token = jwt.sign(
+        {
           studentId: studentIdentifier,
           student_id: studentIdentifier,
 
           enrollmentId: enrollmentIdentifier,
           enrollment_id: enrollmentIdentifier,
 
-          first_name: firstValue(
-            student.first_name,
-            student.firstName
-          ),
-
-          last_name: firstValue(
-            student.last_name,
-            student.lastName
-          ),
+          studentReference,
+          student_reference: studentReference,
 
           email,
 
-          fullName: firstValue(
-            student.full_name,
-            student.fullName,
-            `${firstValue(
-              student.first_name,
-              student.firstName
-            )} ${firstValue(
-              student.last_name,
-              student.lastName
-            )}`.trim()
-          ),
+          userType: "student",
+        },
+        getJwtSecret(),
+        {
+          expiresIn: "7d",
+        }
+      );
 
-          grade,
+      const user = {
+        ...serialized,
 
-          class: grade,
-          className: grade,
+        id: student.id,
 
-          school_level: schoolLevel,
-          schoolLevel,
+        userType: "student",
+        user_type: "student",
 
-          academic_session: firstValue(
-            student.academic_session,
-            student.academicSession
-          ),
+        studentId: studentIdentifier,
+        student_id: studentIdentifier,
 
-          enrollment_date: firstValue(
-            student.enrollment_date,
-            student.enrollmentDate,
-            student.created_at
-          ),
+        enrollmentId: enrollmentIdentifier,
+        enrollment_id: enrollmentIdentifier,
+
+        studentReference,
+        student_reference: studentReference,
+        studentRef: studentReference,
+        student_ref: studentReference,
+        reference: studentReference,
+
+        first_name: firstName,
+        firstName,
+
+        last_name: lastName,
+        lastName,
+
+        fullName,
+        full_name: fullName,
+        name: fullName,
+
+        email,
+
+        grade,
+        class: grade,
+        className: grade,
+
+        school_level: schoolLevel,
+        schoolLevel,
+
+        academic_session: firstValue(
+          student.academic_session,
+          student.academicSession
+        ),
+
+        enrollment_date: firstValue(
+          student.enrollment_date,
+          student.enrollmentDate,
+          student.created_at
+        ),
+      };
+
+      console.log(
+        "STUDENT LOGIN SUCCESS:",
+        {
+          email,
+          studentId: studentIdentifier,
+          enrollmentId: enrollmentIdentifier,
+          studentReference:
+            studentReference || "NOT FOUND",
+        }
+      );
+
+      return res.json({
+        success: true,
+        message: "Student login successful.",
+
+        token,
+        accessToken: token,
+
+        studentReference,
+        student_reference: studentReference,
+
+        user,
+        student: user,
+
+        data: {
+          token,
+          accessToken: token,
+          studentReference,
+          student_reference: studentReference,
+          user,
+          student: user,
         },
       });
     } catch (error) {
@@ -1597,119 +1670,78 @@ router.post(
     }
   }
 );
-
 /* ============================================================
    STUDENT SUBJECTS
 ============================================================ */
 
-router.get(
-  "/student/subjects",
-  async (req, res) => {
-    try {
-      const resolved = await resolveAuthenticatedStudent(req);
+router.get("/student/subjects", async (req, res) => {
+  try {
+    const authResult = await resolveAuthenticatedStudent(req, res);
 
-      const {
-        student,
-        serialized,
-        studentClass,
-        schoolLevel,
-      } = resolved;
+    if (!authResult) return;
 
-      let subjects = getSubjectsFromEnrollment(
-        student,
-        resolved.columns
-      );
+    const student =
+      authResult.student ||
+      authResult.enrollment ||
+      authResult;
 
-      if (!subjects.length) {
-        subjects = await getSubjectsFromTutorAssignments(
-          studentClass
-        );
-      }
+    const columns =
+      authResult.columns ||
+      [];
 
-      const subjectData = buildStudentSubjects(
-        subjects,
-        studentClass
-      );
+    const subjects = getStudentSubjectsFromEnrollment(
+      student,
+      columns
+    );
 
-      return res.json({
-        success: true,
+    res.json({
+      success: true,
+      subjects: uniqueStrings(subjects),
+    });
+  } catch (error) {
+    console.error("GET STUDENT SUBJECTS ERROR:", error);
 
-        student: serialized,
-
-        studentId: serialized.studentId,
-        enrollmentId: serialized.enrollmentId,
-
-        class: studentClass,
-        grade: studentClass,
-        className: studentClass,
-
-        schoolLevel,
-
-        subjects: subjectData,
-        data: subjectData,
-
-        count: subjectData.length,
-      });
-    } catch (error) {
-      console.error(
-        "STUDENT SUBJECTS ERROR:",
-        error
-      );
-
-      return res.status(error.status || 500).json({
-        success: false,
-
-        subjects: [],
-        data: [],
-        count: 0,
-
-        message:
-          error?.message ||
-          "Unable to fetch student subjects.",
-      });
-    }
+    res.status(500).json({
+      success: false,
+      message: "Unable to load student subjects.",
+    });
   }
-);
+});
+
 
 /* ============================================================
-   STUDENT VIDEO LESSONS
+   STUDENT RESOURCES
 ============================================================ */
 
-router.get(
-  "/student/resources",
-  async (req, res) => {
-    try {
-      const resolved = await resolveAuthenticatedStudent(req);
+router.get("/student/resources", async (req, res) => {
+  try {
+    const authResult = await resolveAuthenticatedStudent(req, res);
 
-      const {
-        serialized,
-        studentClass,
-        schoolLevel,
-      } = resolved;
+    if (!authResult) return;
 
-      if (!studentClass) {
-        return res.json({
-          success: true,
+    const student =
+      authResult.student ||
+      authResult.enrollment ||
+      authResult;
 
-          student: serialized,
+    const columns =
+      authResult.columns ||
+      [];
 
-          studentId: serialized.studentId,
-          enrollmentId: serialized.enrollmentId,
+    const studentClass = firstValue(
+      student.class_name,
+      student.className,
+      student.student_class,
+      student.studentClass,
+      student.class,
+      student.grade
+    );
 
-          class: "",
-          grade: "",
-          className: "",
+    const studentSubjects =
+      getStudentSubjectsFromEnrollment(student, columns);
 
-          schoolLevel,
-
-          resources: [],
-          data: [],
-          count: 0,
-        });
-      }
-
-      const result = await pool.query(
-        `
+    const result = await pool.query(
+      `
         SELECT
           r.id,
           r.title,
@@ -1720,113 +1752,89 @@ router.get(
           r.class_name,
           r.subject,
           r.created_at,
-
           t.title AS topic_title
-
         FROM resources r
-
         LEFT JOIN course_topics t
           ON t.id = r.topic_id
-
         WHERE
-          r.resource_type = 'video'
-
-          AND LOWER(
-            REGEXP_REPLACE(
-              TRIM(COALESCE(r.class_name, '')),
-              '\\s+',
-              ' ',
-              'g'
-            )
+          (
+            r.class_name IS NULL
+            OR TRIM(r.class_name) = ''
+            OR LOWER(TRIM(r.class_name)) = LOWER(TRIM($1))
           )
-          =
-          LOWER(
-            REGEXP_REPLACE(
-              TRIM($1),
-              '\\s+',
-              ' ',
-              'g'
-            )
+          AND
+          (
+            r.subject IS NULL
+            OR TRIM(r.subject) = ''
+            OR LOWER(TRIM(r.subject)) = ANY($2::text[])
           )
+        ORDER BY r.created_at DESC NULLS LAST, r.id DESC
+      `,
+      [
+        clean(studentClass),
+        studentSubjects.map((subject) =>
+          normalizeSubject(subject).toLowerCase()
+        ),
+      ]
+    );
 
-        ORDER BY
-          r.created_at DESC NULLS LAST,
-          r.id DESC
-        `,
-        [studentClass]
-      );
+    res.json({
+      success: true,
+      resources: result.rows.map(formatStudentResource),
+    });
+  } catch (error) {
+    console.error("GET STUDENT RESOURCES ERROR:", error);
 
-      const resources = result.rows.map(
-        formatStudentResource
-      );
-
-      return res.json({
-        success: true,
-
-        student: serialized,
-
-        studentId: serialized.studentId,
-        enrollmentId: serialized.enrollmentId,
-
-        class: studentClass,
-        grade: studentClass,
-        className: studentClass,
-
-        schoolLevel,
-
-        resources,
-        data: resources,
-
-        count: resources.length,
-      });
-    } catch (error) {
-      console.error(
-        "STUDENT VIDEO RESOURCES ERROR:",
-        error
-      );
-
-      return res.status(error.status || 500).json({
-        success: false,
-
-        resources: [],
-        data: [],
-        count: 0,
-
-        message:
-          error?.message ||
-          "Unable to fetch student video lessons.",
-      });
-    }
+    res.status(500).json({
+      success: false,
+      message: "Unable to load student resources.",
+    });
   }
-);
+});
+
 
 /* ============================================================
-   STUDENT SINGLE VIDEO LESSON
+   SINGLE STUDENT RESOURCE
 ============================================================ */
 
-router.get(
-  "/student/resources/:id",
-  async (req, res) => {
-    try {
-      const resolved = await resolveAuthenticatedStudent(req);
+router.get("/student/resources/:id", async (req, res) => {
+  try {
+    const authResult = await resolveAuthenticatedStudent(req, res);
 
-      const {
-        serialized,
-        studentClass,
-        schoolLevel,
-      } = resolved;
+    if (!authResult) return;
 
-      const resourceId = clean(req.params.id);
+    const student =
+      authResult.student ||
+      authResult.enrollment ||
+      authResult;
 
-      if (!resourceId) {
-        return res.status(400).json({
-          success: false,
-          message: "Video resource ID is required.",
-        });
-      }
+    const columns =
+      authResult.columns ||
+      [];
 
-      const result = await pool.query(
-        `
+    const resourceId = Number(req.params.id);
+
+    if (!Number.isInteger(resourceId) || resourceId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid resource ID.",
+      });
+    }
+
+    const studentClass = firstValue(
+      student.class_name,
+      student.className,
+      student.student_class,
+      student.studentClass,
+      student.class,
+      student.grade
+    );
+
+    const studentSubjects =
+      getStudentSubjectsFromEnrollment(student, columns);
+
+    const result = await pool.query(
+      `
         SELECT
           r.id,
           r.title,
@@ -1837,157 +1845,131 @@ router.get(
           r.class_name,
           r.subject,
           r.created_at,
-
           t.title AS topic_title
-
         FROM resources r
-
         LEFT JOIN course_topics t
           ON t.id = r.topic_id
-
-        WHERE
-          r.id = $1
-
-          AND r.resource_type = 'video'
-
-          AND LOWER(
-            REGEXP_REPLACE(
-              TRIM(COALESCE(r.class_name, '')),
-              '\\s+',
-              ' ',
-              'g'
-            )
+        WHERE r.id = $1
+          AND (
+            r.class_name IS NULL
+            OR TRIM(r.class_name) = ''
+            OR LOWER(TRIM(r.class_name)) = LOWER(TRIM($2))
           )
-          =
-          LOWER(
-            REGEXP_REPLACE(
-              TRIM($2),
-              '\\s+',
-              ' ',
-              'g'
-            )
+          AND (
+            r.subject IS NULL
+            OR TRIM(r.subject) = ''
+            OR LOWER(TRIM(r.subject)) = ANY($3::text[])
           )
-
         LIMIT 1
-        `,
-        [resourceId, studentClass]
-      );
+      `,
+      [
+        resourceId,
+        clean(studentClass),
+        studentSubjects.map((subject) =>
+          normalizeSubject(subject).toLowerCase()
+        ),
+      ]
+    );
 
-      if (result.rows.length === 0) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Video lesson not found or it is not available for your class.",
-        });
-      }
-
-      const resource = formatStudentResource(
-        result.rows[0]
-      );
-
-      return res.json({
-        success: true,
-
-        student: serialized,
-
-        studentId: serialized.studentId,
-        enrollmentId: serialized.enrollmentId,
-
-        class: studentClass,
-        grade: studentClass,
-        className: studentClass,
-
-        schoolLevel,
-
-        resource,
-      });
-    } catch (error) {
-      console.error(
-        "STUDENT SINGLE VIDEO ERROR:",
-        error
-      );
-
-      return res.status(error.status || 500).json({
+    if (!result.rows.length) {
+      return res.status(404).json({
         success: false,
-
-        message:
-          error?.message ||
-          "Unable to fetch video lesson.",
+        message: "Resource not found or unavailable for this student.",
       });
     }
+
+    res.json({
+      success: true,
+      resource: formatStudentResource(result.rows[0]),
+    });
+  } catch (error) {
+    console.error("GET SINGLE STUDENT RESOURCE ERROR:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Unable to load this resource.",
+    });
   }
-);
+});
+
 
 /* ============================================================
    STUDENT PROFILE
 ============================================================ */
 
-router.get(
-  "/student/profile",
-  async (req, res) => {
-    try {
-      const resolved = await resolveAuthenticatedStudent(req);
+router.get("/student/profile", async (req, res) => {
+  try {
+    const authResult = await resolveAuthenticatedStudent(req, res);
 
-      return res.json({
-        success: true,
+    if (!authResult) return;
 
-        student: resolved.serialized,
+    const student =
+      authResult.student ||
+      authResult.enrollment ||
+      authResult;
 
-        studentId: resolved.serialized.studentId,
-        enrollmentId: resolved.serialized.enrollmentId,
+    const columns =
+      authResult.columns ||
+      [];
 
-        class: resolved.studentClass,
-        grade: resolved.studentClass,
-        className: resolved.studentClass,
+    const subjects = getStudentSubjectsFromEnrollment(
+      student,
+      columns
+    );
 
-        schoolLevel: resolved.schoolLevel,
-      });
-    } catch (error) {
-      console.error(
-        "STUDENT PROFILE ERROR:",
-        error
-      );
+    res.json({
+      success: true,
+      student: {
+        ...student,
+        subjects: uniqueStrings(subjects),
+        studentReference: firstValue(
+          student.student_reference,
+          student.studentReference,
+          student.reference,
+          student.enrollment_reference,
+          student.enrollmentReference
+        ),
+      },
+    });
+  } catch (error) {
+    console.error("GET STUDENT PROFILE ERROR:", error);
 
-      return res.status(error.status || 500).json({
-        success: false,
-
-        message:
-          error?.message ||
-          "Unable to fetch student profile.",
-      });
-    }
+    res.status(500).json({
+      success: false,
+      message: "Unable to load student profile.",
+    });
   }
-);
+});
+
 
 /* ============================================================
-   EXPORT HELPERS
+   FINAL ROUTER EXPORTS
+============================================================ */
+/* ============================================================
+   FINAL ROUTER EXPORTS
 ============================================================ */
 
 export {
-  clean,
-  firstValue,
-  parseJsonValue,
-  uniqueStrings,
+  // Class helpers
+  normalizeClass,
+  normalizeClassKey,
+  classesMatch,
+
+  // Subject helpers
   normalizeSubject,
   subjectsMatch,
-  normalizeClass,
-  classesMatch,
+
+  // Enrollment helpers
   findEnrollmentTable,
   getTableColumns,
-  ensurePasswordColumns,
+  getStudentIdentifierColumns,
   findStudentEnrollment,
-  getSubjectsFromEnrollment,
-  getStudentClass,
-  getStudentSchoolLevel,
-  getSubjectsFromTutorAssignments,
-  buildStudentSubjects,
   serializeEnrollment,
   resolveAuthenticatedStudent,
-  formatStudentResource,
-};
 
-/* ============================================================
-   EXPORT ROUTER
-============================================================ */
+  // Student subjects
+  getSubjectsFromEnrollment,
+  getStudentSubjectsFromEnrollment,
+};
 
 export default router;

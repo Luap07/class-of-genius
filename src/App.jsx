@@ -1,3 +1,4 @@
+
 // src/App.jsx
 
 import React from "react";
@@ -219,6 +220,7 @@ import ChatSupport from "./pages/support/ChatSupport";
 /* ============================================================
    DASHBOARD LAYOUT
 ============================================================ */
+
 import DashboardLayout from "./layout/DashboardLayout";
 
 /* ============================================================
@@ -674,25 +676,10 @@ const AnimatedRoutes = () => {
           element={<ResetPassword />}
         />
 
-        <Route
-          path="/terms"
-          element={<Terms />}
-        />
-
-        <Route
-          path="/privacy"
-          element={<Privacy />}
-        />
-
-        <Route
-          path="/help"
-          element={<Help />}
-        />
-
-        <Route
-          path="/settings"
-          element={<Settings />}
-        />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/help" element={<Help />} />
+        <Route path="/settings" element={<Settings />} />
 
         <Route
           path="/services"
@@ -788,59 +775,96 @@ const AnimatedRoutes = () => {
             element={<StudentTextbooks />}
           />
 
-          {/* FIXED CLASS GROUP ROUTE */}
+          {/* CLASS GROUP */}
 
           <Route
             path="class-group"
             element={<ClassGroupMessages />}
           />
 
+          {/* TASKS */}
+
           <Route
             path="tasks"
             element={<StudentTasks />}
           />
+
+          {/* ASSIGNMENTS LIST */}
 
           <Route
             path="assignments"
             element={<StudentAssignments />}
           />
 
+          {/* ASSIGNMENT DETAILS */}
+
           <Route
             path="assignments/:id"
             element={<StudentAssignmentDetails />}
           />
+
+          {/* NEW: ASSIGNMENT RESULT */}
+
+          <Route
+            path="assignments/:id/result"
+            element={<StudentAssignmentDetails />}
+          />
+
+          {/* CBT */}
 
           <Route
             path="cbt"
             element={<StudentCBT />}
           />
 
+          {/* LIVE CLASSES */}
+
           <Route
             path="live"
             element={<StudentLiveClasses />}
           />
+
+          {/* MESSAGES */}
 
           <Route
             path="messages"
             element={<StudentMessages />}
           />
 
+          {/* PROGRESS */}
+
           <Route
             path="progress"
             element={<StudentProgress />}
           />
+
+          {/* ACHIEVEMENTS */}
 
           <Route
             path="achievements"
             element={<StudentAchievements />}
           />
 
+          {/* PROFILE */}
+
           <Route
             path="profile"
             element={<StudentProfile />}
           />
         </Route>
-                {/* TUTOR LIVE CLASSROOM */}
+
+        {/* STUDENT LIVE CLASSROOM */}
+
+        <Route
+          path="/academy/live-class/:roomCode"
+          element={
+            <AcademyProtectedRoute>
+              <StudentLiveClassroom />
+            </AcademyProtectedRoute>
+          }
+        />
+
+        {/* TUTOR LIVE CLASSROOM */}
 
         <Route
           path="/academy/tutor/live/:id"
@@ -1407,17 +1431,16 @@ const AnimatedRoutes = () => {
         />
 
         {/* VIDEO */}
-
-        <Route
-          path="/video/:id"
-          element={
-            <ProtectedRoute>
-              <PageWrapper>
-                <VideoReader />
-              </PageWrapper>
-            </ProtectedRoute>
-          }
-        />
+<Route
+  path="/video/:id"
+  element={
+    <AcademyProtectedRoute>
+      <PageWrapper>
+        <VideoReader />
+      </PageWrapper>
+    </AcademyProtectedRoute>
+  }
+/>
 
         {/* CBT */}
 
@@ -1460,17 +1483,6 @@ const AnimatedRoutes = () => {
                 <SubjectSelect />
               </PageWrapper>
             </ProtectedRoute>
-          }
-        />
-
-        {/* STUDENT LIVE CLASS */}
-
-        <Route
-          path="/academy/live-class/:roomCode"
-          element={
-            <AcademyProtectedRoute>
-              <StudentLiveClassroom />
-            </AcademyProtectedRoute>
           }
         />
 
@@ -1633,6 +1645,20 @@ const AnimatedRoutes = () => {
         <Route
           path="/polytechnics/:id"
           element={<PolytechnicDetails />}
+        />
+
+        {/* UNKNOWN STUDENT PORTAL ROUTES */}
+
+        <Route
+          path="/academy/student/*"
+          element={
+            <AcademyProtectedRoute>
+              <Navigate
+                to="/academy/student"
+                replace
+              />
+            </AcademyProtectedRoute>
+          }
         />
 
         {/* 404 */}

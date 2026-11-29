@@ -32,9 +32,10 @@ import {
    CONFIG
 ========================================================= */
 
-const API_URL =
+const API_URL = (
   import.meta.env.VITE_API_URL ||
-  "http://localhost:5000";
+  "http://localhost:5000"
+).replace(/\/$/, "");
 
 const ACADEMY_TOKEN_KEY =
   "scholiqen_academy_token";
@@ -56,9 +57,7 @@ const getInitials = (name = "") => {
 
   return parts
     .slice(0, 2)
-    .map((part) =>
-      part.charAt(0).toUpperCase()
-    )
+    .map((part) => part.charAt(0).toUpperCase())
     .join("");
 };
 
@@ -99,9 +98,7 @@ const normalizeSubject = (value = "") => {
     "data processing": "computer studies",
 
     physics: "physics",
-
     chemistry: "chemistry",
-
     biology: "biology",
 
     phe: "physical and health education",
@@ -147,21 +144,21 @@ const getStatusConfig = (status) => {
       return {
         icon: CheckCircle2,
         className:
-          "border-blue-400/20 bg-blue-400/10 text-blue-300",
+          "border-blue-200 bg-blue-50 text-blue-700",
       };
 
     case "Graded":
       return {
         icon: CheckCircle2,
         className:
-          "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
+          "border-emerald-200 bg-emerald-50 text-emerald-700",
       };
 
     case "Overdue":
       return {
         icon: XCircle,
         className:
-          "border-red-400/20 bg-red-400/10 text-red-300",
+          "border-red-200 bg-red-50 text-red-700",
       };
 
     case "Open":
@@ -169,7 +166,7 @@ const getStatusConfig = (status) => {
       return {
         icon: Clock3,
         className:
-          "border-amber-400/20 bg-amber-400/10 text-amber-300",
+          "border-amber-200 bg-amber-50 text-amber-700",
       };
   }
 };
@@ -185,16 +182,16 @@ const getPriorityConfig = (priority) => {
       .toLowerCase()
   ) {
     case "high":
-      return "text-red-300 bg-red-400/10 border-red-400/20";
+      return "text-red-700 bg-red-50 border-red-200";
 
     case "medium":
-      return "text-amber-300 bg-amber-400/10 border-amber-400/20";
+      return "text-amber-700 bg-amber-50 border-amber-200";
 
     case "low":
-      return "text-slate-300 bg-slate-400/10 border-slate-400/20";
+      return "text-slate-600 bg-slate-100 border-slate-200";
 
     default:
-      return "text-amber-300 bg-amber-400/10 border-amber-400/20";
+      return "text-amber-700 bg-amber-50 border-amber-200";
   }
 };
 
@@ -265,8 +262,7 @@ const normalizeAttachments = (attachments) => {
 ========================================================= */
 
 const normalizeTask = (raw) => {
-  const activity =
-    raw?.activity || raw;
+  const activity = raw?.activity || raw;
 
   const submission =
     raw?.submission ||
@@ -282,18 +278,7 @@ const normalizeTask = (raw) => {
 
   let status = "Open";
 
-  /*
-   * IMPORTANT:
-   *
-   * There is no "Pending" student status anymore.
-   *
-   * If a student has not submitted the task,
-   * the task is OPEN.
-   */
-
-  if (
-    rawStatus === "graded"
-  ) {
+  if (rawStatus === "graded") {
     status = "Graded";
   } else if (
     rawStatus === "submitted" ||
@@ -312,13 +297,11 @@ const normalizeTask = (raw) => {
     status = "Open";
   }
 
-  const attachments =
-    normalizeAttachments(
-      activity?.attachments
-    );
+  const attachments = normalizeAttachments(
+    activity?.attachments
+  );
 
-  const metadata =
-    activity?.metadata || {};
+  const metadata = activity?.metadata || {};
 
   const questionCount =
     activity?.question_count ??
@@ -375,13 +358,11 @@ const normalizeTask = (raw) => {
       metadata?.maxScore ??
       100,
 
-    questions:
-      questionCount,
+    questions: questionCount,
 
     attachments,
 
-    attachmentCount:
-      attachments.length,
+    attachmentCount: attachments.length,
 
     estimatedTime:
       activity?.estimated_time ||
@@ -418,17 +399,14 @@ const StudentTasks = () => {
   const [student, setStudent] =
     useState(contextStudent || null);
 
-  const [tasks, setTasks] =
-    useState([]);
+  const [tasks, setTasks] = useState([]);
 
-  const [loading, setLoading] =
-    useState(true);
+  const [loading, setLoading] = useState(true);
 
   const [refreshing, setRefreshing] =
     useState(false);
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
   const [searchTerm, setSearchTerm] =
     useState("");
@@ -450,17 +428,13 @@ const StudentTasks = () => {
     }
 
     try {
-      const stored =
-        localStorage.getItem(
-          ACADEMY_USER_KEY
-        );
+      const stored = localStorage.getItem(
+        ACADEMY_USER_KEY
+      );
 
       if (!stored) return;
 
-      const parsed =
-        JSON.parse(stored);
-
-      setStudent(parsed);
+      setStudent(JSON.parse(stored));
     } catch (storageError) {
       console.error(
         "Unable to read academy student:",
@@ -539,13 +513,9 @@ const StudentTasks = () => {
           `${API_URL}/api/academy/student/tasks`,
           {
             method: "GET",
-
             headers: {
-              Authorization:
-                `Bearer ${token}`,
-
-              Accept:
-                "application/json",
+              Authorization: `Bearer ${token}`,
+              Accept: "application/json",
             },
           }
         );
@@ -553,8 +523,7 @@ const StudentTasks = () => {
         let data = null;
 
         try {
-          data =
-            await response.json();
+          data = await response.json();
         } catch {
           data = null;
         }
@@ -570,39 +539,29 @@ const StudentTasks = () => {
         const incomingTasks =
           Array.isArray(data)
             ? data
-            : Array.isArray(
-                data?.tasks
-              )
+            : Array.isArray(data?.tasks)
             ? data.tasks
-            : Array.isArray(
-                data?.activities
-              )
+            : Array.isArray(data?.activities)
             ? data.activities
-            : Array.isArray(
-                data?.results
-              )
+            : Array.isArray(data?.results)
             ? data.results
             : [];
 
-        const normalized =
-          incomingTasks
-            .map(normalizeTask)
-            .filter(
-              (task) =>
-                task.id !==
-                  undefined &&
-                task.id !== null
-            );
+        const normalized = incomingTasks
+          .map(normalizeTask)
+          .filter(
+            (task) =>
+              task.id !== undefined &&
+              task.id !== null
+          );
 
         setTasks(normalized);
 
         if (data?.student) {
-          setStudent(
-            (current) => ({
-              ...(current || {}),
-              ...data.student,
-            })
-          );
+          setStudent((current) => ({
+            ...(current || {}),
+            ...data.student,
+          }));
         }
       } catch (fetchError) {
         console.error(
@@ -637,22 +596,16 @@ const StudentTasks = () => {
   ======================================================= */
 
   const subjects = useMemo(() => {
-    const uniqueSubjects =
-      Array.from(
-        new Map(
-          tasks.map((task) => [
-            normalizeSubject(
-              task.subject
-            ),
-            task.subject,
-          ])
-        ).values()
-      );
+    const uniqueSubjects = Array.from(
+      new Map(
+        tasks.map((task) => [
+          normalizeSubject(task.subject),
+          task.subject,
+        ])
+      ).values()
+    );
 
-    return [
-      "All",
-      ...uniqueSubjects,
-    ];
+    return ["All", ...uniqueSubjects];
   }, [tasks]);
 
   /* =======================================================
@@ -672,91 +625,70 @@ const StudentTasks = () => {
   ======================================================= */
 
   const filteredTasks = useMemo(() => {
-    const search =
-      searchTerm
-        .trim()
-        .toLowerCase();
+    const search = searchTerm
+      .trim()
+      .toLowerCase();
 
     const normalizedStudentClass =
-      normalizeClass(
-        studentClass
-      );
+      normalizeClass(studentClass);
 
     const normalizedStudentSubject =
-      normalizeSubject(
-        studentSubject
+      normalizeSubject(studentSubject);
+
+    return tasks.filter((task) => {
+      const taskClass =
+        task.grade ||
+        task.class ||
+        task.student_class ||
+        task.studentClass ||
+        "";
+
+      const normalizedTaskClass =
+        normalizeClass(taskClass);
+
+      const classMatches =
+        !normalizedStudentClass ||
+        !normalizedTaskClass ||
+        normalizedTaskClass ===
+          normalizedStudentClass;
+
+      const subjectMatches =
+        !normalizedStudentSubject ||
+        !task.subject ||
+        normalizeSubject(task.subject) ===
+          normalizedStudentSubject;
+
+      const matchesSearch =
+        !search ||
+        String(task.title || "")
+          .toLowerCase()
+          .includes(search) ||
+        String(task.subject || "")
+          .toLowerCase()
+          .includes(search) ||
+        String(task.type || "")
+          .toLowerCase()
+          .includes(search) ||
+        String(task.description || "")
+          .toLowerCase()
+          .includes(search);
+
+      const matchesStatus =
+        statusFilter === "All" ||
+        task.status === statusFilter;
+
+      const matchesSubject =
+        subjectFilter === "All" ||
+        task.subject === subjectFilter;
+
+      return (
+        classMatches &&
+        subjectMatches &&
+        matchesSearch &&
+        matchesStatus &&
+        matchesSubject
       );
-
-    return tasks.filter(
-      (task) => {
-        const taskClass =
-          task.grade ||
-          task.class ||
-          task.student_class ||
-          task.studentClass ||
-          "";
-
-        const normalizedTaskClass =
-          normalizeClass(
-            taskClass
-          );
-
-        const classMatches =
-          !normalizedStudentClass ||
-          !normalizedTaskClass ||
-          normalizedTaskClass ===
-            normalizedStudentClass;
-
-        const subjectMatches =
-          !normalizedStudentSubject ||
-          !task.subject ||
-          normalizeSubject(
-            task.subject
-          ) ===
-            normalizedStudentSubject;
-
-        const matchesSearch =
-          !search ||
-          String(
-            task.title || ""
-          )
-            .toLowerCase()
-            .includes(search) ||
-          String(
-            task.subject || ""
-          )
-            .toLowerCase()
-            .includes(search) ||
-          String(
-            task.type || ""
-          )
-            .toLowerCase()
-            .includes(search) ||
-          String(
-            task.description || ""
-          )
-            .toLowerCase()
-            .includes(search);
-
-        const matchesStatus =
-          statusFilter === "All" ||
-          task.status ===
-            statusFilter;
-
-        const matchesSubject =
-          subjectFilter === "All" ||
-          task.subject ===
-            subjectFilter;
-
-        return (
-          classMatches &&
-          subjectMatches &&
-          matchesSearch &&
-          matchesStatus &&
-          matchesSubject
-        );
-      }
-    );
+    });
   }, [
     tasks,
     studentClass,
@@ -770,58 +702,30 @@ const StudentTasks = () => {
      SUMMARY
   ======================================================= */
 
-  const totalTasks =
-    tasks.length;
+  const totalTasks = tasks.length;
 
-  const openTasks =
-    tasks.filter(
-      (task) =>
-        task.status === "Open"
-    ).length;
+  const openTasks = tasks.filter(
+    (task) => task.status === "Open"
+  ).length;
 
-  const submittedTasks =
-    tasks.filter(
-      (task) =>
-        task.status ===
-        "Submitted"
-    ).length;
+  const submittedTasks = tasks.filter(
+    (task) => task.status === "Submitted"
+  ).length;
 
-  const gradedTasks =
-    tasks.filter(
-      (task) =>
-        task.status ===
-        "Graded"
-    ).length;
+  const gradedTasks = tasks.filter(
+    (task) => task.status === "Graded"
+  ).length;
 
-  const overdueTasks =
-    tasks.filter(
-      (task) =>
-        task.status ===
-        "Overdue"
-    ).length;
+  const overdueTasks = tasks.filter(
+    (task) => task.status === "Overdue"
+  ).length;
 
   /* =======================================================
      OPEN TASK
   ======================================================= */
 
   const openTask = (task) => {
-    if (!task?.id) {
-      return;
-    }
-
-    /*
-     * This is the actual task-detail route.
-     *
-     * The old route:
-     *
-     * /academy/student/tasks?task=ID
-     *
-     * did not automatically open a task-detail page.
-     *
-     * We now send the student directly to:
-     *
-     * /academy/student/task/:taskId
-     */
+    if (!task?.id) return;
 
     navigate(
       `/academy/student/task/${encodeURIComponent(
@@ -845,117 +749,103 @@ const StudentTasks = () => {
   ======================================================= */
 
   return (
-    <div className="min-h-full bg-[#020617] px-4 py-6 text-white sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl">
+    <div className="w-full bg-transparent py-2 text-slate-800">
+      <div className="mx-auto w-full max-w-[1500px]">
 
         {/* PAGE HEADER */}
 
         <motion.div
-          initial={{
-            opacity: 0,
-            y: 12,
-          }}
-          animate={{
-            opacity: 1,
-            y: 0,
-          }}
-          transition={{
-            duration: 0.35,
-          }}
-          className="mb-8"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+          className="mb-7"
         >
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
 
             <div>
-              <div className="mb-2 flex items-center gap-2 text-sm text-cyan-300">
-                <FileText size={16} />
-                <span>
-                  Student Tasks
-                </span>
+              <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#1D4ED8]">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100">
+                  <FileText size={16} />
+                </div>
+
+                <span>Learning Activities</span>
               </div>
 
-              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              <h1 className="text-2xl font-bold tracking-tight text-[#142D4E] sm:text-3xl">
                 Your Tasks
               </h1>
 
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-                Complete tasks and learning
-                activities assigned to you by
-                your tutors.
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+                Manage your assignments, complete
+                learning activities and keep track
+                of your academic progress.
               </p>
 
               {studentClass && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-
-                  <span className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-slate-400">
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <span className="rounded-lg border border-[#DCE6F2] bg-white px-3 py-1.5 text-xs text-slate-500">
                     Class:{" "}
-                    <span className="font-semibold text-slate-200">
+                    <span className="font-semibold text-[#18395F]">
                       {studentClass}
                     </span>
                   </span>
 
                   {studentSubject && (
-                    <span className="rounded-lg border border-cyan-400/10 bg-cyan-400/5 px-3 py-1.5 text-xs text-cyan-300">
+                    <span className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs text-blue-700">
                       Subject:{" "}
                       <span className="font-semibold">
                         {studentSubject}
                       </span>
                     </span>
                   )}
-
                 </div>
               )}
             </div>
 
-            <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#071426] px-4 py-3">
+            {/* STUDENT PROFILE SUMMARY */}
 
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-300">
-                <GraduationCap
-                  size={20}
-                />
+            <div className="flex items-center gap-3 rounded-2xl border border-[#DFE8F3] bg-white px-4 py-3 shadow-[0_3px_15px_rgba(25,55,90,0.04)]">
+
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF1FC] text-[#174A83]">
+                <GraduationCap size={22} />
               </div>
 
-              <div>
-                <p className="text-xs text-slate-500">
-                  Keep learning
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium text-slate-400">
+                  Welcome back
                 </p>
 
-                <p className="text-sm font-semibold text-white">
+                <p className="max-w-[180px] truncate text-sm font-bold text-[#18395F]">
                   {studentName}
                 </p>
               </div>
 
-              <div className="ml-2 hidden h-8 w-px bg-white/10 sm:block" />
+              <div className="mx-2 hidden h-9 w-px bg-[#E5ECF5] sm:block" />
 
               <div className="hidden sm:block">
-                <p className="text-xs text-slate-500">
+                <p className="text-[11px] font-medium text-slate-400">
                   Total tasks
                 </p>
 
-                <p className="text-sm font-semibold text-cyan-300">
+                <p className="text-lg font-bold text-[#174A83]">
                   {totalTasks}
                 </p>
               </div>
 
               <button
                 type="button"
-                onClick={() =>
-                  loadTasks(true)
-                }
+                onClick={() => loadTasks(true)}
                 disabled={refreshing}
                 title="Refresh tasks"
-                className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-slate-400 transition hover:border-cyan-400/20 hover:text-cyan-300 disabled:opacity-50"
+                className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFE8F3] bg-[#F7F9FC] text-slate-500 transition hover:border-[#174A83] hover:bg-blue-50 hover:text-[#174A83] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw
                   size={15}
                   className={
-                    refreshing
-                      ? "animate-spin"
-                      : ""
+                    refreshing ? "animate-spin" : ""
                   }
                 />
               </button>
-
             </div>
           </div>
         </motion.div>
@@ -963,176 +853,146 @@ const StudentTasks = () => {
         {/* ERROR */}
 
         {error && (
-          <div className="mb-6 rounded-2xl border border-red-400/20 bg-red-400/5 p-4">
-
+          <div className="mb-6 rounded-2xl border border-red-200 bg-white p-4 shadow-sm">
             <div className="flex items-start gap-3">
-
-              <AlertCircle
-                size={18}
-                className="mt-0.5 shrink-0 text-red-300"
-              />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                <AlertCircle size={18} />
+              </div>
 
               <div className="min-w-0 flex-1">
-
-                <p className="text-sm font-semibold text-red-200">
+                <p className="text-sm font-bold text-red-700">
                   Unable to load tasks
                 </p>
 
-                <p className="mt-1 text-xs leading-5 text-red-300/70">
+                <p className="mt-1 text-xs leading-5 text-slate-500">
                   {error}
                 </p>
-
               </div>
 
               <button
                 type="button"
-                onClick={() =>
-                  loadTasks(true)
-                }
-                className="rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs font-semibold text-red-200 hover:bg-red-400/15"
+                onClick={() => loadTasks(true)}
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
               >
                 Retry
               </button>
-
             </div>
           </div>
         )}
 
-        {/* SUMMARY */}
+        {/* SUMMARY CARDS */}
 
-        <div className="mb-8 grid grid-cols-2 gap-4 xl:grid-cols-5">
-
+        <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           <SummaryCard
             label="Total Tasks"
             value={totalTasks}
             icon={FileText}
-            iconClass="text-cyan-300 bg-cyan-400/10"
+            iconClass="bg-blue-50 text-[#174A83]"
           />
 
           <SummaryCard
             label="Open"
             value={openTasks}
             icon={Clock3}
-            iconClass="text-amber-300 bg-amber-400/10"
+            iconClass="bg-amber-50 text-amber-700"
           />
 
           <SummaryCard
             label="Submitted"
             value={submittedTasks}
             icon={Upload}
-            iconClass="text-blue-300 bg-blue-400/10"
+            iconClass="bg-blue-50 text-blue-700"
           />
 
           <SummaryCard
             label="Graded"
             value={gradedTasks}
             icon={CheckCircle2}
-            iconClass="text-emerald-300 bg-emerald-400/10"
+            iconClass="bg-emerald-50 text-emerald-700"
           />
 
           <SummaryCard
             label="Overdue"
             value={overdueTasks}
             icon={AlertCircle}
-            iconClass="text-red-300 bg-red-400/10"
+            iconClass="bg-red-50 text-red-700"
           />
-
         </div>
 
         {/* SEARCH + FILTERS */}
 
-        <div className="mb-6 rounded-2xl border border-white/10 bg-[#071426] p-4">
+        <div className="mb-7 rounded-2xl border border-[#DFE8F3] bg-white p-4 shadow-[0_3px_15px_rgba(25,55,90,0.035)] sm:p-5">
 
           <div className="flex flex-col gap-4">
 
             <div className="relative">
-
               <Search
                 size={18}
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
               />
 
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(event) =>
-                  setSearchTerm(
-                    event.target.value
-                  )
+                  setSearchTerm(event.target.value)
                 }
-                placeholder="Search tasks, subjects, or task types..."
-                className="w-full rounded-xl border border-white/10 bg-[#020617] py-3 pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-400/40"
+                placeholder="Search tasks, subjects or task types..."
+                className="w-full rounded-xl border border-[#DFE7F1] bg-[#F7F9FC] py-3 pl-11 pr-4 text-sm text-[#18395F] outline-none transition placeholder:text-slate-400 focus:border-[#24558D] focus:bg-white focus:ring-2 focus:ring-blue-100"
               />
-
             </div>
 
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
 
-              <div className="flex items-center gap-2 text-sm text-slate-400">
-                <Filter size={16} />
-                <span>
-                  Filter
-                </span>
+              <div className="flex shrink-0 items-center gap-2 text-sm font-semibold text-[#294765]">
+                <Filter size={16} className="text-[#24558D]" />
+                <span>Filter by</span>
               </div>
 
               <div className="flex gap-2 overflow-x-auto pb-1">
+                {statuses.map((status) => {
+                  const active =
+                    statusFilter === status;
 
-                {statuses.map(
-                  (status) => {
-                    const active =
-                      statusFilter ===
-                      status;
-
-                    return (
-                      <button
-                        key={status}
-                        type="button"
-                        onClick={() =>
-                          setStatusFilter(
-                            status
-                          )
-                        }
-                        className={`whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-medium transition ${
-                          active
-                            ? "border-cyan-400/30 bg-cyan-400/10 text-cyan-300"
-                            : "border-white/10 bg-[#020617] text-slate-400 hover:border-white/20 hover:text-white"
-                        }`}
-                      >
-                        {status}
-                      </button>
-                    );
-                  }
-                )}
-
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() =>
+                        setStatusFilter(status)
+                      }
+                      className={`whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                        active
+                          ? "border-[#173F70] bg-[#173F70] text-white shadow-sm"
+                          : "border-[#DFE7F1] bg-[#F7F9FC] text-slate-600 hover:border-[#9CB5D2] hover:bg-blue-50 hover:text-[#174A83]"
+                      }`}
+                    >
+                      {status}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="hidden h-7 w-px bg-white/10 lg:block" />
+              <div className="hidden h-7 w-px bg-[#E5ECF5] lg:block" />
 
               <select
                 value={subjectFilter}
                 onChange={(event) =>
-                  setSubjectFilter(
-                    event.target.value
-                  )
+                  setSubjectFilter(event.target.value)
                 }
-                className="rounded-xl border border-white/10 bg-[#020617] px-3 py-2 text-xs text-slate-300 outline-none focus:border-cyan-400/40"
+                className="rounded-xl border border-[#DFE7F1] bg-[#F7F9FC] px-3 py-2.5 text-xs font-medium text-[#294765] outline-none transition focus:border-[#24558D] focus:ring-2 focus:ring-blue-100"
               >
-                {subjects.map(
-                  (subject) => (
-                    <option
-                      key={subject}
-                      value={subject}
-                      className="bg-[#020617]"
-                    >
-                      {subject ===
-                      "All"
-                        ? "All Subjects"
-                        : subject}
-                    </option>
-                  )
-                )}
+                {subjects.map((subject) => (
+                  <option
+                    key={subject}
+                    value={subject}
+                  >
+                    {subject === "All"
+                      ? "All Subjects"
+                      : subject}
+                  </option>
+                ))}
               </select>
-
             </div>
           </div>
         </div>
@@ -1140,334 +1000,266 @@ const StudentTasks = () => {
         {/* RESULTS HEADER */}
 
         <div className="mb-4 flex items-center justify-between gap-4">
-
           <div>
-            <h2 className="text-lg font-semibold text-white">
+            <h2 className="text-lg font-bold text-[#18395F]">
               Assignments & Activities
             </h2>
 
             <p className="mt-1 text-xs text-slate-500">
               Showing{" "}
-              {filteredTasks.length}{" "}
+              <span className="font-semibold text-[#174A83]">
+                {filteredTasks.length}
+              </span>{" "}
               of {totalTasks} tasks
             </p>
           </div>
 
           {(searchTerm ||
-            statusFilter !==
-              "All" ||
-            subjectFilter !==
-              "All") && (
+            statusFilter !== "All" ||
+            subjectFilter !== "All") && (
             <button
               type="button"
-              onClick={
-                resetFilters
-              }
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-400 transition hover:bg-white/5 hover:text-white"
+              onClick={resetFilters}
+              className="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-blue-50 hover:text-[#174A83]"
             >
-              <XCircle
-                size={15}
-              />
+              <XCircle size={15} />
               Clear filters
             </button>
           )}
-
         </div>
 
         {/* LOADING */}
 
         {loading ? (
           <div className="space-y-4">
-
-            {Array.from({
-              length: 4,
-            }).map(
+            {Array.from({ length: 4 }).map(
               (_, index) => (
                 <div
                   key={index}
-                  className="animate-pulse rounded-2xl border border-white/10 bg-[#071426] p-5"
+                  className="animate-pulse rounded-2xl border border-[#DFE8F3] bg-white p-5 shadow-sm"
                 >
-                  <div className="h-4 w-32 rounded bg-white/5" />
+                  <div className="h-4 w-32 rounded bg-slate-100" />
 
-                  <div className="mt-4 h-5 w-2/3 rounded bg-white/5" />
+                  <div className="mt-4 h-5 w-2/3 rounded bg-slate-100" />
 
-                  <div className="mt-3 h-4 w-full rounded bg-white/5" />
+                  <div className="mt-3 h-4 w-full rounded bg-slate-100" />
 
-                  <div className="mt-2 h-4 w-3/4 rounded bg-white/5" />
+                  <div className="mt-2 h-4 w-3/4 rounded bg-slate-100" />
 
-                  <div className="mt-5 h-9 w-28 rounded-xl bg-white/5" />
+                  <div className="mt-5 h-9 w-28 rounded-xl bg-slate-100" />
                 </div>
               )
             )}
-
           </div>
         ) : filteredTasks.length > 0 ? (
 
           /* TASK LIST */
 
           <div className="space-y-4">
+            {filteredTasks.map((task, index) => {
+              const statusConfig =
+                getStatusConfig(task.status);
 
-            {filteredTasks.map(
-              (task, index) => {
-                const statusConfig =
-                  getStatusConfig(
-                    task.status
-                  );
+              const StatusIcon =
+                statusConfig.icon;
 
-                const StatusIcon =
-                  statusConfig.icon;
+              return (
+                <motion.div
+                  key={task.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.3,
+                    delay: index * 0.035,
+                  }}
+                  className="group relative overflow-hidden rounded-2xl border border-[#DFE8F3] bg-white p-5 shadow-[0_3px_15px_rgba(25,55,90,0.035)] transition duration-200 hover:border-[#AFC4DD] hover:shadow-[0_8px_25px_rgba(25,55,90,0.07)] sm:p-6"
+                >
+                  {/* Deep blue hover indicator */}
 
-                return (
-                  <motion.div
-                    key={task.id}
-                    initial={{
-                      opacity: 0,
-                      y: 10,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      y: 0,
-                    }}
-                    transition={{
-                      duration: 0.3,
-                      delay:
-                        index *
-                        0.035,
-                    }}
-                    className="group rounded-2xl border border-white/10 bg-[#071426] p-5 transition hover:border-cyan-400/20"
-                  >
+                  <div className="absolute bottom-0 left-0 top-0 w-1 bg-[#174A83] opacity-0 transition group-hover:opacity-100" />
 
-                    <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+                  <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
 
-                      {/* TASK INFO */}
+                    {/* TASK INFORMATION */}
 
-                      <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1">
 
-                        <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <div className="mb-3 flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#174A83]">
+                          {task.subject}
+                        </span>
 
-                          <span className="rounded-lg border border-cyan-400/15 bg-cyan-400/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-300">
-                            {task.subject}
+                        <span className="rounded-lg border border-[#E5EAF1] bg-[#F7F9FC] px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                          {task.type}
+                        </span>
+
+                        <span
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${getPriorityConfig(
+                            task.priority
+                          )}`}
+                        >
+                          {task.priority || "Medium"} Priority
+                        </span>
+                      </div>
+
+                      <h3 className="text-base font-bold text-[#18395F] transition group-hover:text-[#174A83] sm:text-lg">
+                        {task.title}
+                      </h3>
+
+                      <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+                        {task.description}
+                      </p>
+
+                      {task.instructions && (
+                        <div className="mt-3 rounded-xl border border-[#E4EBF4] bg-[#F7F9FC] px-3.5 py-3">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#54708F]">
+                            Instructions
+                          </p>
+
+                          <p className="mt-1 text-xs leading-5 text-slate-600">
+                            {task.instructions}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* TASK METADATA */}
+
+                      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
+
+                        <div className="flex items-center gap-1.5">
+                          <CalendarDays
+                            size={14}
+                            className="text-[#6683A4]"
+                          />
+
+                          <span>
+                            {task.dueDate
+                              ? `Due ${formatDate(task.dueDate)}`
+                              : "No due date"}
                           </span>
-
-                          <span className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-slate-400">
-                            {task.type}
-                          </span>
-
-                          <span
-                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${getPriorityConfig(
-                              task.priority
-                            )}`}
-                          >
-                            {task.priority ||
-                              "Medium"}{" "}
-                            Priority
-                          </span>
-
                         </div>
 
-                        <h3 className="text-base font-semibold text-white sm:text-lg">
-                          {task.title}
-                        </h3>
-
-                        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-                          {task.description}
-                        </p>
-
-                        {task.instructions && (
-                          <div className="mt-3 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2.5">
-
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                              Instructions
-                            </p>
-
-                            <p className="mt-1 text-xs leading-5 text-slate-400">
-                              {task.instructions}
-                            </p>
-
-                          </div>
-                        )}
-
-                        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
-
+                        {task.estimatedTime && (
                           <div className="flex items-center gap-1.5">
-
-                            <CalendarDays
+                            <Clock3
                               size={14}
+                              className="text-[#6683A4]"
                             />
 
                             <span>
-                              {task.dueDate
-                                ? `Due ${formatDate(
-                                    task.dueDate
-                                  )}`
-                                : "No due date"}
+                              {task.estimatedTime}
                             </span>
-
                           </div>
+                        )}
 
-                          {task.estimatedTime && (
+                        {task.questions !== null &&
+                          task.questions !== undefined && (
                             <div className="flex items-center gap-1.5">
-
-                              <Clock3
+                              <FileText
                                 size={14}
+                                className="text-[#6683A4]"
                               />
 
                               <span>
-                                {
-                                  task.estimatedTime
-                                }
+                                {task.questions}{" "}
+                                {task.questions === 1
+                                  ? "question"
+                                  : "questions"}
                               </span>
-
                             </div>
                           )}
 
-                          {task.questions !==
-                            null &&
-                            task.questions !==
-                              undefined && (
-                              <div className="flex items-center gap-1.5">
-
-                                <FileText
-                                  size={14}
-                                />
-
-                                <span>
-                                  {
-                                    task.questions
-                                  }{" "}
-                                  {task.questions ===
-                                  1
-                                    ? "question"
-                                    : "questions"}
-                                </span>
-
-                              </div>
-                            )}
-
-                          {task.maxScore && (
-                            <div className="flex items-center gap-1.5">
-
-                              <GraduationCap
-                                size={14}
-                              />
-
-                              <span>
-                                Max score:{" "}
-                                {
-                                  task.maxScore
-                                }
-                              </span>
-
-                            </div>
-                          )}
-
-                          {task.attachmentCount >
-                            0 && (
-                            <div className="flex items-center gap-1.5">
-
-                              <Paperclip
-                                size={14}
-                              />
-
-                              <span>
-                                {
-                                  task.attachmentCount
-                                }{" "}
-                                {task.attachmentCount ===
-                                1
-                                  ? "attachment"
-                                  : "attachments"}
-                              </span>
-
-                            </div>
-                          )}
-
-                        </div>
-                      </div>
-
-                      {/* STATUS + ACTION */}
-
-                      <div className="flex flex-col gap-3 border-t border-white/10 pt-4 xl:min-w-[190px] xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
-
-                        <div className="flex items-center justify-between xl:justify-start">
-
-                          <span className="text-xs text-slate-500">
-                            Status
-                          </span>
-
-                          <span
-                            className={`ml-3 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${statusConfig.className}`}
-                          >
-                            <StatusIcon
-                              size={13}
+                        {task.maxScore && (
+                          <div className="flex items-center gap-1.5">
+                            <GraduationCap
+                              size={14}
+                              className="text-[#6683A4]"
                             />
 
-                            {task.status}
-                          </span>
+                            <span>
+                              Max score: {task.maxScore}
+                            </span>
+                          </div>
+                        )}
 
-                        </div>
+                        {task.attachmentCount > 0 && (
+                          <div className="flex items-center gap-1.5">
+                            <Paperclip
+                              size={14}
+                              className="text-[#6683A4]"
+                            />
 
-                        {task.score !==
-                          null &&
-                          task.score !==
-                            undefined && (
-                            <div className="flex items-center justify-between xl:justify-start">
-
-                              <span className="text-xs text-slate-500">
-                                Score
-                              </span>
-
-                              <span className="ml-3 text-sm font-bold text-emerald-300">
-                                {task.score}
-                              </span>
-
-                            </div>
-                          )}
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openTask(
-                              task
-                            )
-                          }
-                          className="mt-1 inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-cyan-300"
-                        >
-                          {task.status ===
-                          "Graded"
-                            ? "View Result"
-                            : task.status ===
-                              "Submitted"
-                            ? "View Submission"
-                            : "Open Task"}
-
-                          <ArrowRight
-                            size={15}
-                          />
-                        </button>
-
+                            <span>
+                              {task.attachmentCount}{" "}
+                              {task.attachmentCount === 1
+                                ? "attachment"
+                                : "attachments"}
+                            </span>
+                          </div>
+                        )}
                       </div>
-
                     </div>
 
-                  </motion.div>
-                );
-              }
-            )}
+                    {/* STATUS + ACTION */}
 
+                    <div className="flex flex-col gap-3 border-t border-[#E8EDF4] pt-4 xl:min-w-[195px] xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
+
+                      <div className="flex items-center justify-between xl:justify-start">
+                        <span className="text-xs font-medium text-slate-400">
+                          Status
+                        </span>
+
+                        <span
+                          className={`ml-3 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${statusConfig.className}`}
+                        >
+                          <StatusIcon size={13} />
+                          {task.status}
+                        </span>
+                      </div>
+
+                      {task.score !== null &&
+                        task.score !== undefined && (
+                          <div className="flex items-center justify-between xl:justify-start">
+                            <span className="text-xs font-medium text-slate-400">
+                              Score
+                            </span>
+
+                            <span className="ml-3 text-sm font-bold text-emerald-700">
+                              {task.score}
+                            </span>
+                          </div>
+                        )}
+
+                      <button
+                        type="button"
+                        onClick={() => openTask(task)}
+                        className="mt-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#173F70] px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#102F56] hover:shadow-md focus:outline-none focus:ring-4 focus:ring-blue-100"
+                      >
+                        {task.status === "Graded"
+                          ? "View Result"
+                          : task.status === "Submitted"
+                          ? "View Submission"
+                          : "Open Task"}
+
+                        <ArrowRight size={15} />
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
-
         ) : (
 
           /* EMPTY STATE */
 
-          <div className="rounded-2xl border border-dashed border-white/10 bg-[#071426] px-6 py-16 text-center">
+          <div className="rounded-2xl border border-dashed border-[#C9D8E9] bg-white px-6 py-16 text-center shadow-sm">
 
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-400/10 text-cyan-300">
-              <Search size={24} />
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-[#174A83]">
+              <Search size={25} />
             </div>
 
-            <h3 className="mt-5 text-lg font-semibold text-white">
+            <h3 className="mt-5 text-lg font-bold text-[#18395F]">
               {tasks.length === 0
                 ? "No tasks assigned yet"
                 : "No tasks found"}
@@ -1482,78 +1274,58 @@ const StudentTasks = () => {
             {tasks.length > 0 && (
               <button
                 type="button"
-                onClick={
-                  resetFilters
-                }
-                className="mt-5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+                onClick={resetFilters}
+                className="mt-5 rounded-xl bg-[#173F70] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#102F56]"
               >
                 Reset Filters
               </button>
             )}
-
           </div>
         )}
 
         {/* UPCOMING REMINDER */}
 
         <motion.div
-          initial={{
-            opacity: 0,
-            y: 12,
-          }}
-          animate={{
-            opacity: 1,
-            y: 0,
-          }}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{
             duration: 0.35,
             delay: 0.15,
           }}
-          className="mt-8 rounded-2xl border border-cyan-400/10 bg-gradient-to-r from-cyan-400/[0.07] to-transparent p-5"
+          className="mt-8 rounded-2xl border border-[#D8E4F2] bg-white p-5 shadow-[0_3px_15px_rgba(25,55,90,0.035)] sm:p-6"
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 
             <div className="flex items-start gap-3">
-
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-300">
-                <CalendarDays
-                  size={19}
-                />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF1FC] text-[#174A83]">
+                <CalendarDays size={20} />
               </div>
 
               <div>
-
-                <p className="text-sm font-semibold text-white">
+                <p className="text-sm font-bold text-[#18395F]">
                   Keep an eye on your deadlines
                 </p>
 
-                <p className="mt-1 text-xs leading-5 text-slate-500">
-                  Complete open tasks before
-                  their due dates to keep your
-                  learning schedule on track.
+                <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500">
+                  Complete open tasks before their
+                  due dates to keep your learning
+                  schedule on track.
                 </p>
-
               </div>
             </div>
 
             <button
               type="button"
               onClick={() =>
-                navigate(
-                  "/academy/student/lessons"
-                )
+                navigate("/academy/student/lessons")
               }
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#020617] px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-cyan-400/20 hover:text-white"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7E2EF] bg-[#F5F8FC] px-4 py-3 text-xs font-bold text-[#174A83] transition hover:border-[#174A83] hover:bg-blue-50"
             >
               Continue Learning
-              <ArrowRight
-                size={14}
-              />
+              <ArrowRight size={14} />
             </button>
-
           </div>
         </motion.div>
-
       </div>
     </div>
   );
@@ -1570,20 +1342,16 @@ const SummaryCard = ({
   iconClass,
 }) => {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#071426] p-4">
-
+    <div className="group rounded-2xl border border-[#DFE8F3] bg-white p-4 shadow-[0_3px_15px_rgba(25,55,90,0.035)] transition hover:-translate-y-0.5 hover:border-[#B8CBE0] hover:shadow-md sm:p-5">
       <div className="flex items-start justify-between gap-3">
-
         <div>
-
-          <p className="text-xs text-slate-500">
+          <p className="text-xs font-medium text-slate-500">
             {label}
           </p>
 
-          <p className="mt-2 text-2xl font-bold text-white">
+          <p className="mt-2 text-2xl font-bold tracking-tight text-[#18395F]">
             {value}
           </p>
-
         </div>
 
         <div
@@ -1591,9 +1359,7 @@ const SummaryCard = ({
         >
           <Icon size={19} />
         </div>
-
       </div>
-
     </div>
   );
 };

@@ -21,6 +21,12 @@ import {
   VolumeX,
   X,
   Clock,
+  BookOpen,
+  GraduationCap,
+  PlayCircle,
+  CalendarDays,
+  ChevronRight,
+  FileVideo,
 } from "lucide-react";
 
 import { useNavigate, useParams } from "react-router-dom";
@@ -43,9 +49,7 @@ const ACADEMY_USER_KEY = "scholiqen_academy_user";
 const resolveMediaUrl = (url) => {
   if (!url) return "";
 
-  if (/^https?:\/\//i.test(url)) {
-    return url;
-  }
+  if (/^https?:\/\//i.test(url)) return url;
 
   return `${API_URL}${url.startsWith("/") ? "" : "/"}${url}`;
 };
@@ -66,17 +70,13 @@ const getYouTubeVideoId = (url = "") => {
     ) {
       const watchId = parsed.searchParams.get("v");
 
-      if (watchId) {
-        return watchId;
-      }
+      if (watchId) return watchId;
 
       const embedMatch = parsed.pathname.match(
         /\/(?:embed|shorts|live)\/([^/?]+)/
       );
 
-      if (embedMatch) {
-        return embedMatch[1];
-      }
+      if (embedMatch) return embedMatch[1];
     }
   } catch {
     const fallbackMatch = url.match(
@@ -103,7 +103,6 @@ const formatTime = (seconds) => {
   }
 
   const totalSeconds = Math.floor(seconds);
-
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const secs = totalSeconds % 60;
@@ -123,6 +122,46 @@ const formatTime = (seconds) => {
 
 const getStorageKey = (id) =>
   `scholiqen-video-progress-${String(id || "")}`;
+
+const formatDate = (date) => {
+  if (!date) return "";
+
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) return "";
+
+  return parsed.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+};
+
+/* =========================================================
+   SMALL UI COMPONENTS
+========================================================= */
+
+const InfoItem = ({ icon: Icon, label, value }) => {
+  if (!value) return null;
+
+  return (
+    <div className="flex items-start gap-3">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+        <Icon className="h-4 w-4" />
+      </div>
+
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          {label}
+        </p>
+
+        <p className="mt-1 break-words text-sm font-semibold text-slate-700">
+          {value}
+        </p>
+      </div>
+    </div>
+  );
+};
 
 /* =========================================================
    COMPONENT
@@ -150,11 +189,9 @@ const VideoReader = () => {
   const [playbackRate, setPlaybackRate] = useState(1);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
-
   const [showSettings, setShowSettings] = useState(false);
 
   const [savedProgress, setSavedProgress] = useState(0);
-
   const [completed, setCompleted] = useState(false);
 
   /* =========================================================
@@ -164,12 +201,7 @@ const VideoReader = () => {
   const getAcademyToken = useCallback(() => {
     try {
       const token = localStorage.getItem(ACADEMY_TOKEN_KEY);
-
-      if (!token) {
-        return "";
-      }
-
-      return token.trim();
+      return token ? token.trim() : "";
     } catch (err) {
       console.warn("Unable to read Academy token:", err);
       return "";
@@ -180,9 +212,7 @@ const VideoReader = () => {
     try {
       const rawUser = localStorage.getItem(ACADEMY_USER_KEY);
 
-      if (!rawUser) {
-        return null;
-      }
+      if (!rawUser) return null;
 
       return JSON.parse(rawUser);
     } catch (err) {
@@ -218,6 +248,15 @@ const VideoReader = () => {
     return resolveMediaUrl(resource.file_url);
   }, [resource, isYouTube]);
 
+  const progressPercent = useMemo(() => {
+    if (!duration) return 0;
+
+    return Math.min(
+      100,
+      Math.max(0, (currentTime / duration) * 100)
+    );
+  }, [currentTime, duration]);
+
   /* =========================================================
      FETCH RESOURCE
   ========================================================= */
@@ -233,11 +272,6 @@ const VideoReader = () => {
 
       const token = getAcademyToken();
       const academyUser = getAcademyUser();
-
-      /*
-       * IMPORTANT:
-       * This reader now uses the Academy student token.
-       */
 
       if (!token) {
         throw new Error(
@@ -266,9 +300,6 @@ const VideoReader = () => {
 
       const data = await response.json().catch(() => null);
 
-      /*
-       * Handle authentication specifically.
-       */
       if (response.status === 401) {
         console.error("Video resource authentication failed.", {
           status: response.status,
@@ -308,8 +339,7 @@ const VideoReader = () => {
       console.error("VideoReader error:", err);
 
       setError(
-        err?.message ||
-          "Unable to load this video."
+        err?.message || "Unable to load this video."
       );
     } finally {
       setLoading(false);
@@ -332,7 +362,11 @@ const VideoReader = () => {
         getStorageKey(resource.id)
       );
 
-      if (!saved) return;
+      if (!saved) {
+        setSavedProgress(0);
+        setCurrentTime(0);
+        return;
+      }
 
       const parsed = Number(saved);
 
@@ -341,10 +375,7 @@ const VideoReader = () => {
         setCurrentTime(parsed);
       }
     } catch (err) {
-      console.warn(
-        "Unable to restore video progress:",
-        err
-      );
+      console.warn("Unable to restore video progress:", err);
     }
   }, [resource?.id]);
 
@@ -361,11 +392,10 @@ const VideoReader = () => {
           getStorageKey(resource.id),
           String(Math.floor(time || 0))
         );
+
+        setSavedProgress(Math.floor(time || 0));
       } catch (err) {
-        console.warn(
-          "Unable to save video progress:",
-          err
-        );
+        console.warn("Unable to save video progress:", err);
       }
     },
     [resource?.id]
@@ -383,9 +413,7 @@ const VideoReader = () => {
     const videoDuration = video.duration;
 
     setDuration(
-      Number.isFinite(videoDuration)
-        ? videoDuration
-        : 0
+      Number.isFinite(videoDuration) ? videoDuration : 0
     );
 
     if (savedProgress > 0) {
@@ -398,10 +426,7 @@ const VideoReader = () => {
         video.currentTime = resumeTime;
         setCurrentTime(resumeTime);
       } catch (err) {
-        console.warn(
-          "Unable to resume video:",
-          err
-        );
+        console.warn("Unable to resume video:", err);
       }
     }
   };
@@ -412,7 +437,6 @@ const VideoReader = () => {
     if (!video) return;
 
     setCurrentTime(video.currentTime);
-
     saveProgress(video.currentTime);
 
     if (
@@ -423,22 +447,16 @@ const VideoReader = () => {
     }
   };
 
-  const handlePlay = () => {
-    setIsPlaying(true);
-  };
-
-  const handlePause = () => {
-    setIsPlaying(false);
-  };
+  const handlePlay = () => setIsPlaying(true);
+  const handlePause = () => setIsPlaying(false);
 
   const handleEnded = () => {
     setIsPlaying(false);
     setCompleted(true);
 
     if (resource?.id) {
-      localStorage.removeItem(
-        getStorageKey(resource.id)
-      );
+      localStorage.removeItem(getStorageKey(resource.id));
+      setSavedProgress(0);
     }
   };
 
@@ -473,10 +491,7 @@ const VideoReader = () => {
         video.pause();
       }
     } catch (err) {
-      console.error(
-        "Unable to play video:",
-        err
-      );
+      console.error("Unable to play video:", err);
     }
   }, []);
 
@@ -496,9 +511,7 @@ const VideoReader = () => {
       );
 
       video.currentTime = nextTime;
-
       setCurrentTime(nextTime);
-
       saveProgress(nextTime);
     },
     [saveProgress]
@@ -518,7 +531,6 @@ const VideoReader = () => {
 
   const handleVolumeChange = (event) => {
     const value = Number(event.target.value);
-
     const video = videoRef.current;
 
     setVolume(value);
@@ -538,8 +550,7 @@ const VideoReader = () => {
     if (video.muted || video.volume === 0) {
       video.muted = false;
 
-      const restoredVolume =
-        volume > 0 ? volume : 1;
+      const restoredVolume = volume > 0 ? volume : 1;
 
       video.volume = restoredVolume;
 
@@ -561,7 +572,6 @@ const VideoReader = () => {
     if (!video) return;
 
     video.playbackRate = rate;
-
     setPlaybackRate(rate);
     setShowSettings(false);
   };
@@ -571,8 +581,7 @@ const VideoReader = () => {
   ========================================================= */
 
   const toggleFullscreen = useCallback(async () => {
-    const container =
-      playerContainerRef.current;
+    const container = playerContainerRef.current;
 
     if (!container) return;
 
@@ -585,18 +594,13 @@ const VideoReader = () => {
         setIsFullscreen(false);
       }
     } catch (err) {
-      console.error(
-        "Fullscreen error:",
-        err
-      );
+      console.error("Fullscreen error:", err);
     }
   }, []);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(
-        Boolean(document.fullscreenElement)
-      );
+      setIsFullscreen(Boolean(document.fullscreenElement));
     };
 
     document.addEventListener(
@@ -650,16 +654,10 @@ const VideoReader = () => {
       }
     };
 
-    window.addEventListener(
-      "keydown",
-      handleKeyDown
-    );
+    window.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      window.removeEventListener(
-        "keydown",
-        handleKeyDown
-      );
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [
     currentTime,
@@ -684,17 +682,32 @@ const VideoReader = () => {
   };
 
   /* =========================================================
+     ERROR CLASSIFICATION
+  ========================================================= */
+
+  const isAuthError =
+    error?.toLowerCase().includes("authentication") ||
+    error?.toLowerCase().includes("token") ||
+    error?.toLowerCase().includes("log in again");
+
+  /* =========================================================
      LOADING
   ========================================================= */
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#050816] text-white">
-        <div className="text-center">
-          <div className="mx-auto mb-5 h-12 w-12 animate-spin rounded-full border-2 border-white/10 border-t-blue-500" />
+      <div className="flex min-h-screen items-center justify-center bg-[#f5f7fb] px-5">
+        <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-9 text-center shadow-sm">
+          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50">
+            <div className="h-7 w-7 animate-spin rounded-full border-[3px] border-blue-100 border-t-blue-600" />
+          </div>
 
-          <p className="text-sm text-slate-400">
-            Loading video...
+          <h2 className="text-base font-bold text-slate-800">
+            Preparing your lesson
+          </h2>
+
+          <p className="mt-2 text-sm text-slate-500">
+            Please wait while we load your learning material.
           </p>
         </div>
       </div>
@@ -706,37 +719,31 @@ const VideoReader = () => {
   ========================================================= */
 
   if (error || !resource) {
-    const isAuthError =
-      error?.toLowerCase().includes("authentication") ||
-      error?.toLowerCase().includes("token") ||
-      error?.toLowerCase().includes("log in again");
-
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#050816] px-6 text-white">
-        <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-white/[0.04] p-8 text-center shadow-2xl">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-red-500/10">
-            <X className="h-8 w-8 text-red-400" />
+      <div className="flex min-h-screen items-center justify-center bg-[#f5f7fb] px-5 py-10">
+        <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50">
+            <X className="h-8 w-8 text-red-500" />
           </div>
 
-          <h1 className="text-xl font-bold">
+          <h1 className="text-xl font-bold text-slate-900">
             Unable to load video
           </h1>
 
-          <p className="mt-3 text-sm leading-6 text-slate-400">
-            {error ||
-              "This video resource could not be found."}
+          <p className="mt-3 text-sm leading-6 text-slate-500">
+            {error || "This video resource could not be found."}
           </p>
 
           {isAuthError && (
-            <p className="mt-3 text-xs text-slate-500">
+            <p className="mt-3 text-xs text-slate-400">
               Your Academy student session may have expired.
             </p>
           )}
 
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <button
               onClick={() => navigate(-1)}
-              className="rounded-xl border border-white/10 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.1]"
+              className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
             >
               Go Back
             </button>
@@ -749,14 +756,14 @@ const VideoReader = () => {
                     { replace: true }
                   )
                 }
-                className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
+                className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
               >
                 Student Login
               </button>
             ) : (
               <button
                 onClick={fetchResource}
-                className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
+                className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
               >
                 Try Again
               </button>
@@ -766,405 +773,501 @@ const VideoReader = () => {
       </div>
     );
   }
-
-  /* =========================================================
-     RENDER
+    /* =========================================================
+     MAIN RENDER
   ========================================================= */
 
   return (
-    <div className="min-h-screen bg-[#050816] text-white">
+    <div className="min-h-screen bg-[#f5f7fb] text-slate-800">
       {/* =====================================================
-          TOP BAR
+          TOP NAVIGATION
       ===================================================== */}
 
-      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#050816]/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-4 px-4 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur-xl">
+        <div className="mx-auto flex h-[68px] max-w-[1600px] items-center gap-4 px-4 sm:px-6 lg:px-8">
           <button
             onClick={() => navigate(-1)}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
             title="Go back"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
 
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-white">
-              {resource.title}
-            </p>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-600/20 sm:flex">
+              <GraduationCap className="h-5 w-5" />
+            </div>
 
-            <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
-              {resource.course_title && (
-                <>
-                  <span className="truncate">
-                    {resource.course_title}
-                  </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-slate-900">
+                {resource.course_title || "Learning Centre"}
+              </p>
 
-                  <span>•</span>
-                </>
-              )}
-
-              <span>
-                {isYouTube
-                  ? "YouTube Lesson"
-                  : "Video Lesson"}
-              </span>
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-400">
+                <span>My Learning</span>
+                <ChevronRight className="h-3 w-3" />
+                <span className="truncate text-slate-500">
+                  {resource.topic_title || "Lesson"}
+                </span>
+              </div>
             </div>
           </div>
 
           {completed && (
-            <div className="hidden items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 sm:flex">
+            <div className="flex shrink-0 items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
               <CheckCircle2 className="h-4 w-4" />
-              Completed
+              <span className="hidden sm:inline">Completed</span>
             </div>
           )}
         </div>
       </header>
 
       {/* =====================================================
-          MAIN
+          PAGE CONTENT
       ===================================================== */}
 
-      <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        {/* BREADCRUMB */}
+
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+              <span>Academy</span>
+              <ChevronRight className="h-3 w-3" />
+              <span>Video lessons</span>
+              <ChevronRight className="h-3 w-3" />
+              <span className="text-blue-600">Now watching</span>
+            </div>
+
+            <h1 className="mt-2 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+              Continue your learning
+            </h1>
+
+            <p className="mt-1 text-sm text-slate-500">
+              Watch, learn and track your lesson progress.
+            </p>
+          </div>
+
+          <div className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-500 shadow-sm md:flex">
+            <BookOpen className="h-4 w-4 text-blue-500" />
+            Learning resources
+          </div>
+        </div>
+
+        {/* MAIN GRID */}
+
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
           {/* =================================================
-              PLAYER
+              LEFT: VIDEO AND LESSON INFORMATION
           ================================================= */}
 
-          <section>
-            <div
-              ref={playerContainerRef}
-              className="group relative overflow-hidden rounded-3xl border border-white/10 bg-black shadow-2xl"
-            >
-              {/* VIDEO */}
+          <section className="min-w-0 space-y-5">
+            {/* VIDEO PLAYER */}
 
-              <div className="relative aspect-video w-full bg-black">
-                {isYouTube ? (
-                  mediaUrl ? (
-                    <iframe
-                      src={mediaUrl}
-                      title={resource.title}
-                      className="absolute inset-0 h-full w-full"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                      allowFullScreen
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-sm text-slate-400">
-                      Invalid YouTube URL
-                    </div>
-                  )
-                ) : (
-                  <video
-                    ref={videoRef}
-                    src={mediaUrl}
-                    className="h-full w-full object-contain"
-                    playsInline
-                    preload="metadata"
-                    onLoadedMetadata={
-                      handleLoadedMetadata
-                    }
-                    onTimeUpdate={
-                      handleTimeUpdate
-                    }
-                    onPlay={handlePlay}
-                    onPause={handlePause}
-                    onEnded={handleEnded}
-                    onError={handleVideoError}
-                    onClick={togglePlay}
-                  />
-                )}
+            <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#080b12] shadow-[0_18px_55px_rgba(15,23,42,0.16)]">
+              {/* PLAYER HEADER */}
 
-                {/* CENTER PLAY BUTTON */}
+              <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#10141e] px-4 py-3 sm:px-5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-400">
+                    <FileVideo className="h-4 w-4" />
+                  </div>
 
-                {!isYouTube &&
-                  !isPlaying && (
-                    <button
-                      onClick={togglePlay}
-                      className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-blue-600/90 shadow-2xl backdrop-blur-md transition hover:scale-105 hover:bg-blue-500"
-                    >
-                      <Play className="ml-1 h-7 w-7 fill-current" />
-                    </button>
-                  )}
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
+                      Now playing
+                    </p>
+
+                    <p className="truncate text-xs font-semibold text-slate-200 sm:text-sm">
+                      {resource.title}
+                    </p>
+                  </div>
+                </div>
+
+                <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {isYouTube ? "YouTube" : "Video lesson"}
+                </span>
               </div>
 
-              {/* CONTROLS */}
+              {/* VIDEO AREA */}
 
-              {!isYouTube && (
-                <div className="border-t border-white/10 bg-[#080b16] px-4 py-3">
-                  {/* PROGRESS */}
+              <div
+                ref={playerContainerRef}
+                className="group relative overflow-hidden bg-black"
+              >
+                <div className="relative aspect-video w-full bg-black">
+                  {isYouTube ? (
+                    mediaUrl ? (
+                      <iframe
+                        src={mediaUrl}
+                        title={resource.title}
+                        className="absolute inset-0 h-full w-full"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                        Invalid YouTube URL
+                      </div>
+                    )
+                  ) : (
+                    <>
+                      <video
+                        ref={videoRef}
+                        src={mediaUrl}
+                        className="h-full w-full object-contain"
+                        playsInline
+                        preload="metadata"
+                        onLoadedMetadata={handleLoadedMetadata}
+                        onTimeUpdate={handleTimeUpdate}
+                        onPlay={handlePlay}
+                        onPause={handlePause}
+                        onEnded={handleEnded}
+                        onError={handleVideoError}
+                        onClick={togglePlay}
+                      />
 
-                  <div className="mb-3">
-                    <input
-                      type="range"
-                      min="0"
-                      max={duration || 0}
-                      step="0.1"
-                      value={currentTime}
-                      onChange={(event) =>
-                        seekTo(
-                          Number(event.target.value)
-                        )
-                      }
-                      className="h-1.5 w-full cursor-pointer accent-blue-500"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {/* PLAY */}
-
-                    <button
-                      onClick={togglePlay}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/10 hover:text-white"
-                    >
-                      {isPlaying ? (
-                        <Pause className="h-5 w-5" />
-                      ) : (
-                        <Play className="h-5 w-5 fill-current" />
+                      {!isPlaying && (
+                        <button
+                          onClick={togglePlay}
+                          aria-label="Play video"
+                          className="absolute left-1/2 top-1/2 flex h-[68px] w-[68px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-blue-600 text-white shadow-[0_8px_35px_rgba(37,99,235,0.5)] transition duration-200 hover:scale-110 hover:bg-blue-500"
+                        >
+                          <Play className="ml-1 h-7 w-7 fill-current" />
+                        </button>
                       )}
-                    </button>
+                    </>
+                  )}
+                </div>
 
-                    {/* BACKWARD */}
+                {/* PLAYER CONTROLS */}
 
-                    <button
-                      onClick={skipBackward}
-                      className="hidden h-9 w-9 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white sm:flex"
-                      title="Back 10 seconds"
-                    >
-                      <RotateCcw className="h-4 w-4" />
-                    </button>
+                {!isYouTube && (
+                  <div className="border-t border-white/10 bg-[#10141e] px-3 py-3 sm:px-5">
+                    {/* TIMELINE */}
 
-                    {/* FORWARD */}
-
-                    <button
-                      onClick={skipForward}
-                      className="hidden h-9 w-9 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white sm:flex"
-                      title="Forward 10 seconds"
-                    >
-                      <RotateCw className="h-4 w-4" />
-                    </button>
-
-                    {/* TIME */}
-
-                    <div className="ml-1 min-w-[100px] text-xs tabular-nums text-slate-400">
-                      {formatTime(currentTime)}
-                      {" / "}
-                      {formatTime(duration)}
+                    <div className="group/timeline relative mb-3">
+                      <input
+                        type="range"
+                        min="0"
+                        max={duration || 0}
+                        step="0.1"
+                        value={Math.min(
+                          currentTime,
+                          duration || 0
+                        )}
+                        onChange={(event) =>
+                          seekTo(Number(event.target.value))
+                        }
+                        aria-label="Video progress"
+                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-blue-500 transition-all"
+                        style={{
+                          background: `linear-gradient(to right, #3b82f6 ${progressPercent}%, rgba(255,255,255,0.15) ${progressPercent}%)`,
+                        }}
+                      />
                     </div>
 
-                    <div className="flex-1" />
+                    <div className="flex items-center gap-1 sm:gap-2">
+                      {/* PLAY / PAUSE */}
 
-                    {/* VOLUME */}
-
-                    <button
-                      onClick={toggleMute}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
-                    >
-                      {isMuted || volume === 0 ? (
-                        <VolumeX className="h-5 w-5" />
-                      ) : (
-                        <Volume2 className="h-5 w-5" />
-                      )}
-                    </button>
-
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={
-                        isMuted ? 0 : volume
-                      }
-                      onChange={
-                        handleVolumeChange
-                      }
-                      className="hidden w-20 cursor-pointer accent-blue-500 sm:block"
-                    />
-
-                    {/* SETTINGS */}
-
-                    <div className="relative">
                       <button
-                        onClick={() =>
-                          setShowSettings(
-                            (value) => !value
-                          )
-                        }
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
+                        onClick={togglePlay}
+                        aria-label={isPlaying ? "Pause" : "Play"}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
                       >
-                        <Settings className="h-5 w-5" />
+                        {isPlaying ? (
+                          <Pause className="h-5 w-5" />
+                        ) : (
+                          <Play className="h-5 w-5 fill-current" />
+                        )}
                       </button>
 
-                      {showSettings && (
-                        <div className="absolute bottom-12 right-0 z-30 w-44 overflow-hidden rounded-2xl border border-white/10 bg-[#101522] p-2 shadow-2xl">
-                          <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                            Playback speed
-                          </p>
+                      {/* BACKWARD */}
 
-                          {[
-                            0.5,
-                            0.75,
-                            1,
-                            1.25,
-                            1.5,
-                            1.75,
-                            2,
-                          ].map((rate) => (
-                            <button
-                              key={rate}
-                              onClick={() =>
-                                changePlaybackRate(
-                                  rate
-                                )
-                              }
-                              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm transition ${
-                                playbackRate ===
-                                rate
-                                  ? "bg-blue-500/15 text-blue-300"
-                                  : "text-slate-300 hover:bg-white/5 hover:text-white"
-                              }`}
-                            >
-                              <span>
-                                {rate === 1
-                                  ? "Normal"
-                                  : `${rate}×`}
-                              </span>
+                      <button
+                        onClick={skipBackward}
+                        title="Back 10 seconds"
+                        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white sm:flex"
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                      </button>
 
-                              {playbackRate ===
-                                rate && (
-                                <CheckCircle2 className="h-4 w-4" />
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      {/* FORWARD */}
+
+                      <button
+                        onClick={skipForward}
+                        title="Forward 10 seconds"
+                        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white sm:flex"
+                      >
+                        <RotateCw className="h-4 w-4" />
+                      </button>
+
+                      {/* TIME */}
+
+                      <div className="ml-1 whitespace-nowrap text-[10px] font-medium tabular-nums text-slate-400 sm:text-xs">
+                        <span className="text-white">
+                          {formatTime(currentTime)}
+                        </span>
+                        <span className="mx-1">/</span>
+                        {formatTime(duration)}
+                      </div>
+
+                      <div className="flex-1" />
+
+                      {/* VOLUME */}
+
+                      <button
+                        onClick={toggleMute}
+                        aria-label={isMuted ? "Unmute" : "Mute"}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
+                      >
+                        {isMuted || volume === 0 ? (
+                          <VolumeX className="h-5 w-5" />
+                        ) : (
+                          <Volume2 className="h-5 w-5" />
+                        )}
+                      </button>
+
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={isMuted ? 0 : volume}
+                        onChange={handleVolumeChange}
+                        aria-label="Volume"
+                        className="hidden w-16 cursor-pointer accent-blue-500 sm:block"
+                      />
+
+                      {/* SETTINGS */}
+
+                      <div className="relative">
+                        <button
+                          onClick={() =>
+                            setShowSettings((value) => !value)
+                          }
+                          aria-label="Playback settings"
+                          className={`flex h-9 w-9 items-center justify-center rounded-lg transition hover:bg-white/10 hover:text-white ${
+                            showSettings
+                              ? "bg-white/10 text-blue-400"
+                              : "text-slate-300"
+                          }`}
+                        >
+                          <Settings className="h-5 w-5" />
+                        </button>
+
+                        {showSettings && (
+                          <div className="absolute bottom-12 right-0 z-40 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#171d2a] p-2 shadow-2xl">
+                            <div className="px-3 py-2">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                Playback speed
+                              </p>
+                            </div>
+
+                            {[
+                              0.5,
+                              0.75,
+                              1,
+                              1.25,
+                              1.5,
+                              1.75,
+                              2,
+                            ].map((rate) => (
+                              <button
+                                key={rate}
+                                onClick={() =>
+                                  changePlaybackRate(rate)
+                                }
+                                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition ${
+                                  playbackRate === rate
+                                    ? "bg-blue-500/15 text-blue-300"
+                                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                                }`}
+                              >
+                                <span>
+                                  {rate === 1 ? "Normal" : `${rate}×`}
+                                </span>
+
+                                {playbackRate === rate && (
+                                  <CheckCircle2 className="h-4 w-4" />
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* FULLSCREEN */}
+
+                      <button
+                        onClick={toggleFullscreen}
+                        aria-label="Toggle fullscreen"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
+                      >
+                        {isFullscreen ? (
+                          <Minimize className="h-5 w-5" />
+                        ) : (
+                          <Maximize className="h-5 w-5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* YOUTUBE CONTROLS NOTE */}
+
+                {isYouTube && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#10141e] px-4 py-3">
+                    <div className="flex items-center gap-2 text-xs text-slate-400">
+                      <ExternalLink className="h-4 w-4" />
+                      Playback controls are provided by YouTube.
                     </div>
 
-                    {/* FULLSCREEN */}
-
-                    <button
-                      onClick={
-                        toggleFullscreen
-                      }
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
+                    <a
+                      href={resource.youtube_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-500"
                     >
-                      {isFullscreen ? (
-                        <Minimize className="h-5 w-5" />
-                      ) : (
-                        <Maximize className="h-5 w-5" />
-                      )}
-                    </button>
+                      Watch on YouTube
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
                   </div>
-                </div>
-              )}
-
-              {/* YOUTUBE LABEL */}
-
-              {isYouTube && (
-                <div className="flex items-center justify-between border-t border-white/10 bg-[#080b16] px-4 py-3">
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <ExternalLink className="h-4 w-4" />
-                    YouTube video
-                  </div>
-
-                  <a
-                    href={resource.youtube_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs font-semibold text-blue-400 transition hover:text-blue-300"
-                  >
-                    Watch on YouTube
-                  </a>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {/* =================================================
-                VIDEO INFORMATION
+                LESSON TITLE AND DETAILS
             ================================================= */}
 
-            <div className="mt-6 rounded-3xl border border-white/10 bg-white/[0.025] p-5 sm:p-6">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1 text-xs font-semibold text-blue-300">
-                      {isYouTube
-                        ? "YouTube"
-                        : "Video"}
+                    <span className="rounded-full bg-blue-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                      {isYouTube ? "YouTube lesson" : "Video lesson"}
                     </span>
 
                     {resource.topic_title && (
-                      <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-slate-400">
+                      <span className="rounded-full bg-slate-100 px-3 py-1.5 text-[10px] font-semibold text-slate-600">
                         {resource.topic_title}
                       </span>
                     )}
                   </div>
 
-                  <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+                  <h2 className="text-xl font-extrabold leading-snug tracking-tight text-slate-900 sm:text-2xl">
                     {resource.title}
-                  </h1>
+                  </h2>
+
+                  {resource.course_title && (
+                    <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
+                      <BookOpen className="h-4 w-4 text-blue-500" />
+                      {resource.course_title}
+                    </p>
+                  )}
                 </div>
 
-                {resource.created_at && (
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <Clock className="h-4 w-4" />
-
-                    {new Date(
-                      resource.created_at
-                    ).toLocaleDateString()}
+                {completed && (
+                  <div className="flex shrink-0 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Completed
                   </div>
                 )}
               </div>
 
-              {resource.description && (
-                <div className="mt-5 border-t border-white/10 pt-5">
-                  <h2 className="mb-2 text-sm font-semibold text-slate-200">
-                    About this lesson
-                  </h2>
+              <div className="my-5 border-t border-slate-100" />
 
-                  <p className="whitespace-pre-wrap text-sm leading-7 text-slate-400">
-                    {resource.description}
-                  </p>
-                </div>
+              {/* LESSON META */}
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <InfoItem
+                  icon={BookOpen}
+                  label="Course"
+                  value={resource.course_title}
+                />
+
+                <InfoItem
+                  icon={GraduationCap}
+                  label="Topic"
+                  value={resource.topic_title}
+                />
+
+                <InfoItem
+                  icon={CalendarDays}
+                  label="Uploaded"
+                  value={formatDate(resource.created_at)}
+                />
+
+                <InfoItem
+                  icon={Clock}
+                  label="Duration"
+                  value={duration ? formatTime(duration) : "Video lesson"}
+                />
+              </div>
+
+              {/* DESCRIPTION */}
+
+              {resource.description && (
+                <>
+                  <div className="my-5 border-t border-slate-100" />
+
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      About this lesson
+                    </h3>
+
+                    <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-500">
+                      {resource.description}
+                    </p>
+                  </div>
+                </>
               )}
 
-              {!isYouTube &&
-                savedProgress > 0 &&
-                !completed && (
-                  <div className="mt-5 flex items-center justify-between rounded-2xl border border-blue-400/10 bg-blue-500/[0.06] p-4">
+              {/* RESUME */}
+
+              {!isYouTube && savedProgress > 0 && !completed && (
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-blue-100 bg-blue-50/70 p-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
+                      <PlayCircle className="h-5 w-5" />
+                    </div>
+
                     <div>
-                      <p className="text-sm font-semibold text-blue-200">
-                        Resume available
+                      <p className="text-sm font-bold text-slate-800">
+                        Pick up where you stopped
                       </p>
 
                       <p className="mt-1 text-xs text-slate-500">
-                        You were at{" "}
-                        {formatTime(
-                          savedProgress
-                        )}
+                        Last position: {formatTime(savedProgress)}
                       </p>
                     </div>
-
-                    <button
-                      onClick={() =>
-                        seekTo(savedProgress)
-                      }
-                      className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
-                    >
-                      Resume
-                    </button>
                   </div>
-                )}
+
+                  <button
+                    onClick={() => seekTo(savedProgress)}
+                    className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-700"
+                  >
+                    Resume lesson
+                  </button>
+                </div>
+              )}
+
+              {/* COMPLETION */}
 
               {completed && (
-                <div className="mt-5 flex items-center gap-3 rounded-2xl border border-emerald-400/15 bg-emerald-500/[0.06] p-4">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                <div className="mt-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
+                    <CheckCircle2 className="h-5 w-5" />
+                  </div>
 
                   <div>
-                    <p className="text-sm font-semibold text-emerald-300">
-                      Lesson completed
+                    <p className="text-sm font-bold text-emerald-800">
+                      Lesson completed!
                     </p>
 
-                    <p className="mt-1 text-xs text-slate-500">
-                      You have watched most of this lesson.
+                    <p className="mt-1 text-xs text-emerald-700/80">
+                      You have watched at least 90% of this lesson.
                     </p>
                   </div>
                 </div>
@@ -1173,188 +1276,247 @@ const VideoReader = () => {
           </section>
 
           {/* =================================================
-              SIDE PANEL
+              RIGHT: COURSE SIDEBAR
           ================================================= */}
 
           <aside className="space-y-5">
-            {/* LESSON CARD */}
+            {/* COURSE OVERVIEW */}
 
-            <div className="rounded-3xl border border-white/10 bg-white/[0.025] p-5">
-              <div className="mb-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-400">
-                  Current lesson
-                </p>
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="relative overflow-hidden bg-[#142b50] p-5 text-white">
+                <div className="absolute -right-8 -top-10 h-36 w-36 rounded-full bg-blue-400/10" />
+                <div className="absolute -bottom-12 right-16 h-28 w-28 rounded-full bg-blue-300/10" />
 
-                <h2 className="mt-2 text-lg font-bold text-white">
-                  {resource.title}
-                </h2>
-              </div>
-
-              {!isYouTube && (
-                <div className="mb-5">
-                  <div className="mb-2 flex items-center justify-between text-xs">
-                    <span className="text-slate-500">
-                      Progress
-                    </span>
-
-                    <span className="font-semibold text-blue-300">
-                      {duration
-                        ? Math.round(
-                            (currentTime /
-                              duration) *
-                              100
-                          )
-                        : 0}
-                      %
-                    </span>
+                <div className="relative">
+                  <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10">
+                    <GraduationCap className="h-6 w-6 text-blue-200" />
                   </div>
 
-                  <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-200">
+                    Your learning space
+                  </p>
+
+                  <h3 className="mt-2 text-lg font-extrabold leading-snug">
+                    {resource.course_title || "Video lesson"}
+                  </h3>
+
+                  <p className="mt-2 text-xs leading-5 text-blue-100/70">
+                    Stay focused and make progress with every lesson.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-5">
+                <div className="mb-4 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-500">
+                    Current lesson progress
+                  </span>
+
+                  <span className="text-sm font-extrabold text-blue-600">
+                    {isYouTube
+                      ? "—"
+                      : `${Math.round(progressPercent)}%`}
+                  </span>
+                </div>
+
+                {!isYouTube && (
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-blue-500 transition-all"
+                      className="h-full rounded-full bg-blue-600 transition-all duration-300"
                       style={{
-                        width: `${
-                          duration
-                            ? Math.min(
-                                100,
-                                (currentTime /
-                                  duration) *
-                                  100
-                              )
-                            : 0
-                        }%`,
+                        width: `${progressPercent}%`,
                       }}
                     />
                   </div>
-                </div>
-              )}
+                )}
 
-              <button
-                onClick={() => {
-                  if (isYouTube) {
-                    const embed =
-                      getYouTubeEmbedUrl(
+                <div className="mt-5 flex items-center justify-between text-xs">
+                  <span className="text-slate-400">
+                    {completed ? "Status" : "Learning status"}
+                  </span>
+
+                  <span
+                    className={`font-bold ${
+                      completed
+                        ? "text-emerald-600"
+                        : "text-blue-600"
+                    }`}
+                  >
+                    {completed ? "Completed" : "In progress"}
+                  </span>
+                </div>
+
+                <button
+                  onClick={() => {
+                    if (isYouTube) {
+                      const embed = getYouTubeEmbedUrl(
                         resource.youtube_url
                       );
 
-                    if (embed) {
-                      window.open(
-                        embed,
-                        "_blank",
-                        "noopener,noreferrer"
-                      );
+                      if (embed) {
+                        window.open(
+                          embed,
+                          "_blank",
+                          "noopener,noreferrer"
+                        );
+                      }
+                    } else {
+                      restartVideo();
                     }
-                  } else {
-                    restartVideo();
-                  }
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
-              >
-                <Play className="h-4 w-4 fill-current" />
+                  }}
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/15 transition hover:bg-blue-700"
+                >
+                  {isYouTube ? (
+                    <ExternalLink className="h-4 w-4" />
+                  ) : (
+                    <RotateCcw className="h-4 w-4" />
+                  )}
 
-                {isYouTube
-                  ? "Open YouTube Player"
-                  : "Restart Lesson"}
-              </button>
+                  {isYouTube ? "Open YouTube Player" : "Restart Lesson"}
+                </button>
+              </div>
             </div>
 
-            {/* COURSE / TOPIC */}
+            {/* LESSON DETAILS */}
 
-            {(resource.course_title ||
-              resource.topic_title) && (
-              <div className="rounded-3xl border border-white/10 bg-white/[0.025] p-5">
-                <h2 className="mb-4 text-sm font-semibold text-white">
-                  Course information
-                </h2>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="mb-5 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                  <BookOpen className="h-5 w-5" />
+                </div>
 
-                <div className="space-y-4">
-                  {resource.course_title && (
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wider text-slate-600">
-                        Course
-                      </p>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Lesson details
+                  </h3>
 
-                      <p className="mt-1 text-sm font-medium text-slate-300">
-                        {resource.course_title}
-                      </p>
-                    </div>
-                  )}
-
-                  {resource.topic_title && (
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wider text-slate-600">
-                        Topic
-                      </p>
-
-                      <p className="mt-1 text-sm font-medium text-slate-300">
-                        {resource.topic_title}
-                      </p>
-                    </div>
-                  )}
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Information about this material
+                  </p>
                 </div>
               </div>
-            )}
 
-            {/* SHORTCUTS */}
+              <div className="space-y-4">
+                <InfoItem
+                  icon={BookOpen}
+                  label="Course"
+                  value={resource.course_title || "Not specified"}
+                />
+
+                <div className="border-t border-slate-100" />
+
+                <InfoItem
+                  icon={GraduationCap}
+                  label="Topic"
+                  value={resource.topic_title || "Not specified"}
+                />
+
+                <div className="border-t border-slate-100" />
+
+                <InfoItem
+                  icon={FileVideo}
+                  label="Material type"
+                  value={isYouTube ? "YouTube video" : "Uploaded video"}
+                />
+
+                {resource.created_at && (
+                  <>
+                    <div className="border-t border-slate-100" />
+
+                    <InfoItem
+                      icon={CalendarDays}
+                      label="Date added"
+                      value={formatDate(resource.created_at)}
+                    />
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* PLAYER SHORTCUTS */}
 
             {!isYouTube && (
-              <div className="rounded-3xl border border-white/10 bg-white/[0.025] p-5">
-                <h2 className="mb-4 text-sm font-semibold text-white">
-                  Player shortcuts
-                </h2>
-
-                <div className="space-y-3 text-xs text-slate-500">
-                  <div className="flex items-center justify-between">
-                    <span>Play / Pause</span>
-
-                    <kbd className="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-slate-400">
-                      Space
-                    </kbd>
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                    <Settings className="h-5 w-5" />
                   </div>
 
-                  <div className="flex items-center justify-between">
-                    <span>Seek</span>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Player shortcuts
+                    </h3>
 
-                    <span className="flex gap-1">
-                      <kbd className="rounded-md border border-white/10 bg-white/5 px-2 py-1">
-                        ←
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Control your video easily
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {[
+                    { label: "Play / Pause", key: "Space" },
+                    { label: "Rewind", key: "←" },
+                    { label: "Forward", key: "→" },
+                    { label: "Mute / Unmute", key: "M" },
+                    { label: "Fullscreen", key: "F" },
+                  ].map((shortcut) => (
+                    <div
+                      key={shortcut.label}
+                      className="flex items-center justify-between"
+                    >
+                      <span className="text-xs font-medium text-slate-500">
+                        {shortcut.label}
+                      </span>
+
+                      <kbd className="min-w-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-center text-[11px] font-bold text-slate-600">
+                        {shortcut.key}
                       </kbd>
-
-                      <kbd className="rounded-md border border-white/10 bg-white/5 px-2 py-1">
-                        →
-                      </kbd>
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span>Mute</span>
-
-                    <kbd className="rounded-md border border-white/10 bg-white/5 px-2 py-1">
-                      M
-                    </kbd>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span>Fullscreen</span>
-
-                    <kbd className="rounded-md border border-white/10 bg-white/5 px-2 py-1">
-                      F
-                    </kbd>
-                  </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* BACK */}
+            {/* BACK TO RESOURCES */}
 
             <button
               onClick={() => navigate(-1)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm font-semibold text-slate-300 transition hover:bg-white/[0.07] hover:text-white"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-sm font-bold text-slate-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
             >
               <ArrowLeft className="h-4 w-4" />
               Back to Resources
             </button>
           </aside>
+        </div>
+
+        {/* BOTTOM LEARNING NOTE */}
+
+        <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-blue-600 shadow-sm">
+              <GraduationCap className="h-5 w-5" />
+            </div>
+
+            <div>
+              <p className="text-sm font-bold text-slate-800">
+                Keep learning with Scholiqen
+              </p>
+
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Take your time, understand each lesson and continue building
+                your knowledge.
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={() => navigate(-1)}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-blue-700 shadow-sm transition hover:bg-blue-100"
+          >
+            Explore lessons
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
       </main>
     </div>

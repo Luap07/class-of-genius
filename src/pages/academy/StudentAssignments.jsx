@@ -1,3 +1,4 @@
+
 import React, {
   useCallback,
   useEffect,
@@ -44,10 +45,7 @@ const ASSIGNMENTS_ENDPOINT =
 ============================================================ */
 
 const clean = (value) => {
-  if (value === undefined || value === null) {
-    return "";
-  }
-
+  if (value === undefined || value === null) return "";
   return String(value).trim();
 };
 
@@ -83,10 +81,7 @@ const getAcademyToken = () => {
 
   for (const key of keys) {
     const value = localStorage.getItem(key);
-
-    if (value) {
-      return value;
-    }
+    if (value) return value;
   }
 
   return "";
@@ -145,7 +140,7 @@ const getAssignmentFile = (item) => {
     };
   }
 
-  let attachment = parseJSON(
+  const attachment = parseJSON(
     item.attachment,
     item.attachment
   );
@@ -284,10 +279,6 @@ const getSubmission = (item) => {
     return submission;
   }
 
-  /*
-   * Some APIs return submission columns
-   * directly on the assignment object.
-   */
   const submissionId = firstValue(
     item.submissionId,
     item.submission_id,
@@ -312,12 +303,14 @@ const getSubmission = (item) => {
       item.submittedFileUrl,
       item.submitted_file_url
     ),
+
     fileName: firstValue(
       item.submissionFileName,
       item.submission_file_name,
       item.submittedFileName,
       item.submitted_file_name
     ),
+
     fileType: firstValue(
       item.submissionFileType,
       item.submission_file_type
@@ -381,9 +374,7 @@ const normalizeStatus = (item, submission) => {
     return "submitted";
   }
 
-  if (
-    rawStatus === "overdue"
-  ) {
+  if (rawStatus === "overdue") {
     return "overdue";
   }
 
@@ -636,17 +627,22 @@ const getStatusLabel = (status) => {
 const getStatusStyle = (status) => {
   const styles = {
     submitted:
-      "border-cyan-400/20 bg-cyan-400/10 text-cyan-300",
+      "border-blue-200 bg-blue-50 text-blue-700",
+
     graded:
-      "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
+      "border-emerald-200 bg-emerald-50 text-emerald-700",
+
     reviewed:
-      "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
+      "border-emerald-200 bg-emerald-50 text-emerald-700",
+
     completed:
-      "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
+      "border-emerald-200 bg-emerald-50 text-emerald-700",
+
     overdue:
-      "border-red-400/20 bg-red-400/10 text-red-300",
+      "border-red-200 bg-red-50 text-red-700",
+
     pending:
-      "border-amber-400/20 bg-amber-400/10 text-amber-300",
+      "border-amber-200 bg-amber-50 text-amber-700",
   };
 
   return styles[status] || styles.pending;
@@ -659,38 +655,51 @@ const getSubjectStyle = (subject) => {
 
   const styles = {
     mathematics:
-      "border-blue-400/20 bg-blue-400/10 text-blue-300",
+      "border-blue-200 bg-blue-50 text-blue-700",
+
     maths:
-      "border-blue-400/20 bg-blue-400/10 text-blue-300",
+      "border-blue-200 bg-blue-50 text-blue-700",
+
     english:
-      "border-purple-400/20 bg-purple-400/10 text-purple-300",
+      "border-purple-200 bg-purple-50 text-purple-700",
+
     englishstudies:
-      "border-purple-400/20 bg-purple-400/10 text-purple-300",
+      "border-purple-200 bg-purple-50 text-purple-700",
+
     biology:
-      "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
+      "border-emerald-200 bg-emerald-50 text-emerald-700",
+
     chemistry:
-      "border-orange-400/20 bg-orange-400/10 text-orange-300",
+      "border-orange-200 bg-orange-50 text-orange-700",
+
     physics:
-      "border-cyan-400/20 bg-cyan-400/10 text-cyan-300",
+      "border-cyan-200 bg-cyan-50 text-cyan-700",
+
     computerscience:
-      "border-indigo-400/20 bg-indigo-400/10 text-indigo-300",
+      "border-indigo-200 bg-indigo-50 text-indigo-700",
+
     ict:
-      "border-indigo-400/20 bg-indigo-400/10 text-indigo-300",
+      "border-indigo-200 bg-indigo-50 text-indigo-700",
+
     economics:
-      "border-yellow-400/20 bg-yellow-400/10 text-yellow-300",
+      "border-yellow-200 bg-yellow-50 text-yellow-700",
+
     geography:
-      "border-teal-400/20 bg-teal-400/10 text-teal-300",
+      "border-teal-200 bg-teal-50 text-teal-700",
+
     government:
-      "border-pink-400/20 bg-pink-400/10 text-pink-300",
+      "border-pink-200 bg-pink-50 text-pink-700",
+
     literature:
-      "border-rose-400/20 bg-rose-400/10 text-rose-300",
+      "border-rose-200 bg-rose-50 text-rose-700",
+
     history:
-      "border-amber-400/20 bg-amber-400/10 text-amber-300",
+      "border-amber-200 bg-amber-50 text-amber-700",
   };
 
   return (
     styles[normalized] ||
-    "border-cyan-400/20 bg-cyan-400/10 text-cyan-300"
+    "border-sky-200 bg-sky-50 text-sky-700"
   );
 };
 
@@ -699,9 +708,7 @@ const getSubjectStyle = (subject) => {
 ============================================================ */
 
 const extractAssignments = (data) => {
-  if (Array.isArray(data)) {
-    return data;
-  }
+  if (Array.isArray(data)) return data;
 
   const candidates = [
     data?.assignments,
@@ -712,9 +719,7 @@ const extractAssignments = (data) => {
     data?.rows,
   ];
 
-  return candidates.find(
-    Array.isArray
-  ) || [];
+  return candidates.find(Array.isArray) || [];
 };
 
 const extractSubjects = (data) => {
@@ -723,9 +728,7 @@ const extractSubjects = (data) => {
     data?.data?.subjects,
   ];
 
-  return candidates.find(
-    Array.isArray
-  ) || [];
+  return candidates.find(Array.isArray) || [];
 };
 
 /* ============================================================
@@ -810,11 +813,6 @@ export default function StudentAssignments() {
           normalizeAssignment(item, index)
       );
 
-      /*
-       * Keep the existing class guard.
-       * The backend should also filter assignments
-       * using the authenticated student's enrollment.
-       */
       if (studentClass) {
         const currentClass =
           normalizeClass(studentClass);
@@ -824,16 +822,11 @@ export default function StudentAssignments() {
             const assignmentClass =
               normalizeClass(assignment.className);
 
-            if (
-              !assignmentClass ||
-              !currentClass
-            ) {
+            if (!assignmentClass || !currentClass) {
               return true;
             }
 
-            return (
-              assignmentClass === currentClass
-            );
+            return assignmentClass === currentClass;
           }
         );
       }
@@ -844,31 +837,33 @@ export default function StudentAssignments() {
 
       if (backendSubjects.length) {
         setSubjects(
-          backendSubjects.map((subject) => {
-            if (typeof subject === "string") {
-              return {
-                name: subject,
-                count: normalized.filter(
-                  (assignment) =>
-                    assignment.subject.toLowerCase() ===
-                    subject.toLowerCase()
-                ).length,
-              };
-            }
+          backendSubjects
+            .map((subject) => {
+              if (typeof subject === "string") {
+                return {
+                  name: subject,
+                  count: normalized.filter(
+                    (assignment) =>
+                      assignment.subject.toLowerCase() ===
+                      subject.toLowerCase()
+                  ).length,
+                };
+              }
 
-            return {
-              ...subject,
-              name: clean(
-                firstValue(
-                  subject.name,
-                  subject.subject,
-                  subject.subjectName,
-                  subject.subject_name
-                )
-              ),
-              count: Number(subject.count || 0),
-            };
-          }).filter((subject) => subject.name)
+              return {
+                ...subject,
+                name: clean(
+                  firstValue(
+                    subject.name,
+                    subject.subject,
+                    subject.subjectName,
+                    subject.subject_name
+                  )
+                ),
+                count: Number(subject.count || 0),
+              };
+            })
+            .filter((subject) => subject.name)
         );
       } else {
         const subjectMap = new Map();
@@ -892,8 +887,7 @@ export default function StudentAssignments() {
 
         setSubjects(
           Array.from(subjectMap.values()).sort(
-            (a, b) =>
-              a.name.localeCompare(b.name)
+            (a, b) => a.name.localeCompare(b.name)
           )
         );
       }
@@ -905,6 +899,7 @@ export default function StudentAssignments() {
 
       setAssignments([]);
       setSubjects([]);
+
       setError(
         err?.message ||
           "Assignments could not be loaded from the server."
@@ -1013,11 +1008,6 @@ export default function StudentAssignments() {
           studentId,
           studentClass,
 
-          /*
-           * Details page should use this to decide
-           * whether to load an existing submission
-           * and display review/edit controls.
-           */
           mode: alreadySubmitted
             ? "review-edit"
             : "new",
@@ -1036,10 +1026,6 @@ export default function StudentAssignments() {
     );
   };
 
-  /* ==========================================================
-     SUBJECT SELECTION
-  ========================================================== */
-
   const selectSubject = (name) => {
     setSelectedSubject(name);
   };
@@ -1049,36 +1035,36 @@ export default function StudentAssignments() {
   ========================================================== */
 
   return (
-    <div className="min-h-full bg-[#020617] text-white">
-      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="min-h-full bg-[#F5F7FB] text-slate-900">
+      <div className="mx-auto max-w-7xl space-y-7 p-4 sm:p-6 lg:p-8">
 
         {/* HEADER */}
 
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-5 rounded-3xl border border-slate-200/80 bg-gradient-to-br from-white via-white to-sky-50/80 p-5 shadow-sm sm:p-7 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-sky-100 bg-sky-50">
                 <ClipboardCheck
                   size={24}
-                  className="text-cyan-300"
+                  className="text-sky-700"
                 />
               </div>
 
               <div>
-                <h1 className="text-2xl font-bold sm:text-3xl">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                   Assignments
                 </h1>
 
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="mt-1 text-sm text-slate-500">
                   View, complete, review and update your assignments.
                 </p>
               </div>
             </div>
 
             {studentClass && (
-              <div className="mt-4 inline-flex rounded-full border border-white/10 bg-[#071426] px-3 py-1.5 text-xs text-slate-400">
+              <div className="mt-5 inline-flex items-center rounded-full border border-sky-100 bg-white px-3.5 py-2 text-xs font-medium text-slate-500 shadow-sm">
                 Your class:
-                <span className="ml-1.5 font-semibold text-cyan-300">
+                <span className="ml-1.5 font-semibold text-sky-700">
                   {studentClass}
                 </span>
               </div>
@@ -1089,7 +1075,7 @@ export default function StudentAssignments() {
             type="button"
             onClick={loadAssignments}
             disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#071426] px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan-400/30 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw
               size={16}
@@ -1102,7 +1088,7 @@ export default function StudentAssignments() {
         {/* ERROR */}
 
         {error && (
-          <div className="flex items-start gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-200">
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
             <AlertCircle
               size={18}
               className="mt-0.5 shrink-0"
@@ -1114,7 +1100,7 @@ export default function StudentAssignments() {
               <button
                 type="button"
                 onClick={loadAssignments}
-                className="mt-2 font-semibold text-cyan-300 hover:text-cyan-200"
+                className="mt-2 font-semibold text-sky-700 hover:text-sky-800"
               >
                 Try again
               </button>
@@ -1127,24 +1113,32 @@ export default function StudentAssignments() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
             {
-              label: "Total",
+              label: "Total assignments",
               value: stats.total,
               icon: ClipboardCheck,
+              color: "text-sky-700",
+              bg: "bg-sky-50",
             },
             {
               label: "Pending",
               value: stats.pending,
               icon: Clock3,
+              color: "text-amber-700",
+              bg: "bg-amber-50",
             },
             {
               label: "Submitted",
               value: stats.submitted,
               icon: Upload,
+              color: "text-blue-700",
+              bg: "bg-blue-50",
             },
             {
               label: "Reviewed / Graded",
               value: stats.graded,
               icon: CheckCircle2,
+              color: "text-emerald-700",
+              bg: "bg-emerald-50",
             },
           ].map((item) => {
             const Icon = item.icon;
@@ -1152,20 +1146,22 @@ export default function StudentAssignments() {
             return (
               <div
                 key={item.label}
-                className="rounded-2xl border border-white/10 bg-[#071426] p-4"
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm text-slate-400">
+                  <span className="text-xs font-medium text-slate-500 sm:text-sm">
                     {item.label}
                   </span>
 
-                  <Icon
-                    size={18}
-                    className="shrink-0 text-cyan-300"
-                  />
+                  <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${item.bg}`}>
+                    <Icon
+                      size={18}
+                      className={item.color}
+                    />
+                  </div>
                 </div>
 
-                <div className="mt-2 text-2xl font-bold">
+                <div className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
                   {item.value}
                 </div>
               </div>
@@ -1179,12 +1175,12 @@ export default function StudentAssignments() {
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-white">
-                  Subjects
+                <h2 className="text-sm font-bold text-slate-800">
+                  Browse by subject
                 </h2>
 
                 <p className="mt-1 text-xs text-slate-500">
-                  Choose a subject to filter assignments.
+                  Choose a subject to filter your assignments.
                 </p>
               </div>
 
@@ -1192,24 +1188,24 @@ export default function StudentAssignments() {
                 <button
                   type="button"
                   onClick={() => selectSubject("all")}
-                  className="text-xs font-semibold text-cyan-300 hover:text-cyan-200"
+                  className="text-xs font-semibold text-sky-700 hover:text-sky-800"
                 >
                   Show all
                 </button>
               )}
             </div>
 
-            <div className="flex gap-3 overflow-x-auto pb-1">
+            <div className="flex gap-3 overflow-x-auto pb-2">
               <button
                 type="button"
                 onClick={() => selectSubject("all")}
-                className={`min-w-[110px] rounded-2xl border px-4 py-3 text-left transition ${
+                className={`min-w-[130px] rounded-2xl border px-4 py-3 text-left shadow-sm transition ${
                   selectedSubject === "all"
-                    ? "border-cyan-400/40 bg-cyan-400/10"
-                    : "border-white/10 bg-[#071426] hover:border-white/20"
+                    ? "border-sky-300 bg-sky-50 ring-2 ring-sky-100"
+                    : "border-slate-200 bg-white hover:border-sky-200"
                 }`}
               >
-                <p className="text-sm font-semibold">
+                <p className="text-sm font-semibold text-slate-800">
                   All subjects
                 </p>
 
@@ -1237,17 +1233,17 @@ export default function StudentAssignments() {
                     key={name}
                     type="button"
                     onClick={() => selectSubject(name)}
-                    className={`min-w-[150px] rounded-2xl border px-4 py-3 text-left transition ${
+                    className={`min-w-[150px] rounded-2xl border px-4 py-3 text-left shadow-sm transition ${
                       selected
-                        ? getSubjectStyle(name)
-                        : "border-white/10 bg-[#071426] hover:border-white/20"
+                        ? `${getSubjectStyle(name)} ring-2 ring-slate-100`
+                        : "border-slate-200 bg-white hover:border-sky-200"
                     }`}
                   >
                     <p className="truncate text-sm font-semibold">
                       {name}
                     </p>
 
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs opacity-70">
                       {count} assignment
                       {count === 1 ? "" : "s"}
                     </p>
@@ -1260,56 +1256,58 @@ export default function StudentAssignments() {
 
         {/* SEARCH AND FILTER */}
 
-        <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
-          <div className="relative">
-            <Search
-              size={19}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
-            />
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
+            <div className="relative">
+              <Search
+                size={19}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+              />
 
-            <input
-              value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-              placeholder="Search assignments..."
-              className="w-full rounded-2xl border border-white/10 bg-[#071426] py-3.5 pl-11 pr-4 text-sm text-white outline-none transition focus:border-cyan-400/40"
-            />
-          </div>
+              <input
+                value={search}
+                onChange={(event) =>
+                  setSearch(event.target.value)
+                }
+                placeholder="Search assignments..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-50"
+              />
+            </div>
 
-          <div className="flex gap-2 overflow-x-auto">
-            {[
-              ["all", "All"],
-              ["pending", "Pending"],
-              ["submitted", "Submitted"],
-              ["graded", "Graded"],
-              ["reviewed", "Reviewed"],
-              ["overdue", "Overdue"],
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setFilter(value)}
-                className={`whitespace-nowrap rounded-xl px-4 py-3 text-sm font-medium transition ${
-                  filter === value
-                    ? "bg-cyan-400 text-slate-950"
-                    : "border border-white/10 bg-[#071426] text-slate-300 hover:bg-white/5"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {[
+                ["all", "All"],
+                ["pending", "Pending"],
+                ["submitted", "Submitted"],
+                ["graded", "Graded"],
+                ["reviewed", "Reviewed"],
+                ["overdue", "Overdue"],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setFilter(value)}
+                  className={`whitespace-nowrap rounded-xl px-4 py-3 text-sm font-semibold transition ${
+                    filter === value
+                      ? "bg-sky-700 text-white shadow-sm"
+                      : "border border-slate-200 bg-white text-slate-600 hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
         {/* LOADING */}
 
         {loading ? (
-          <div className="flex min-h-[300px] items-center justify-center">
-            <div className="flex items-center gap-3 text-slate-400">
+          <div className="flex min-h-[300px] items-center justify-center rounded-3xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex items-center gap-3 text-sm font-medium text-slate-500">
               <Loader2
                 size={22}
-                className="animate-spin"
+                className="animate-spin text-sky-700"
               />
               Loading assignments...
             </div>
@@ -1317,17 +1315,19 @@ export default function StudentAssignments() {
         ) : filteredAssignments.length === 0 ? (
           /* EMPTY STATE */
 
-          <div className="rounded-3xl border border-white/10 bg-[#071426] p-12 text-center">
-            <FileText
-              size={42}
-              className="mx-auto text-slate-600"
-            />
+          <div className="rounded-3xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-50">
+              <FileText
+                size={32}
+                className="text-slate-400"
+              />
+            </div>
 
-            <h3 className="mt-4 text-lg font-semibold">
+            <h3 className="mt-5 text-lg font-bold text-slate-800">
               No assignments found
             </h3>
 
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
               {assignments.length === 0
                 ? "There are currently no assignments available for your class."
                 : "No assignments match your current search or filters."}
@@ -1343,7 +1343,7 @@ export default function StudentAssignments() {
                   setFilter("all");
                   setSelectedSubject("all");
                 }}
-                className="mt-4 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300"
+                className="mt-5 rounded-xl bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-800"
               >
                 Clear filters
               </button>
@@ -1390,15 +1390,16 @@ export default function StudentAssignments() {
                     transition={{
                       delay: index * 0.03,
                     }}
-                    className="rounded-3xl border border-white/10 bg-[#071426] p-5 transition hover:border-cyan-400/20"
+                    className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-sky-200 hover:shadow-md sm:p-6"
                   >
                     <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+
                       {/* ASSIGNMENT DETAILS */}
 
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`rounded-full border px-3 py-1 text-xs font-medium ${getSubjectStyle(
+                            className={`rounded-full border px-3 py-1 text-xs font-semibold ${getSubjectStyle(
                               assignment.subject
                             )}`}
                           >
@@ -1406,7 +1407,7 @@ export default function StudentAssignments() {
                           </span>
 
                           <span
-                            className={`rounded-full border px-3 py-1 text-xs font-medium ${getStatusStyle(
+                            className={`rounded-full border px-3 py-1 text-xs font-semibold ${getStatusStyle(
                               assignment.status
                             )}`}
                           >
@@ -1416,35 +1417,38 @@ export default function StudentAssignments() {
                           </span>
 
                           {submitted && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs text-emerald-300">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
                               <CheckCircle2 size={12} />
                               Work submitted
                             </span>
                           )}
                         </div>
 
-                        <h2 className="mt-3 break-words text-lg font-semibold">
+                        <h2 className="mt-4 break-words text-lg font-bold text-slate-900 sm:text-xl">
                           {assignment.title}
                         </h2>
 
-                        <p className="mt-2 max-w-3xl whitespace-pre-wrap text-sm leading-6 text-slate-400">
+                        <p className="mt-2 max-w-3xl whitespace-pre-wrap text-sm leading-6 text-slate-600">
                           {assignment.description}
                         </p>
 
                         {/* METADATA */}
 
-                        <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-500">
+                        <div className="mt-5 flex flex-wrap gap-x-5 gap-y-3 text-xs text-slate-500">
                           <span>
                             Class:{" "}
-                            <strong className="text-slate-300">
+                            <strong className="font-semibold text-slate-700">
                               {assignment.className}
                             </strong>
                           </span>
 
                           <span className="flex items-center gap-1.5">
-                            <CalendarDays size={14} />
+                            <CalendarDays
+                              size={14}
+                              className="text-slate-400"
+                            />
                             Due:{" "}
-                            <strong className="text-slate-300">
+                            <strong className="font-semibold text-slate-700">
                               {formatDate(
                                 assignment.dueDate
                               )}
@@ -1456,7 +1460,7 @@ export default function StudentAssignments() {
                           ) > 0 && (
                             <span>
                               Questions:{" "}
-                              <strong className="text-slate-300">
+                              <strong className="font-semibold text-slate-700">
                                 {assignment.totalQuestions}
                               </strong>
                             </span>
@@ -1466,7 +1470,7 @@ export default function StudentAssignments() {
                             assignment.score !== undefined && (
                               <span>
                                 Score:{" "}
-                                <strong className="text-cyan-300">
+                                <strong className="font-bold text-sky-700">
                                   {assignment.score}/
                                   {assignment.maxScore ||
                                     assignment.totalMarks}
@@ -1478,20 +1482,20 @@ export default function StudentAssignments() {
                         {/* TUTOR'S ASSIGNMENT FILE */}
 
                         {hasTutorDocument && (
-                          <div className="mt-4 flex max-w-2xl items-center gap-3 rounded-2xl border border-white/10 bg-black/20 p-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-400/10">
+                          <div className="mt-5 flex max-w-2xl items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-100 bg-white">
                               <FileText
                                 size={19}
-                                className="text-cyan-300"
+                                className="text-sky-700"
                               />
                             </div>
 
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs font-medium text-slate-400">
+                              <p className="text-xs font-semibold text-slate-500">
                                 Tutor's Assignment Document
                               </p>
 
-                              <p className="truncate text-sm text-slate-200">
+                              <p className="truncate text-sm font-medium text-slate-800">
                                 {assignment.document.name ||
                                   "Assignment attachment"}
                               </p>
@@ -1506,7 +1510,7 @@ export default function StudentAssignments() {
                                   "noopener,noreferrer"
                                 )
                               }
-                              className="shrink-0 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-400/20"
+                              className="shrink-0 rounded-lg border border-sky-200 bg-white px-3 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-50"
                             >
                               Open file
                             </button>
@@ -1516,20 +1520,20 @@ export default function StudentAssignments() {
                         {/* EXISTING SUBMISSION INDICATOR */}
 
                         {submitted && (
-                          <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-emerald-400/15 bg-emerald-400/5 p-3 sm:flex-row sm:items-center">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-400/10">
+                          <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 sm:flex-row sm:items-center">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white">
                               <CheckCircle2
                                 size={19}
-                                className="text-emerald-300"
+                                className="text-emerald-600"
                               />
                             </div>
 
                             <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-emerald-200">
+                              <p className="text-sm font-semibold text-emerald-800">
                                 Your submission is available to review
                               </p>
 
-                              <p className="mt-1 text-xs leading-5 text-slate-400">
+                              <p className="mt-1 text-xs leading-5 text-emerald-700/80">
                                 Open this assignment to review your saved answers or document.
                                 {editable
                                   ? " You can edit your work if resubmission is allowed."
@@ -1542,13 +1546,13 @@ export default function StudentAssignments() {
 
                       {/* ACTION BUTTONS */}
 
-                      <div className="flex shrink-0 flex-col gap-2 sm:flex-row lg:w-52 lg:flex-col">
+                      <div className="flex shrink-0 flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row lg:w-52 lg:flex-col lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
                         <button
                           type="button"
                           onClick={() =>
                             openAssignment(assignment)
                           }
-                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300"
+                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-800 hover:shadow-md"
                         >
                           {submitted ? (
                             <>
@@ -1569,7 +1573,7 @@ export default function StudentAssignments() {
                             onClick={() =>
                               openAssignment(assignment)
                             }
-                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-200"
+                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
                           >
                             <Pencil size={16} />
                             Review & Edit
@@ -1578,7 +1582,7 @@ export default function StudentAssignments() {
 
                         {submitted &&
                           assignment.resultReleased && (
-                            <p className="text-center text-xs text-slate-500">
+                            <p className="pt-1 text-center text-xs font-medium text-slate-400">
                               Results released
                             </p>
                           )}

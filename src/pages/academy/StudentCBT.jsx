@@ -1,4 +1,3 @@
-
 import React, {
   useCallback,
   useEffect,
@@ -44,8 +43,12 @@ const TOKEN_KEYS = [
   "token",
 ];
 
+/* =========================================================
+   PREMIUM LIGHT THEME
+========================================================= */
+
 const DARK_PANEL =
-  "rounded-2xl border border-white/[0.08] bg-[#071426]/90 shadow-[0_18px_60px_rgba(0,0,0,0.22)]";
+  "rounded-2xl border border-slate-200 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.05)]";
 
 /* =========================================================
    GENERAL HELPERS
@@ -128,11 +131,6 @@ const isTrue = (value) =>
 
 /* =========================================================
    PERMANENT SUBMISSION DETECTION
-
-   IMPORTANT:
-   Do not use the general exam "status" field here.
-   That field may mean scheduled, published, closed, etc.
-   Only attempt-related information identifies submission.
 ========================================================= */
 
 const getAttemptObjects = (item) => {
@@ -253,12 +251,6 @@ const isExamSubmitted = (item) => {
     return true;
   }
 
-  /*
-   * An expired attempt is considered submitted only when
-   * the backend confirms that it has a submission/completion
-   * timestamp. This avoids confusing an expired schedule
-   * with a submitted examination.
-   */
   const hasExpiredAttempt = objects.some((attempt) => {
     const status = clean(
       firstValue(
@@ -389,50 +381,50 @@ const getScheduleStatus = (item, now = Date.now()) => {
 const statusPresentation = {
   available: {
     label: "Available now",
-    dot: "bg-emerald-400",
-    text: "text-emerald-300",
-    border: "border-emerald-400/20",
-    background: "bg-emerald-400/[0.07]",
+    dot: "bg-emerald-500",
+    text: "text-emerald-700",
+    border: "border-emerald-200",
+    background: "bg-emerald-50",
   },
 
   upcoming: {
     label: "Upcoming",
-    dot: "bg-amber-400",
-    text: "text-amber-300",
-    border: "border-amber-400/20",
-    background: "bg-amber-400/[0.07]",
+    dot: "bg-amber-500",
+    text: "text-amber-700",
+    border: "border-amber-200",
+    background: "bg-amber-50",
   },
 
   closed: {
     label: "Closed",
-    dot: "bg-rose-400",
-    text: "text-rose-300",
-    border: "border-rose-400/20",
-    background: "bg-rose-400/[0.07]",
+    dot: "bg-rose-500",
+    text: "text-rose-700",
+    border: "border-rose-200",
+    background: "bg-rose-50",
   },
 
   not_scheduled: {
     label: "Not scheduled",
     dot: "bg-slate-400",
-    text: "text-slate-300",
-    border: "border-white/10",
-    background: "bg-white/[0.035]",
+    text: "text-slate-600",
+    border: "border-slate-200",
+    background: "bg-slate-50",
   },
 
   unavailable: {
     label: "Unavailable",
     dot: "bg-slate-400",
-    text: "text-slate-300",
-    border: "border-white/10",
-    background: "bg-white/[0.035]",
+    text: "text-slate-600",
+    border: "border-slate-200",
+    background: "bg-slate-50",
   },
 
   submitted: {
     label: "Submitted",
-    dot: "bg-emerald-400",
-    text: "text-emerald-300",
-    border: "border-emerald-400/25",
-    background: "bg-emerald-400/[0.08]",
+    dot: "bg-emerald-500",
+    text: "text-emerald-700",
+    border: "border-emerald-200",
+    background: "bg-emerald-50",
   },
 };
 
@@ -589,8 +581,8 @@ const getCountdownDetails = (startAt, endAt, now) => {
 
 function CountdownUnit({ value, label }) {
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-[#020b19]/90 px-2 py-4 text-center sm:px-4">
-      <div className="font-mono text-2xl font-black tabular-nums tracking-tight text-white sm:text-4xl">
+    <div className="rounded-xl border border-slate-200 bg-white px-2 py-4 text-center shadow-sm sm:px-4">
+      <div className="font-mono text-2xl font-black tabular-nums tracking-tight text-slate-900 sm:text-4xl">
         {String(value).padStart(2, "0")}
       </div>
 
@@ -625,27 +617,27 @@ function AcademyScheduleCountdown({ startAt, endAt, now }) {
   const isEnded = countdown.status === "ended";
 
   return (
-    <div className="mt-6 overflow-hidden rounded-2xl border border-blue-400/15 bg-[#020b19]/80 p-4 sm:p-6">
+    <div className="mt-6 overflow-hidden rounded-2xl border border-blue-100 bg-blue-50/60 p-4 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
               isEnded
-                ? "border-rose-400/20 bg-rose-400/10 text-rose-300"
+                ? "border-rose-200 bg-rose-50 text-rose-600"
                 : isActive
-                  ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
-                  : "border-blue-400/20 bg-blue-400/10 text-blue-300"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+                  : "border-blue-200 bg-blue-50 text-blue-600"
             }`}
           >
             {isEnded ? <Clock3 size={21} /> : <Hourglass size={21} />}
           </div>
 
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
               Academy examination countdown
             </p>
 
-            <h3 className="mt-1 text-base font-bold text-white sm:text-lg">
+            <h3 className="mt-1 text-base font-bold text-slate-900 sm:text-lg">
               {countdown.label}
             </h3>
           </div>
@@ -654,23 +646,23 @@ function AcademyScheduleCountdown({ startAt, endAt, now }) {
         <span
           className={`inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider ${
             isEnded
-              ? "border-rose-400/20 bg-rose-400/[0.07] text-rose-300"
+              ? "border-rose-200 bg-rose-50 text-rose-700"
               : isActive
-                ? "border-emerald-400/20 bg-emerald-400/[0.07] text-emerald-300"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                 : countdown.status === "upcoming"
-                  ? "border-blue-400/20 bg-blue-400/[0.07] text-blue-300"
-                  : "border-white/10 bg-white/[0.04] text-slate-400"
+                  ? "border-blue-200 bg-blue-50 text-blue-700"
+                  : "border-slate-200 bg-slate-50 text-slate-600"
           }`}
         >
           <span
             className={`h-1.5 w-1.5 rounded-full ${
               isEnded
-                ? "bg-rose-400"
+                ? "bg-rose-500"
                 : isActive
-                  ? "bg-emerald-400"
+                  ? "bg-emerald-500"
                   : countdown.status === "upcoming"
-                    ? "bg-blue-400"
-                    : "bg-slate-500"
+                    ? "bg-blue-500"
+                    : "bg-slate-400"
             }`}
           />
 
@@ -695,13 +687,13 @@ function AcademyScheduleCountdown({ startAt, endAt, now }) {
         <div
           className={`mt-5 rounded-xl border p-5 text-center ${
             isEnded
-              ? "border-rose-400/15 bg-rose-400/[0.05]"
-              : "border-white/[0.07] bg-white/[0.025]"
+              ? "border-rose-200 bg-rose-50"
+              : "border-slate-200 bg-white"
           }`}
         >
           <p
             className={`text-sm font-semibold ${
-              isEnded ? "text-rose-300" : "text-slate-300"
+              isEnded ? "text-rose-700" : "text-slate-600"
             }`}
           >
             {countdown.message}
@@ -736,13 +728,13 @@ function StatusPill({ status }) {
 
 function InfoTile({ icon: Icon, label, value }) {
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-[#020b19]/70 p-4">
-      <div className="mb-2 flex items-center gap-2 text-xs text-slate-400">
+    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+      <div className="mb-2 flex items-center gap-2 text-xs text-slate-500">
         <Icon size={14} />
         {label}
       </div>
 
-      <div className="text-sm font-semibold text-slate-100">
+      <div className="text-sm font-semibold text-slate-900">
         {value || "—"}
       </div>
     </div>
@@ -762,7 +754,7 @@ function PrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled || loading}
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-950/30 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-blue-600/15 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
     >
       {loading ? <Loader2 size={17} className="animate-spin" /> : null}
       {children}
@@ -781,7 +773,7 @@ function SecondaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.045] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
     >
       {children}
     </button>
@@ -1073,13 +1065,6 @@ export default function StudentCBT() {
               normalizeSubject(subjectName)
           ) || null;
 
-        /*
-         * Do not mistake a subject/enrollment row's own ID
-         * for the actual examination ID.
-         *
-         * Prefer an actual nested exam object, then the
-         * matching exam from the exams array.
-         */
         const nestedExam =
           existingRow?.exam ||
           existingRow?.schoolExam ||
@@ -1106,10 +1091,6 @@ export default function StudentCBT() {
           examInList ||
           null;
 
-        /*
-         * Submission metadata can be attached to either
-         * the subject row or the matching exam.
-         */
         const combined = {
           ...(existingRow || {}),
 
@@ -1166,10 +1147,6 @@ export default function StudentCBT() {
             `${subjectName} Examination`
           ),
 
-          /*
-           * Preserve both camelCase and snake_case response
-           * fields because the API may return either format.
-           */
           submitted: Boolean(
             existingRow?.submitted ||
               existingRow?.isSubmitted ||
@@ -1211,6 +1188,7 @@ export default function StudentCBT() {
             existingRow?.submittedAt,
             existingRow?.latest_attempt?.submitted_at,
             existingRow?.latestAttempt?.submitted_at,
+            existingRow?.attempt?.submitted_at,
             exam?.submitted_at,
             exam?.submittedAt,
             exam?.latest_attempt?.submitted_at,
@@ -1753,10 +1731,6 @@ export default function StudentCBT() {
 
         await loadDashboard();
 
-        /*
-         * Re-apply the local submitted state after refresh
-         * in case the dashboard response is briefly stale.
-         */
         markSubjectSubmitted(selectedSubject, submittedAt);
       } else {
         setError(
@@ -2007,6 +1981,11 @@ export default function StudentCBT() {
   ========================================================= */
 
   const returnToSubjects = useCallback(async () => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+
     setScreen("subjects");
 
     setSelectedSubject(null);
@@ -2279,23 +2258,23 @@ export default function StudentCBT() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45 }}
         >
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-400/[0.07] px-4 py-2 text-xs font-semibold text-blue-200">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700">
             <ShieldCheck size={14} />
             Secure Academy Examination
           </div>
 
-          <p className="mb-3 text-sm font-bold uppercase tracking-[0.22em] text-blue-300">
+          <p className="mb-3 text-sm font-bold uppercase tracking-[0.22em] text-blue-600">
             Welcome to
           </p>
 
-          <h1 className="max-w-2xl text-4xl font-black leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-6xl">
+          <h1 className="max-w-2xl text-4xl font-black leading-[1.08] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
             Scholiqen CBT
-            <span className="mt-2 block text-blue-400">
+            <span className="mt-2 block text-blue-600">
               Academy Session Examination
             </span>
           </h1>
 
-          <p className="mt-6 max-w-xl text-base leading-8 text-slate-400">
+          <p className="mt-6 max-w-xl text-base leading-8 text-slate-600">
             Your examination portal is ready. Review the
             examination details and instructions before
             proceeding to the subjects registered under your
@@ -2323,19 +2302,19 @@ export default function StudentCBT() {
           <div className="absolute -inset-5 rounded-[2rem] bg-blue-500/[0.06] blur-3xl" />
 
           <div className={`${DARK_PANEL} relative overflow-hidden p-6 sm:p-8`}>
-            <div className="absolute right-0 top-0 h-44 w-44 rounded-full bg-blue-500/[0.08] blur-3xl" />
+            <div className="absolute right-0 top-0 h-44 w-44 rounded-full bg-blue-500/[0.06] blur-3xl" />
 
             <div className="relative flex min-h-[330px] flex-col justify-between">
               <div>
-                <div className="mb-7 flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-300/20 bg-blue-500/10 text-blue-300">
+                <div className="mb-7 flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-200 bg-blue-50 text-blue-600">
                   <GraduationCap size={34} />
                 </div>
 
-                <h2 className="text-2xl font-bold text-white">
+                <h2 className="text-2xl font-bold text-slate-900">
                   Your examination journey
                 </h2>
 
-                <p className="mt-2 max-w-sm text-sm leading-6 text-slate-400">
+                <p className="mt-2 max-w-sm text-sm leading-6 text-slate-600">
                   Follow the steps in order. Each subject
                   examination is independent and follows its
                   own approved schedule.
@@ -2350,11 +2329,11 @@ export default function StudentCBT() {
                   ["04", "Submit your answers"],
                 ].map(([number, label]) => (
                   <div key={number} className="flex items-center gap-3">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-400/20 bg-blue-400/[0.07] text-xs font-bold text-blue-300">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700">
                       {number}
                     </span>
 
-                    <span className="text-sm font-medium text-slate-300">
+                    <span className="text-sm font-medium text-slate-700">
                       {label}
                     </span>
                   </div>
@@ -2375,15 +2354,15 @@ export default function StudentCBT() {
     <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="mb-7 flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-300">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
             Student examination portal
           </p>
 
-          <h1 className="mt-2 text-3xl font-black text-white sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">
             Your Registered Subjects
           </h1>
 
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-400">
+          <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
             All subjects in your Academy enrollment are listed
             below. Each subject has its own questions, schedule
             and examination duration.
@@ -2426,15 +2405,15 @@ export default function StudentCBT() {
           <section className={`${DARK_PANEL} mb-6 p-5 sm:p-6`}>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-300">
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">
                   Academy-wide schedule
                 </p>
 
-                <h2 className="mt-2 text-lg font-bold text-white">
+                <h2 className="mt-2 text-lg font-bold text-slate-900">
                   {generalTitle}
                 </h2>
 
-                <p className="mt-1 text-xs leading-5 text-slate-400">
+                <p className="mt-1 text-xs leading-5 text-slate-500">
                   General examination dates and times configured by the administrator.
                 </p>
               </div>
@@ -2465,43 +2444,43 @@ export default function StudentCBT() {
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className={`${DARK_PANEL} p-4`}>
-          <p className="text-xs text-slate-400">Available now</p>
-          <p className="mt-1 text-2xl font-black text-emerald-300">
+          <p className="text-xs text-slate-500">Available now</p>
+          <p className="mt-1 text-2xl font-black text-emerald-600">
             {subjectCounts.available}
           </p>
         </div>
 
         <div className={`${DARK_PANEL} p-4`}>
-          <p className="text-xs text-slate-400">Upcoming</p>
-          <p className="mt-1 text-2xl font-black text-amber-300">
+          <p className="text-xs text-slate-500">Upcoming</p>
+          <p className="mt-1 text-2xl font-black text-amber-600">
             {subjectCounts.upcoming}
           </p>
         </div>
 
         <div className={`${DARK_PANEL} p-4`}>
-          <p className="text-xs text-slate-400">Closed</p>
-          <p className="mt-1 text-2xl font-black text-rose-300">
+          <p className="text-xs text-slate-500">Closed</p>
+          <p className="mt-1 text-2xl font-black text-rose-600">
             {subjectCounts.closed}
           </p>
         </div>
 
         <div className={`${DARK_PANEL} p-4`}>
-          <p className="text-xs text-slate-400">Submitted</p>
-          <p className="mt-1 text-2xl font-black text-emerald-300">
+          <p className="text-xs text-slate-500">Submitted</p>
+          <p className="mt-1 text-2xl font-black text-emerald-600">
             {subjectCounts.submitted}
           </p>
         </div>
       </div>
 
       {error && (
-        <div className="mb-5 flex items-start gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.07] p-4 text-sm text-rose-200">
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           <Info size={17} className="mt-0.5 shrink-0" />
           <span>{error}</span>
 
           <button
             type="button"
             onClick={() => setError("")}
-            className="ml-auto text-rose-200/70 hover:text-white"
+            className="ml-auto text-rose-500 hover:text-rose-700"
             aria-label="Dismiss error"
           >
             <X size={16} />
@@ -2510,14 +2489,14 @@ export default function StudentCBT() {
       )}
 
       {notice && (
-        <div className="mb-5 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-4 text-sm text-amber-100">
+        <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           {notice}
         </div>
       )}
 
       {loading && !subjects.length ? (
-        <div className={`${DARK_PANEL} flex min-h-56 items-center justify-center gap-3 text-sm text-slate-400`}>
-          <Loader2 className="animate-spin text-blue-300" size={20} />
+        <div className={`${DARK_PANEL} flex min-h-56 items-center justify-center gap-3 text-sm text-slate-500`}>
+          <Loader2 className="animate-spin text-blue-600" size={20} />
           Loading your registered subjects...
         </div>
       ) : subjects.length ? (
@@ -2576,16 +2555,16 @@ export default function StudentCBT() {
                     revealSubmitted();
                   }
                 }}
-                className={`${DARK_PANEL} group relative flex min-h-[270px] flex-col overflow-hidden p-5 transition hover:border-white/[0.14] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 ${
+                className={`${DARK_PANEL} group relative flex min-h-[270px] flex-col overflow-hidden p-5 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:shadow-slate-200/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 ${
                   submitted
-                    ? "cursor-pointer border-emerald-400/15"
+                    ? "cursor-pointer border-emerald-200"
                     : ""
                 }`}
               >
                 <div
                   className={`flex min-h-full flex-1 flex-col ${
                     submitted
-                      ? "opacity-40 grayscale transition-all duration-200 group-hover:opacity-55 group-hover:grayscale-0"
+                      ? "opacity-45 grayscale transition-all duration-200 group-hover:opacity-65 group-hover:grayscale-0"
                       : ""
                   }`}
                 >
@@ -2593,8 +2572,8 @@ export default function StudentCBT() {
                     <div
                       className={`flex h-11 w-11 items-center justify-center rounded-xl border ${
                         submitted
-                          ? "border-emerald-400/20 bg-emerald-400/[0.08] text-emerald-300"
-                          : "border-blue-400/15 bg-blue-500/[0.08] text-blue-300"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+                          : "border-blue-100 bg-blue-50 text-blue-600"
                       }`}
                     >
                       {submitted ? (
@@ -2608,7 +2587,7 @@ export default function StudentCBT() {
                   </div>
 
                   <div className="mt-5">
-                    <h2 className="text-lg font-bold text-white">
+                    <h2 className="text-lg font-bold text-slate-900">
                       {item.subject}
                     </h2>
 
@@ -2624,22 +2603,22 @@ export default function StudentCBT() {
                   </div>
 
                   <div className="mt-5 space-y-3">
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <CalendarDays size={14} className="text-slate-500" />
+                    <div className="flex items-center gap-2 text-xs text-slate-600">
+                      <CalendarDays size={14} className="text-slate-400" />
                       <span>
                         Starts: {formatDateTime(item.scheduled_start_at)}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <CalendarDays size={14} className="text-slate-500" />
+                    <div className="flex items-center gap-2 text-xs text-slate-600">
+                      <CalendarDays size={14} className="text-slate-400" />
                       <span>
                         Ends: {formatDateTime(item.scheduled_end_at)}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <Clock3 size={14} className="text-slate-500" />
+                    <div className="flex items-center gap-2 text-xs text-slate-600">
+                      <Clock3 size={14} className="text-slate-400" />
                       <span>
                         Duration:{" "}
                         {item.duration_minutes
@@ -2648,8 +2627,8 @@ export default function StudentCBT() {
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <FileText size={14} className="text-slate-500" />
+                    <div className="flex items-center gap-2 text-xs text-slate-600">
+                      <FileText size={14} className="text-slate-400" />
                       <span>
                         {item.total_questions
                           ? `${item.total_questions} questions`
@@ -2679,7 +2658,7 @@ export default function StudentCBT() {
                         <button
                           type="button"
                           disabled
-                          className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold ${presentation.border} ${presentation.background} ${presentation.text} opacity-80`}
+                          className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold ${presentation.border} ${presentation.background} ${presentation.text} opacity-90`}
                         >
                           {status === "upcoming" ? (
                             <LockKeyhole size={15} />
@@ -2702,13 +2681,13 @@ export default function StudentCBT() {
 
                 {submitted && (
                   <div
-                    className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-[#020617]/55 backdrop-blur-[2px] transition-opacity duration-200 ${
+                    className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/75 backdrop-blur-[2px] transition-opacity duration-200 ${
                       submittedLabelVisible
                         ? "opacity-100"
                         : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
                     }`}
                   >
-                    <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-5 py-2.5 text-sm font-black tracking-wide text-emerald-300 shadow-xl shadow-black/30">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-5 py-2.5 text-sm font-black tracking-wide text-emerald-700 shadow-sm">
                       <CheckCircle2 size={17} />
                       Submitted
                     </span>
@@ -2720,13 +2699,13 @@ export default function StudentCBT() {
         </div>
       ) : (
         <div className={`${DARK_PANEL} flex min-h-64 flex-col items-center justify-center px-6 text-center`}>
-          <BookOpen size={34} className="text-slate-500" />
+          <BookOpen size={34} className="text-slate-400" />
 
-          <h2 className="mt-4 text-lg font-bold text-white">
+          <h2 className="mt-4 text-lg font-bold text-slate-900">
             No registered subjects found
           </h2>
 
-          <p className="mt-2 max-w-md text-sm leading-6 text-slate-400">
+          <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
             Your enrolled subjects could not be loaded. Please
             contact the Academy administrator to confirm your
             enrollment.
@@ -2754,15 +2733,15 @@ export default function StudentCBT() {
     return (
       <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="mb-7">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-300">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
             Subject examination
           </p>
 
-          <h1 className="mt-2 text-3xl font-black text-white">
+          <h1 className="mt-2 text-3xl font-black text-slate-950">
             {selectedExam?.subject || selectedSubject?.subject}
           </h1>
 
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="mt-2 text-sm text-slate-600">
             Review the details for this subject before starting.
           </p>
         </div>
@@ -2770,7 +2749,7 @@ export default function StudentCBT() {
         <section className={`${DARK_PANEL} p-5 sm:p-7`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-bold text-white">
+              <h2 className="text-xl font-bold text-slate-900">
                 {selectedExam?.title ||
                   `${selectedSubject?.subject} Examination`}
               </h2>
@@ -2786,13 +2765,13 @@ export default function StudentCBT() {
           </div>
 
           {alreadySubmitted && (
-            <div className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] p-4">
-              <div className="flex items-center gap-2 font-bold text-emerald-300">
+            <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+              <div className="flex items-center gap-2 font-bold text-emerald-700">
                 <CheckCircle2 size={17} />
                 This examination has already been submitted.
               </div>
 
-              <p className="mt-2 text-sm text-slate-300">
+              <p className="mt-2 text-sm text-slate-600">
                 Submission time:{" "}
                 {formatDateTime(
                   getSubmissionTimestamp(selectedSubject) ||
@@ -2839,12 +2818,12 @@ export default function StudentCBT() {
             />
           </div>
 
-          <div className="mt-7 rounded-xl border border-white/[0.07] bg-[#020b19]/70 p-5">
-            <h3 className="text-sm font-bold text-white">
+          <div className="mt-7 rounded-xl border border-slate-200 bg-slate-50 p-5">
+            <h3 className="text-sm font-bold text-slate-900">
               Instructions
             </h3>
 
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-300">
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-600">
               {clean(
                 firstValue(
                   selectedExam?.instructions,
@@ -2854,7 +2833,7 @@ export default function StudentCBT() {
             </p>
           </div>
 
-          <div className="mt-7 flex flex-col-reverse justify-between gap-3 border-t border-white/[0.07] pt-6 sm:flex-row sm:items-center">
+          <div className="mt-7 flex flex-col-reverse justify-between gap-3 border-t border-slate-200 pt-6 sm:flex-row sm:items-center">
             <SecondaryButton
               onClick={() => {
                 setError("");
@@ -2894,37 +2873,37 @@ export default function StudentCBT() {
         animate={{ opacity: 1, y: 0 }}
         className={`${DARK_PANEL} w-full px-6 py-10 text-center sm:px-10`}
       >
-        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-emerald-400/20 bg-emerald-400/10 text-emerald-300">
+        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600">
           <CheckCircle2 size={42} />
         </div>
 
-        <p className="mt-6 text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">
+        <p className="mt-6 text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">
           Submission complete
         </p>
 
-        <h1 className="mt-3 text-3xl font-black text-white">
+        <h1 className="mt-3 text-3xl font-black text-slate-950">
           Examination Submitted
         </h1>
 
-        <p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-slate-400">
+        <p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-slate-600">
           {submittedMessage ||
             "Your answers have been submitted successfully."}
         </p>
 
         {submissionTimestamp && (
-          <div className="mx-auto mt-6 max-w-md rounded-xl border border-emerald-400/15 bg-emerald-400/[0.045] p-4 text-left">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-300">
+          <div className="mx-auto mt-6 max-w-md rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-left">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
               <CalendarDays size={15} />
               Submission date and time
             </div>
 
-            <p className="mt-2 text-base font-bold text-white">
+            <p className="mt-2 text-base font-bold text-slate-900">
               {formatDateTime(submissionTimestamp)}
             </p>
           </div>
         )}
 
-        <p className="mt-5 text-xs text-slate-500">
+        <p className="mt-5 text-xs leading-6 text-slate-500">
           You can return to your registered subjects to
           continue with another examination when it becomes
           available. This subject will remain marked as submitted.
@@ -2946,11 +2925,11 @@ export default function StudentCBT() {
   ========================================================= */
 
   return (
-    <div className="relative min-h-screen bg-[#020617] text-white">
+    <div className="relative min-h-screen bg-[#F4F7FB] text-slate-900">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -left-40 top-20 h-96 w-96 rounded-full bg-blue-600/[0.055] blur-[110px]" />
+        <div className="absolute -left-40 top-20 h-96 w-96 rounded-full bg-blue-500/[0.035] blur-[110px]" />
 
-        <div className="absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-indigo-500/[0.045] blur-[110px]" />
+        <div className="absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-indigo-500/[0.035] blur-[110px]" />
       </div>
 
       <div className="relative">

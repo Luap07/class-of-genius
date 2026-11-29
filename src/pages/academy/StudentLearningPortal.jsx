@@ -1,3 +1,4 @@
+
 import React, {
   useCallback,
   useEffect,
@@ -5,10 +6,7 @@ import React, {
   useState,
 } from "react";
 
-import {
-  motion,
-  AnimatePresence,
-} from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 
 import {
   NavLink,
@@ -32,7 +30,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  Sparkles,
   Target,
   User,
   Users,
@@ -44,9 +41,9 @@ import {
    API
 ========================================================= */
 
-const API_URL =
-  import.meta.env.VITE_API_URL ||
-  "http://localhost:5000";
+const API_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
 /* =========================================================
    STORAGE
@@ -72,13 +69,8 @@ const TOKEN_STORAGE_KEYS = [
 ========================================================= */
 
 const safeParse = (value) => {
-  if (!value) {
-    return null;
-  }
-
-  if (typeof value === "object") {
-    return value;
-  }
+  if (!value) return null;
+  if (typeof value === "object") return value;
 
   try {
     return JSON.parse(value);
@@ -88,13 +80,7 @@ const safeParse = (value) => {
 };
 
 const cleanValue = (value) => {
-  if (
-    value === undefined ||
-    value === null
-  ) {
-    return "";
-  }
-
+  if (value === undefined || value === null) return "";
   return String(value).trim();
 };
 
@@ -117,34 +103,17 @@ const getFirstValue = (...values) => {
 ========================================================= */
 
 const getStoredStudent = () => {
-  if (
-    typeof window === "undefined"
-  ) {
-    return null;
-  }
+  if (typeof window === "undefined") return null;
 
-  for (
-    const key of STUDENT_STORAGE_KEYS
-  ) {
-    const stored =
-      window.localStorage.getItem(key);
+  for (const key of STUDENT_STORAGE_KEYS) {
+    const stored = window.localStorage.getItem(key);
 
-    if (!stored) {
-      continue;
-    }
+    if (!stored) continue;
 
-    const parsed =
-      safeParse(stored);
+    const parsed = safeParse(stored);
 
-    if (
-      parsed &&
-      typeof parsed === "object"
-    ) {
-      return (
-        parsed.student ||
-        parsed.user ||
-        parsed
-      );
+    if (parsed && typeof parsed === "object") {
+      return parsed.student || parsed.user || parsed;
     }
   }
 
@@ -156,135 +125,74 @@ const getStoredStudent = () => {
 ========================================================= */
 
 const getStoredToken = () => {
-  if (
-    typeof window === "undefined"
-  ) {
-    return "";
-  }
+  if (typeof window === "undefined") return "";
 
-  for (
-    const key of TOKEN_STORAGE_KEYS
-  ) {
-    const token =
-      window.localStorage.getItem(key);
+  for (const key of TOKEN_STORAGE_KEYS) {
+    const token = window.localStorage.getItem(key);
 
-    if (token) {
-      return token;
-    }
+    if (token) return token;
   }
 
   return "";
 };
 
 /* =========================================================
-   STUDENT NAME
+   STUDENT DETAILS
 ========================================================= */
 
-const getStudentName = (
-  student
-) => {
-  if (!student) {
-    return "Student";
-  }
+const getStudentName = (student) => {
+  if (!student) return "Student";
 
-  const directName =
+  const directName = getFirstValue(
+    student.fullName,
+    student.full_name,
+    student.name,
+    student.studentName,
+    student.student_name
+  );
+
+  if (directName) return cleanValue(directName);
+
+  const firstName = cleanValue(
     getFirstValue(
-      student.fullName,
-      student.full_name,
-      student.name,
-      student.studentName,
-      student.student_name
-    );
-
-  if (directName) {
-    return cleanValue(
-      directName
-    );
-  }
-
-  const firstName =
-    cleanValue(
-      getFirstValue(
-        student.firstName,
-        student.first_name,
-        student.firstname
-      )
-    );
-
-  const lastName =
-    cleanValue(
-      getFirstValue(
-        student.lastName,
-        student.last_name,
-        student.lastname
-      )
-    );
-
-  return (
-    `${firstName} ${lastName}`.trim() ||
-    "Student"
+      student.firstName,
+      student.first_name,
+      student.firstname
+    )
   );
-};
 
-/* =========================================================
-   FIRST NAME
-========================================================= */
-
-const getFirstName = (
-  student
-) => {
-  return (
-    getStudentName(
-      student
-    ).split(/\s+/)[0] ||
-    "Student"
+  const lastName = cleanValue(
+    getFirstValue(
+      student.lastName,
+      student.last_name,
+      student.lastname
+    )
   );
+
+  return `${firstName} ${lastName}`.trim() || "Student";
 };
 
-/* =========================================================
-   INITIALS
-========================================================= */
+const getFirstName = (student) =>
+  getStudentName(student).split(/\s+/)[0] || "Student";
 
-const getInitials = (
-  student
-) => {
-  const name =
-    getStudentName(student);
+const getInitials = (student) => {
+  const parts = getStudentName(student)
+    .split(/\s+/)
+    .filter(Boolean);
 
-  const parts =
-    name
-      .split(/\s+/)
-      .filter(Boolean);
+  if (!parts.length) return "S";
 
-  if (
-    parts.length === 0
-  ) {
-    return "S";
+  if (parts.length === 1) {
+    return parts[0].charAt(0).toUpperCase();
   }
 
-  if (
-    parts.length === 1
-  ) {
-    return parts[0]
-      .charAt(0)
-      .toUpperCase();
-  }
-
-  return `${parts[0].charAt(
-    0
-  )}${parts[
-    parts.length - 1
-  ].charAt(0)}`.toUpperCase();
+  return `${parts[0].charAt(0)}${
+    parts[parts.length - 1].charAt(0)
+  }`.toUpperCase();
 };
 
-/* =========================================================
-   STUDENT CLASS
-========================================================= */
-
-const getStudentClass = (
-  student
-) => {
-  return cleanValue(
+const getStudentClass = (student) =>
+  cleanValue(
     getFirstValue(
       student?.className,
       student?.class_name,
@@ -301,16 +209,9 @@ const getStudentClass = (
       student?.class
     )
   );
-};
 
-/* =========================================================
-   SCHOOL LEVEL
-========================================================= */
-
-const getSchoolLevel = (
-  student
-) => {
-  return cleanValue(
+const getSchoolLevel = (student) =>
+  cleanValue(
     getFirstValue(
       student?.schoolLevel,
       student?.school_level,
@@ -320,16 +221,9 @@ const getSchoolLevel = (
       student?.programme_level
     )
   );
-};
 
-/* =========================================================
-   STUDENT ID
-========================================================= */
-
-const getStudentId = (
-  student
-) => {
-  return cleanValue(
+const getStudentId = (student) =>
+  cleanValue(
     getFirstValue(
       student?.studentId,
       student?.student_id,
@@ -339,10 +233,9 @@ const getStudentId = (
       student?.reference
     )
   );
-};
 
 /* =========================================================
-   STUDENT NAVIGATION
+   NAVIGATION
 ========================================================= */
 
 const NAVIGATION = [
@@ -351,79 +244,56 @@ const NAVIGATION = [
     path: "/academy/student",
     icon: LayoutDashboard,
   },
-
   {
     label: "Subjects",
     path: "/academy/student/subjects",
     icon: BookOpen,
   },
-
   {
     label: "Lessons",
     path: "/academy/student/lessons",
     icon: BookText,
   },
-
-  /*
-   * IMPORTANT:
-   *
-   * The visible name is Materials.
-   *
-   * The actual student route remains /textbooks
-   * because that is the student child route already
-   * registered in App.jsx.
-   *
-   * This is NOT the tutor materials route.
-   */
-
   {
     label: "Materials",
     path: "/academy/student/textbooks",
     icon: GraduationCap,
   },
-
   {
     label: "Tasks",
     path: "/academy/student/tasks",
     icon: Target,
   },
-
   {
     label: "Assignments",
     path: "/academy/student/assignments",
     icon: ClipboardCheck,
   },
-
   {
     label: "CBT Practice",
     path: "/academy/student/cbt",
     icon: Brain,
   },
-
   {
     label: "Live Classes",
     path: "/academy/student/live",
     icon: Users,
   },
-
   {
     label: "Messages",
     path: "/academy/student/messages",
     icon: MessageCircle,
   },
-
   {
     label: "Progress",
     path: "/academy/student/progress",
     icon: Zap,
   },
-
   {
     label: "Achievements",
     path: "/academy/student/achievements",
     icon: Award,
   },
-
   {
     label: "Profile",
     path: "/academy/student/profile",
@@ -436,151 +306,126 @@ const NAVIGATION = [
 ========================================================= */
 
 export default function StudentLearningPortal() {
-  const navigate =
-    useNavigate();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  const location =
-    useLocation();
-
-  const [
-    student,
-    setStudent,
-  ] = useState(() =>
+  const [student, setStudent] = useState(() =>
     getStoredStudent()
   );
 
-  const [
-    sidebarCollapsed,
-    setSidebarCollapsed,
-  ] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] =
+    useState(false);
 
-  const [
-    mobileSidebarOpen,
-    setMobileSidebarOpen,
-  ] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] =
+    useState(false);
 
-  const [
-    notifications,
-  ] = useState([]);
+  const [notifications] = useState([]);
 
-  const [
-    loadingStudent,
-    setLoadingStudent,
-  ] = useState(false);
+  const [loadingStudent, setLoadingStudent] =
+    useState(false);
+
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== "undefined"
+      ? window.innerWidth >= 1024
+      : false
+  );
+
+  /* =======================================================
+     RESPONSIVE LAYOUT
+  ======================================================= */
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 1024px)");
+
+    const handleResize = (event) => {
+      setIsDesktop(event.matches);
+    };
+
+    setIsDesktop(mediaQuery.matches);
+
+    mediaQuery.addEventListener("change", handleResize);
+
+    return () => {
+      mediaQuery.removeEventListener("change", handleResize);
+    };
+  }, []);
 
   /* =======================================================
      LOAD STUDENT
   ======================================================= */
 
-  const loadStudent =
-    useCallback(
-      async () => {
-        const storedStudent =
-          getStoredStudent();
+  const loadStudent = useCallback(async () => {
+    const storedStudent = getStoredStudent();
 
-        if (storedStudent) {
-          setStudent(
-            storedStudent
-          );
+    if (storedStudent) {
+      setStudent(storedStudent);
+    }
+
+    const token = getStoredToken();
+
+    if (!token) return;
+
+    try {
+      setLoadingStudent(true);
+
+      const headers = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+
+      const studentId = getStudentId(storedStudent);
+
+      const email = cleanValue(
+        getFirstValue(
+          storedStudent?.email,
+          storedStudent?.studentEmail,
+          storedStudent?.student_email
+        )
+      );
+
+      const params = new URLSearchParams();
+
+      if (studentId) params.set("studentId", studentId);
+      if (email) params.set("email", email);
+
+      const response = await fetch(
+        `${API_URL}/api/academy/student/profile${
+          params.toString() ? `?${params.toString()}` : ""
+        }`,
+        {
+          method: "GET",
+          headers,
         }
+      );
 
-        const token =
-          getStoredToken();
+      if (!response.ok) return;
 
-        if (!token) {
-          return;
-        }
+      const payload = await response.json();
 
-        try {
-          setLoadingStudent(true);
+      const remoteStudent =
+        payload?.student ||
+        payload?.data?.student ||
+        payload?.data ||
+        null;
 
-          const headers = {
-            Accept:
-              "application/json",
-            Authorization:
-              `Bearer ${token}`,
-          };
-
-          const studentId =
-            getStudentId(
-              storedStudent
-            );
-
-          const email =
-            cleanValue(
-              getFirstValue(
-                storedStudent?.email,
-                storedStudent?.studentEmail,
-                storedStudent?.student_email
-              )
-            );
-
-          const params =
-            new URLSearchParams();
-
-          if (studentId) {
-            params.set(
-              "studentId",
-              studentId
-            );
-          }
-
-          if (email) {
-            params.set(
-              "email",
-              email
-            );
-          }
-
-          const response =
-            await fetch(
-              `${API_URL}/api/academy/student/profile${
-                params.toString()
-                  ? `?${params.toString()}`
-                  : ""
-              }`,
-              {
-                method: "GET",
-                headers,
-              }
-            );
-
-          if (!response.ok) {
-            return;
-          }
-
-          const payload =
-            await response.json();
-
-          const remoteStudent =
-            payload?.student ||
-            payload?.data?.student ||
-            payload?.data ||
-            null;
-
-          if (
-            remoteStudent &&
-            typeof remoteStudent ===
-              "object"
-          ) {
-            setStudent(
-              (current) => ({
-                ...(current || {}),
-                ...remoteStudent,
-              })
-            );
-          }
-        } catch (error) {
-          console.warn(
-            "STUDENT PORTAL PROFILE LOAD:",
-            error
-          );
-        } finally {
-          setLoadingStudent(false);
-        }
-      },
-      []
-    );
+      if (
+        remoteStudent &&
+        typeof remoteStudent === "object"
+      ) {
+        setStudent((current) => ({
+          ...(current || {}),
+          ...remoteStudent,
+        }));
+      }
+    } catch (error) {
+      console.warn(
+        "STUDENT PORTAL PROFILE LOAD:",
+        error
+      );
+    } finally {
+      setLoadingStudent(false);
+    }
+  }, []);
 
   /* =======================================================
      EFFECTS
@@ -595,22 +440,13 @@ export default function StudentLearningPortal() {
   }, [location.pathname]);
 
   useEffect(() => {
-    const handleKeyDown =
-      (event) => {
-        if (
-          event.key ===
-          "Escape"
-        ) {
-          setMobileSidebarOpen(
-            false
-          );
-        }
-      };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setMobileSidebarOpen(false);
+      }
+    };
 
-    window.addEventListener(
-      "keydown",
-      handleKeyDown
-    );
+    window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.removeEventListener(
@@ -624,800 +460,486 @@ export default function StudentLearningPortal() {
      MEMO VALUES
   ======================================================= */
 
-  const studentName =
-    useMemo(
-      () =>
-        getStudentName(
-          student
-        ),
-      [student]
-    );
+  const studentName = useMemo(
+    () => getStudentName(student),
+    [student]
+  );
 
-  const firstName =
-    useMemo(
-      () =>
-        getFirstName(
-          student
-        ),
-      [student]
-    );
+  const firstName = useMemo(
+    () => getFirstName(student),
+    [student]
+  );
 
-  const initials =
-    useMemo(
-      () =>
-        getInitials(
-          student
-        ),
-      [student]
-    );
+  const initials = useMemo(
+    () => getInitials(student),
+    [student]
+  );
 
-  const studentClass =
-    useMemo(
-      () =>
-        getStudentClass(
-          student
-        ),
-      [student]
-    );
+  const studentClass = useMemo(
+    () => getStudentClass(student),
+    [student]
+  );
 
-  const schoolLevel =
-    useMemo(
-      () =>
-        getSchoolLevel(
-          student
-        ),
-      [student]
-    );
+  const schoolLevel = useMemo(
+    () => getSchoolLevel(student),
+    [student]
+  );
 
-  const studentReference =
-    useMemo(
-      () =>
-        getStudentId(
-          student
-        ),
-      [student]
-    );
-
-  const heroSubtitle =
-    useMemo(() => {
-      if (
-        schoolLevel &&
-        studentClass
-      ) {
-        return `${schoolLevel} • ${studentClass}`;
-      }
-
-      if (studentClass) {
-        return studentClass;
-      }
-
-      if (schoolLevel) {
-        return schoolLevel;
-      }
-
-      return "Scholiqen Academy Student";
-    }, [
-      schoolLevel,
-      studentClass,
-    ]);
+  const studentReference = useMemo(
+    () => getStudentId(student),
+    [student]
+  );
 
   /* =======================================================
      PAGE TITLE
   ======================================================= */
 
-  const pageTitle =
-    useMemo(() => {
-      if (
-        location.pathname ===
-        "/academy/student" ||
-        location.pathname ===
-        "/academy/student/"
-      ) {
-        return "Student Dashboard";
-      }
+  const pageTitle = useMemo(() => {
+    if (
+      location.pathname === "/academy/student" ||
+      location.pathname === "/academy/student/"
+    ) {
+      return "Student Dashboard";
+    }
 
-      const matched =
-        NAVIGATION.find(
-          (item) =>
-            location.pathname ===
-              item.path ||
-            location.pathname.startsWith(
-              `${item.path}/`
-            )
-        );
+    const matched = NAVIGATION.find(
+      (item) =>
+        location.pathname === item.path ||
+        location.pathname.startsWith(`${item.path}/`)
+    );
 
-      return (
-        matched?.label ||
-        "Student Portal"
-      );
-    }, [
-      location.pathname,
-    ]);
+    return matched?.label || "Student Portal";
+  }, [location.pathname]);
 
   /* =======================================================
      ACTIONS
   ======================================================= */
 
-  const handleLogout =
-    useCallback(() => {
-      if (
-        typeof window !==
-        "undefined"
-      ) {
-        [
-          ...STUDENT_STORAGE_KEYS,
-          ...TOKEN_STORAGE_KEYS,
-        ].forEach(
-          (key) => {
-            window.localStorage.removeItem(
-              key
-            );
-          }
-        );
-      }
+  const handleLogout = useCallback(() => {
+    if (typeof window !== "undefined") {
+      [
+        ...STUDENT_STORAGE_KEYS,
+        ...TOKEN_STORAGE_KEYS,
+      ].forEach((key) => {
+        window.localStorage.removeItem(key);
+      });
+    }
 
-      setStudent(null);
+    setStudent(null);
 
-      navigate(
-        "/academy/student-enrollment-login",
-        {
-          replace: true,
-        }
-      );
-    }, [navigate]);
+    navigate("/academy/student-enrollment-login", {
+      replace: true,
+    });
+  }, [navigate]);
 
-  const handleHome =
-    useCallback(() => {
-      navigate("/academy");
-    }, [navigate]);
+  const handleHome = useCallback(() => {
+    navigate("/academy");
+  }, [navigate]);
 
-  const handleProfile =
-    useCallback(() => {
-      navigate(
-        "/academy/student/profile"
-      );
-    }, [navigate]);
+  const handleProfile = useCallback(() => {
+    navigate("/academy/student/profile");
+  }, [navigate]);
 
-  const handleSearch =
-    useCallback(() => {
-      navigate(
-        "/academy/student/subjects"
-      );
-    }, [navigate]);
+  const handleSearch = useCallback(() => {
+    navigate("/academy/student/subjects");
+  }, [navigate]);
 
   /* =======================================================
      SIDEBAR WIDTH
   ======================================================= */
 
-  const sidebarWidth =
-    sidebarCollapsed
-      ? 82
-      : 270;
+  const sidebarWidth = sidebarCollapsed ? 82 : 270;
 
   /* =======================================================
-     SIDEBAR
+     SIDEBAR CONTENT
   ======================================================= */
 
-  const SidebarContent = ({
-    mobile = false,
-  }) => {
-    return (
+  const SidebarContent = ({ mobile = false }) => (
+    <div className="flex h-full flex-col bg-white">
+
+      {/* BRAND */}
+
+      <div className="flex h-[78px] shrink-0 items-center border-b border-[#E7EEF7] px-5">
+        <button
+          type="button"
+          onClick={handleHome}
+          className="group flex min-w-0 items-center gap-3"
+        >
+          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DCE9F8] bg-[#EDF5FF]">
+            <img
+              src="/src/assets/cog.png"
+              alt="Scholiqen"
+              className="h-full w-full object-cover"
+              onError={(event) => {
+                event.currentTarget.style.display = "none";
+              }}
+            />
+
+            <GraduationCap
+              size={21}
+              className="absolute text-[#173B67]"
+            />
+          </div>
+
+          {!sidebarCollapsed || mobile ? (
+            <div className="min-w-0 text-left">
+              <div className="truncate text-[15px] font-extrabold tracking-wide text-[#142D4E]">
+                SCHOLIQEN
+              </div>
+
+              <div className="truncate text-[10px] font-bold uppercase tracking-[0.22em] text-[#4779B5]">
+                Academy
+              </div>
+            </div>
+          ) : null}
+        </button>
+
+        {mobile ? (
+          <button
+            type="button"
+            onClick={() => setMobileSidebarOpen(false)}
+            className="ml-auto flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#EDF4FC] hover:text-[#142D4E]"
+          >
+            <X size={19} />
+          </button>
+        ) : null}
+      </div>
+
+      {/* STUDENT PROFILE */}
+
       <div
         className={[
-          "flex h-full flex-col",
-          mobile
-            ? "w-[285px]"
+          "border-b border-[#E7EEF7] p-4",
+          sidebarCollapsed && !mobile
+            ? "flex justify-center"
             : "",
         ].join(" ")}
       >
-        {/* =================================================
-            LOGO
-        ================================================= */}
-
-        <div className="flex h-[78px] shrink-0 items-center border-b border-white/[0.06] px-5">
-          <button
-            type="button"
-            onClick={
-              handleHome
-            }
-            className="group flex min-w-0 items-center gap-3"
-          >
-            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-cyan-400/20 bg-slate-900">
-              <img
-                src="/src/assets/cog.png"
-                alt="Scholiqen"
-                className="h-full w-full object-cover"
-                onError={(
-                  event
-                ) => {
-                  event.currentTarget.style.display =
-                    "none";
-                }}
-              />
-
-              <GraduationCap
-                size={21}
-                className="absolute text-cyan-300"
-              />
-            </div>
-
-            {!sidebarCollapsed ||
-            mobile ? (
-              <div className="min-w-0 text-left">
-                <div className="truncate text-[15px] font-bold tracking-wide text-white">
-                  SCHOLIQEN
-                </div>
-
-                <div className="truncate text-[10px] font-medium uppercase tracking-[0.22em] text-cyan-400">
-                  Academy
-                </div>
-              </div>
-            ) : null}
-          </button>
-
-          {mobile ? (
-            <button
-              type="button"
-              onClick={() =>
-                setMobileSidebarOpen(
-                  false
-                )
-              }
-              className="ml-auto flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.06] hover:text-white"
-            >
-              <X
-                size={19}
-              />
-            </button>
-          ) : null}
-        </div>
-
-        {/* =================================================
-            PROFILE
-        ================================================= */}
-
-        <div
+        <button
+          type="button"
+          onClick={handleProfile}
           className={[
-            "border-b border-white/[0.06] p-4",
-            sidebarCollapsed &&
-            !mobile
-              ? "flex justify-center"
-              : "",
+            "group flex w-full items-center rounded-xl border border-[#E5EDF7] bg-[#F3F7FD] p-2.5 transition duration-200 hover:border-[#B9D0ED] hover:bg-[#EAF2FC]",
+            sidebarCollapsed && !mobile ? "w-auto" : "",
           ].join(" ")}
         >
-          <button
-            type="button"
-            onClick={
-              handleProfile
-            }
-            className={[
-              "group flex w-full items-center rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5 transition hover:border-cyan-400/20 hover:bg-white/[0.045]",
-              sidebarCollapsed &&
-              !mobile
-                ? "w-auto"
-                : "",
-            ].join(" ")}
-          >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-400/10 text-sm font-bold text-cyan-300 ring-1 ring-cyan-400/20">
-              {initials}
-            </div>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#DCEAFE] text-sm font-bold text-[#173B67] ring-1 ring-[#C8DCF6]">
+            {initials}
+          </div>
 
-            {!sidebarCollapsed ||
-            mobile ? (
-              <div className="ml-3 min-w-0 text-left">
-                <p className="truncate text-sm font-semibold text-white">
-                  {studentName}
+          {!sidebarCollapsed || mobile ? (
+            <div className="ml-3 min-w-0 flex-1 text-left">
+              <p className="truncate text-sm font-bold text-[#183453]">
+                {studentName}
+              </p>
+
+              <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">
+                {studentClass || "Student"}
+              </p>
+            </div>
+          ) : null}
+        </button>
+      </div>
+
+      {/* NAVIGATION */}
+
+      <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-5">
+        <div className="mb-3 px-2">
+          {!sidebarCollapsed || mobile ? (
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#8A9BB0]">
+              Learning workspace
+            </p>
+          ) : (
+            <div className="mx-auto h-px w-7 bg-[#DCE6F2]" />
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          {NAVIGATION.map((item) => {
+            const Icon = item.icon;
+
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                end={item.path === "/academy/student"}
+                title={
+                  sidebarCollapsed && !mobile
+                    ? item.label
+                    : undefined
+                }
+                className={({ isActive }) =>
+                  [
+                    "group relative flex min-h-[44px] items-center rounded-xl px-3 py-2.5 text-[13px] font-semibold transition-all duration-200",
+                    sidebarCollapsed && !mobile
+                      ? "justify-center"
+                      : "gap-3",
+                    isActive
+                      ? "bg-[#17385F] text-white shadow-[0_5px_14px_rgba(23,56,95,0.20)]"
+                      : "text-[#60738B] hover:bg-[#EDF4FC] hover:text-[#17385F]",
+                  ].join(" ")
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive ? (
+                      <>
+                        <span className="absolute -left-[1px] top-1/2 h-7 w-[4px] -translate-y-1/2 rounded-r-full bg-[#59B9E8]" />
+
+                        <span className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/10" />
+                      </>
+                    ) : null}
+
+                    <Icon
+                      size={18}
+                      strokeWidth={isActive ? 2.3 : 1.9}
+                      className={[
+                        "relative z-10 shrink-0 transition-colors",
+                        isActive
+                          ? "text-[#8DD8FF]"
+                          : "text-[#91A2B7] group-hover:text-[#315B89]",
+                      ].join(" ")}
+                    />
+
+                    {!sidebarCollapsed || mobile ? (
+                      <span className="relative z-10 truncate">
+                        {item.label}
+                      </span>
+                    ) : null}
+
+                    {isActive && (!sidebarCollapsed || mobile) ? (
+                      <span className="relative z-10 ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[#8DD8FF] shadow-[0_0_8px_rgba(141,216,255,0.7)]" />
+                    ) : null}
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* SIDEBAR FOOTER */}
+
+      <div className="shrink-0 border-t border-[#E7EEF7] p-3">
+        <button
+          type="button"
+          onClick={handleLogout}
+          title={
+            sidebarCollapsed && !mobile
+              ? "Logout"
+              : undefined
+          }
+          className={[
+            "flex w-full items-center rounded-xl px-3 py-2.5 text-[13px] font-semibold text-[#7B8798] transition hover:bg-red-50 hover:text-red-600",
+            sidebarCollapsed && !mobile
+              ? "justify-center"
+              : "gap-3",
+          ].join(" ")}
+        >
+          <LogOut size={18} />
+
+          {!sidebarCollapsed || mobile ? (
+            <span>Logout</span>
+          ) : null}
+        </button>
+
+        {!sidebarCollapsed || mobile ? (
+          <div className="mt-3 rounded-xl border border-[#E6EDF6] bg-[#F6F9FD] px-3 py-2.5">
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E4EFFD] text-[#315F94]">
+                <GraduationCap size={15} />
+              </div>
+
+              <div className="min-w-0">
+                <p className="truncate text-[10px] font-bold text-[#294767]">
+                  Scholiqen Academy
                 </p>
 
-                <p className="truncate text-[11px] text-slate-500">
-                  {studentClass ||
-                    "Student"}
+                <p className="truncate text-[9px] text-slate-400">
+                  Your learning workspace
                 </p>
               </div>
-            ) : null}
-          </button>
-        </div>
-
-        {/* =================================================
-            NAVIGATION
-        ================================================= */}
-
-        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-          <div className="mb-3 px-2">
-            {!sidebarCollapsed ||
-            mobile ? (
-              <p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-600">
-                Learning
-              </p>
-            ) : (
-              <div className="mx-auto h-px w-6 bg-white/[0.07]" />
-            )}
+            </div>
           </div>
-
-          <div className="space-y-1">
-            {NAVIGATION.map(
-              (item) => {
-                const Icon =
-                  item.icon;
-
-                return (
-                  <NavLink
-                    key={
-                      item.path
-                    }
-                    to={
-                      item.path
-                    }
-                    end={
-                      item.path ===
-                      "/academy/student"
-                    }
-                    title={
-                      sidebarCollapsed &&
-                      !mobile
-                        ? item.label
-                        : undefined
-                    }
-                    className={({
-                      isActive,
-                    }) =>
-                      [
-                        "group relative flex items-center rounded-xl px-3 py-2.5 text-sm transition-all duration-200",
-                        sidebarCollapsed &&
-                        !mobile
-                          ? "justify-center"
-                          : "gap-3",
-                        isActive
-                          ? "bg-cyan-400/[0.09] text-cyan-300"
-                          : "text-slate-400 hover:bg-white/[0.035] hover:text-white",
-                      ].join(
-                        " "
-                      )
-                    }
-                  >
-                    {({
-                      isActive,
-                    }) => (
-                      <>
-                        {isActive ? (
-                          <span className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-full bg-cyan-400" />
-                        ) : null}
-
-                        <Icon
-                          size={18}
-                          strokeWidth={
-                            isActive
-                              ? 2.2
-                              : 1.8
-                          }
-                          className={
-                            isActive
-                              ? "text-cyan-300"
-                              : "text-slate-500 transition group-hover:text-slate-300"
-                          }
-                        />
-
-                        {!sidebarCollapsed ||
-                        mobile ? (
-                          <span className="truncate">
-                            {
-                              item.label
-                            }
-                          </span>
-                        ) : null}
-                      </>
-                    )}
-                  </NavLink>
-                );
-              }
-            )}
-          </div>
-        </nav>
-
-        {/* =================================================
-            LOGOUT
-        ================================================= */}
-
-        <div className="shrink-0 border-t border-white/[0.06] p-3">
-          <button
-            type="button"
-            onClick={
-              handleLogout
-            }
-            title={
-              sidebarCollapsed &&
-              !mobile
-                ? "Logout"
-                : undefined
-            }
-            className={[
-              "flex w-full items-center rounded-xl px-3 py-2.5 text-sm text-slate-500 transition hover:bg-red-500/[0.07] hover:text-red-300",
-              sidebarCollapsed &&
-              !mobile
-                ? "justify-center"
-                : "gap-3",
-            ].join(" ")}
-          >
-            <LogOut
-              size={18}
-            />
-
-            {!sidebarCollapsed ||
-            mobile ? (
-              <span>
-                Logout
-              </span>
-            ) : null}
-          </button>
-        </div>
+        ) : null}
       </div>
-    );
-  };
+    </div>
+  );
 
   /* =======================================================
      RETURN
   ======================================================= */
 
   return (
-    <div className="min-h-screen bg-[#020617] text-white">
+    <div
+      className="min-h-screen text-[#172D49]"
+      style={{
+        backgroundColor: "#EEF4FB",
+        backgroundImage:
+          "radial-gradient(circle at 85% 8%, rgba(205,226,250,0.38), transparent 28%), radial-gradient(circle at 8% 85%, rgba(216,233,251,0.30), transparent 30%)",
+      }}
+    >
 
-      {/* =================================================
-          DESKTOP SIDEBAR
-      ================================================= */}
+      {/* DESKTOP SIDEBAR */}
 
       <aside
-        className="fixed inset-y-0 left-0 z-40 hidden border-r border-white/[0.06] bg-[#050b16] lg:block"
+        className="fixed inset-y-0 left-0 z-40 hidden border-r border-[#DDE7F2] bg-white lg:block"
         style={{
-          width:
-            sidebarWidth,
-          transition:
-            "width 220ms ease",
+          width: sidebarWidth,
+          transition: "width 220ms ease",
         }}
       >
         <SidebarContent />
       </aside>
 
-      {/* =================================================
-          MOBILE SIDEBAR
-      ================================================= */}
+      {/* MOBILE SIDEBAR */}
 
       <AnimatePresence>
         {mobileSidebarOpen ? (
           <>
             <motion.div
-              initial={{
-                opacity: 0,
-              }}
-              animate={{
-                opacity: 1,
-              }}
-              exit={{
-                opacity: 0,
-              }}
-              onClick={() =>
-                setMobileSidebarOpen(
-                  false
-                )
-              }
-              className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm lg:hidden"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileSidebarOpen(false)}
+              className="fixed inset-0 z-50 bg-[#10243E]/45 backdrop-blur-[3px] lg:hidden"
             />
 
             <motion.aside
-              initial={{
-                x: -300,
-              }}
-              animate={{
-                x: 0,
-              }}
-              exit={{
-                x: -300,
-              }}
+              initial={{ x: -300 }}
+              animate={{ x: 0 }}
+              exit={{ x: -300 }}
               transition={{
                 type: "spring",
                 stiffness: 320,
                 damping: 30,
               }}
-              className="fixed inset-y-0 left-0 z-[60] w-[285px] border-r border-white/[0.07] bg-[#050b16] lg:hidden"
+              className="fixed inset-y-0 left-0 z-[60] w-[285px] border-r border-[#DDE7F2] bg-white shadow-2xl lg:hidden"
             >
-              <SidebarContent
-                mobile
-              />
+              <SidebarContent mobile />
             </motion.aside>
           </>
         ) : null}
       </AnimatePresence>
 
-      {/* =================================================
-          MAIN AREA
-      ================================================= */}
+      {/* MAIN AREA */}
 
       <div
         className="flex min-h-screen flex-col"
         style={{
-          marginLeft:
-            typeof window !==
-              "undefined" &&
-            window.innerWidth >=
-              1024
-              ? sidebarWidth
-              : 0,
-
-          transition:
-            "margin-left 220ms ease",
+          marginLeft: isDesktop ? sidebarWidth : 0,
+          transition: "margin-left 220ms ease",
         }}
       >
 
-        {/* =================================================
-            TOPBAR
-        ================================================= */}
+        {/* TOPBAR */}
 
-        <header className="sticky top-0 z-30 flex h-[78px] shrink-0 items-center border-b border-white/[0.06] bg-[#020617]/90 px-4 backdrop-blur-xl sm:px-6">
-
+        <header className="sticky top-0 z-30 flex h-[76px] shrink-0 items-center border-b border-[#DDE7F2] bg-white/95 px-4 shadow-[0_3px_14px_rgba(28,55,87,0.035)] backdrop-blur-xl sm:px-6 lg:px-8">
           <div className="flex min-w-0 flex-1 items-center gap-3">
 
+            {/* MOBILE MENU */}
+
             <button
               type="button"
-              onClick={() =>
-                setMobileSidebarOpen(
-                  true
-                )
-              }
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-slate-400 transition hover:bg-white/[0.05] hover:text-white lg:hidden"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DCE6F1] bg-white text-[#526B87] transition hover:border-[#B9CDE5] hover:bg-[#F1F6FC] hover:text-[#17385F] lg:hidden"
             >
-              <Menu
-                size={20}
-              />
+              <Menu size={20} />
             </button>
+
+            {/* DESKTOP COLLAPSE */}
 
             <button
               type="button"
               onClick={() =>
-                setSidebarCollapsed(
-                  (current) =>
-                    !current
-                )
+                setSidebarCollapsed((current) => !current)
               }
-              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-slate-400 transition hover:bg-white/[0.05] hover:text-white lg:flex"
+              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DCE6F1] bg-white text-[#526B87] transition hover:border-[#B9CDE5] hover:bg-[#F1F6FC] hover:text-[#17385F] lg:flex"
+              title={
+                sidebarCollapsed
+                  ? "Expand sidebar"
+                  : "Collapse sidebar"
+              }
             >
               {sidebarCollapsed ? (
-                <PanelLeftOpen
-                  size={19}
-                />
+                <PanelLeftOpen size={19} />
               ) : (
-                <PanelLeftClose
-                  size={19}
-                />
+                <PanelLeftClose size={19} />
               )}
             </button>
 
-            <div className="min-w-0">
-              <p className="truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-400">
-                Scholiqen Academy
-              </p>
+            {/* PAGE TITLE */}
 
-              <h1 className="truncate text-base font-semibold text-white sm:text-lg">
+            <div className="min-w-0">
+              <div className="mb-0.5 flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#3985C5]" />
+
+                <p className="truncate text-[10px] font-extrabold uppercase tracking-[0.17em] text-[#6482A4]">
+                  Scholiqen Academy
+                </p>
+              </div>
+
+              <h1 className="truncate text-[15px] font-extrabold tracking-tight text-[#183453] sm:text-[17px]">
                 {pageTitle}
               </h1>
             </div>
           </div>
 
+          {/* TOPBAR ACTIONS */}
+
           <div className="flex shrink-0 items-center gap-2">
 
+            {/* SEARCH */}
+
             <button
               type="button"
-              onClick={
-                handleSearch
-              }
-              className="hidden h-10 w-10 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-slate-400 transition hover:bg-white/[0.05] hover:text-white sm:flex"
+              onClick={handleSearch}
+              title="Go to subjects"
+              className="hidden h-10 w-10 items-center justify-center rounded-xl border border-[#DCE6F1] bg-white text-[#71859D] transition hover:border-[#B9CDE5] hover:bg-[#F1F6FC] hover:text-[#17385F] sm:flex"
             >
-              <Search
-                size={18}
-              />
+              <Search size={18} />
             </button>
 
+            {/* NOTIFICATIONS */}
+
             <button
               type="button"
-              className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-slate-400 transition hover:bg-white/[0.05] hover:text-white"
+              title="Notifications"
+              className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#DCE6F1] bg-white text-[#71859D] transition hover:border-[#B9CDE5] hover:bg-[#F1F6FC] hover:text-[#17385F]"
             >
-              <Bell
-                size={18}
-              />
+              <Bell size={18} />
 
-              {notifications.length >
-              0 ? (
-                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+              {notifications.length > 0 ? (
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-[#2586C8]" />
               ) : null}
             </button>
 
+            {/* PROFILE */}
+
             <button
               type="button"
-              onClick={
-                handleProfile
-              }
-              className="ml-1 flex h-10 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2 transition hover:bg-white/[0.05]"
+              onClick={handleProfile}
+              className="ml-1 flex h-10 items-center gap-2 rounded-xl border border-[#DCE6F1] bg-white px-2 transition hover:border-[#B9CDE5] hover:bg-[#F4F8FD]"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/10 text-xs font-bold text-cyan-300 ring-1 ring-cyan-400/15">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#DCEAFE] text-xs font-extrabold text-[#173B67] ring-1 ring-[#C8DCF6]">
                 {initials}
               </div>
 
-              <span className="hidden max-w-[130px] truncate text-xs font-medium text-slate-300 md:block">
+              <span className="hidden max-w-[130px] truncate text-xs font-bold text-[#34516F] md:block">
                 {studentName}
               </span>
             </button>
           </div>
         </header>
 
-        {/* =================================================
-            MAIN CONTENT
-        ================================================= */}
+        {/* MAIN CONTENT */}
 
         <main className="flex flex-1 flex-col">
-
-          {/* =================================================
-              HERO — OVERVIEW ONLY
-          ================================================= */}
-
-          {(location.pathname === "/academy/student" ||
-            location.pathname === "/academy/student/") && (
-
-            <section className="relative shrink-0 overflow-hidden border-b border-white/[0.06] bg-[#071426]">
-
-              <div className="pointer-events-none absolute inset-0">
-
-                <div className="absolute -right-24 -top-32 h-80 w-80 rounded-full bg-cyan-500/[0.07] blur-3xl" />
-
-                <div className="absolute -bottom-32 left-1/3 h-80 w-80 rounded-full bg-blue-600/[0.06] blur-3xl" />
-
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_75%_20%,rgba(34,211,238,0.08),transparent_32%),linear-gradient(120deg,rgba(7,20,38,1),rgba(2,6,23,0.96))]" />
-
-              </div>
-
-              <div className="relative mx-auto max-w-[1600px] px-5 py-3 sm:px-7 sm:py-4 lg:px-9 lg:py-5">
-
-                <div className="flex items-center justify-between gap-6">
-
-                  <motion.div
-                    initial={{
-                      opacity: 0,
-                      y: 8,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      y: 0,
-                    }}
-                    transition={{
-                      duration: 0.35,
-                    }}
-                    className="min-w-0 max-w-3xl"
-                  >
-
-                    <div className="mb-1.5 inline-flex items-center gap-2 rounded-full border border-cyan-400/15 bg-cyan-400/[0.06] px-3 py-1">
-
-                      <Sparkles
-                        size={12}
-                        className="text-cyan-300"
-                      />
-
-                      <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-cyan-300">
-                        Your Learning Space
-                      </span>
-
-                    </div>
-
-                    <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-[32px]">
-                      Welcome back,{" "}
-                      <span className="text-cyan-300">
-                        {firstName}
-                      </span>
-                    </h2>
-
-                    <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-400 sm:text-sm">
-                      Keep learning, complete your lessons, practice your skills, and stay on track with your Scholiqen Academy journey.
-                    </p>
-
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-
-                      <div className="inline-flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 py-1">
-
-                        <GraduationCap
-                          size={14}
-                          className="text-cyan-300"
-                        />
-
-                        <span className="text-[11px] font-medium text-slate-300">
-                          {heroSubtitle}
-                        </span>
-
-                      </div>
-
-                      {studentReference ? (
-                        <div className="hidden items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 py-1 sm:inline-flex">
-
-                          <User
-                            size={13}
-                            className="text-slate-500"
-                          />
-
-                          <span className="text-[11px] text-slate-500">
-                            Student
-                          </span>
-
-                          <span className="max-w-[140px] truncate text-[11px] font-medium text-slate-300">
-                            {
-                              studentReference
-                            }
-                          </span>
-
-                        </div>
-                      ) : null}
-
-                    </div>
-                  </motion.div>
-
-                  <motion.div
-                    initial={{
-                      opacity: 0,
-                      scale: 0.97,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      scale: 1,
-                    }}
-                    transition={{
-                      duration: 0.4,
-                    }}
-                    className="hidden shrink-0 lg:block"
-                  >
-
-                    <div className="relative flex h-24 w-52 items-center justify-center overflow-hidden rounded-2xl border border-white/[0.08] bg-slate-950/40">
-
-                      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(34,211,238,0.11),transparent_60%)]" />
-
-                      <div className="relative flex items-center gap-3">
-
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-400/[0.07]">
-                          <GraduationCap
-                            size={24}
-                            strokeWidth={1.4}
-                            className="text-cyan-300"
-                          />
-                        </div>
-
-                        <div>
-                          <div className="text-base font-bold text-white">
-                            Learn
-                          </div>
-
-                          <div className="text-[10px] text-slate-500">
-                            Practice • Grow
-                          </div>
-
-                          <div className="text-[10px] font-semibold text-cyan-300">
-                            Succeed
-                          </div>
-                        </div>
-
-                      </div>
-                    </div>
-
-                  </motion.div>
-
-                </div>
-              </div>
-            </section>
-
-          )}
-
-          {/* =================================================
-              STUDENT CONTENT
-          ================================================= */}
-
-          <div className="mx-auto w-full max-w-[1600px] flex-1 px-5 sm:px-7 lg:px-9">
+          <div className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 lg:px-9 lg:py-7">
             <Outlet
               context={{
                 student,
-                reloadStudent:
-                  loadStudent,
+                reloadStudent: loadStudent,
                 studentName,
                 firstName,
                 studentClass,
@@ -1426,23 +948,16 @@ export default function StudentLearningPortal() {
               }}
             />
           </div>
-
         </main>
 
-        {/* =================================================
-            PROFILE LOADING
-        ================================================= */}
+        {/* PROFILE LOADING */}
 
         {loadingStudent ? (
-          <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-white/[0.07] bg-[#071426]/95 px-3 py-2 text-xs text-slate-400 shadow-xl backdrop-blur-xl">
-
-            <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-600 border-t-cyan-300" />
-
+          <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl border border-[#DCE6F1] bg-white/95 px-4 py-3 text-xs font-semibold text-[#526B87] shadow-[0_8px_30px_rgba(23,56,95,0.12)] backdrop-blur-xl">
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#DCE6F1] border-t-[#24568C]" />
             Loading profile...
-
           </div>
         ) : null}
-
       </div>
     </div>
   );

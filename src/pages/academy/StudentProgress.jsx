@@ -1,4 +1,3 @@
-
 import React, {
   useCallback,
   useEffect,
@@ -811,9 +810,7 @@ const buildActivityData = (
       };
     }
   );
-};
-
-/* =========================================================
+};/* =========================================================
    MAIN COMPONENT
 ========================================================= */
 
@@ -1034,17 +1031,24 @@ export default function StudentProgress() {
 
   if (loading && lessons.length === 0) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center bg-[#080B14] text-white">
+      <div className="student-progress-page min-h-[70vh] flex items-center justify-center bg-[#F5F7FB] text-slate-900">
+        <style>{`
+          .student-progress-page {
+            background: #F5F7FB;
+            color: #0F172A;
+          }
+        `}</style>
+
         <div className="text-center">
-          <div className="w-14 h-14 rounded-2xl border border-violet-400/20 bg-violet-500/10 flex items-center justify-center mx-auto mb-5">
-            <RefreshCw className="w-6 h-6 text-violet-400 animate-spin" />
+          <div className="w-14 h-14 rounded-2xl border border-violet-200 bg-violet-50 flex items-center justify-center mx-auto mb-5">
+            <RefreshCw className="w-6 h-6 text-violet-700 animate-spin" />
           </div>
 
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-lg font-semibold text-slate-900">
             Loading your progress
           </h2>
 
-          <p className="text-sm text-gray-500 mt-2">
+          <p className="text-sm text-slate-500 mt-2">
             Getting your latest learning activity...
           </p>
         </div>
@@ -1053,43 +1057,108 @@ export default function StudentProgress() {
   }
 
   /* -------------------------------------------------------
-     DASHBOARD CONTINUES IN PART 2
-  ------------------------------------------------------- */
-  /* -------------------------------------------------------
      DASHBOARD
   ------------------------------------------------------- */
 
   return (
-    <div className="min-h-screen bg-[#080B14] text-white px-4 py-6 sm:px-6 lg:px-8">
+    <div className="student-progress-page min-h-screen bg-[#F5F7FB] text-slate-900 px-4 py-6 sm:px-6 lg:px-8">
+      <style>{`
+        .student-progress-page {
+          background: #F5F7FB;
+          color: #0F172A;
+          min-height: 100vh;
+        }
+
+        .student-progress-page [class*="bg-[#111522]"],
+        .student-progress-page [class*="bg-[#191E2D]"],
+        .student-progress-page [class*="bg-[#17152B]"],
+        .student-progress-page [class*="bg-[#101827]"] {
+          background: #FFFFFF !important;
+        }
+
+        .student-progress-page [class*="bg-white/[0.02]"],
+        .student-progress-page [class*="bg-white/[0.03]"],
+        .student-progress-page [class*="bg-white/[0.04]"],
+        .student-progress-page [class*="bg-white/[0.06]"] {
+          background-color: #F8FAFC !important;
+        }
+
+        .student-progress-page [class*="border-white/"],
+        .student-progress-page [class*="border-violet-500/20"] {
+          border-color: #E2E8F0 !important;
+        }
+
+        .student-progress-page [class*="text-white"],
+        .student-progress-page [class*="text-gray-200"],
+        .student-progress-page [class*="text-gray-300"] {
+          color: #1E293B !important;
+        }
+
+        .student-progress-page [class*="text-gray-400"],
+        .student-progress-page [class*="text-gray-500"],
+        .student-progress-page [class*="text-gray-600"] {
+          color: #64748B !important;
+        }
+
+        .student-progress-page section,
+        .student-progress-page [class*="rounded-2xl border"],
+        .student-progress-page [class*="rounded-3xl border"] {
+          box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+        }
+
+        .student-progress-page select {
+          background: #FFFFFF !important;
+          color: #334155 !important;
+          border-color: #E2E8F0 !important;
+        }
+
+        .student-progress-page option {
+          background: #FFFFFF;
+          color: #1E293B;
+        }
+
+        .student-progress-page button[class*="border-white/"] {
+          border-color: #E2E8F0 !important;
+        }
+
+        .student-progress-page button[class*="bg-white/"] {
+          background-color: #F8FAFC !important;
+        }
+
+        .student-progress-page button[class*="bg-white/"]:hover {
+          background-color: #F1F5F9 !important;
+        }
+      `}</style>
+
       <div className="max-w-7xl mx-auto space-y-7">
 
         {/* HEADER */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-5">
           <div>
-            <div className="flex items-center gap-2 text-sm text-violet-400 mb-2">
+            <div className="flex items-center gap-2 text-sm text-violet-700 mb-2">
               <Activity className="w-4 h-4" />
               <span>Learning overview</span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
               {greeting}, {studentName}
             </h1>
 
-            <p className="text-gray-400 text-sm mt-2">
+            <p className="text-slate-500 text-sm mt-2">
               Track your learning progress and celebrate your achievements.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/[0.03]">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white shadow-sm">
               {connected ? (
-                <Wifi className="w-4 h-4 text-emerald-400" />
+                <Wifi className="w-4 h-4 text-emerald-600" />
               ) : (
-                <WifiOff className="w-4 h-4 text-red-400" />
+                <WifiOff className="w-4 h-4 text-red-500" />
               )}
 
               <span className={`text-xs font-medium ${
-                connected ? "text-emerald-400" : "text-red-400"
+                connected ? "text-emerald-700" : "text-red-600"
               }`}>
                 {connected ? "Connected" : "Disconnected"}
               </span>
@@ -1099,7 +1168,7 @@ export default function StudentProgress() {
               type="button"
               onClick={() => loadProgress(true)}
               disabled={refreshing}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold transition"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-700 hover:bg-violet-800 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold text-white transition shadow-sm"
             >
               <RefreshCw className={`w-4 h-4 ${
                 refreshing ? "animate-spin" : ""
@@ -1112,23 +1181,23 @@ export default function StudentProgress() {
 
         {/* ERROR MESSAGE */}
         {error && (
-          <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.07] p-4">
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
             <div className="flex items-start gap-3">
-              <WifiOff className="w-5 h-5 text-red-400 mt-0.5 shrink-0" />
+              <WifiOff className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
 
               <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-semibold text-red-300">
+                <h3 className="text-sm font-semibold text-red-700">
                   Unable to update your progress
                 </h3>
 
-                <p className="text-sm text-red-200/70 mt-1 break-words">
+                <p className="text-sm text-red-600 mt-1 break-words">
                   {error}
                 </p>
 
                 <button
                   type="button"
                   onClick={() => loadProgress(true)}
-                  className="mt-3 text-sm font-semibold text-red-300 hover:text-white transition"
+                  className="mt-3 text-sm font-semibold text-red-700 hover:text-red-900 transition"
                 >
                   Try again
                 </button>
@@ -1138,7 +1207,7 @@ export default function StudentProgress() {
         )}
 
         {/* LAST UPDATED */}
-        <div className="flex items-center justify-between gap-3 text-xs text-gray-500">
+        <div className="flex items-center justify-between gap-3 text-xs text-slate-500">
           <span>
             {lastUpdated
               ? `Last updated ${getTimeAgo(lastUpdated)}`
@@ -1154,25 +1223,25 @@ export default function StudentProgress() {
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          className="relative overflow-hidden rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-600/20 via-[#17152B] to-[#101827] p-6 sm:p-8"
+          className="relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-blue-50 via-white to-slate-50 p-6 sm:p-8 shadow-sm"
         >
-          <div className="absolute -right-16 -top-20 w-72 h-72 rounded-full bg-violet-500/10 blur-3xl pointer-events-none" />
+          <div className="absolute -right-16 -top-20 w-72 h-72 rounded-full bg-blue-100/70 blur-3xl pointer-events-none" />
 
           <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
             <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-violet-400/20 bg-violet-400/10 px-3 py-1.5 text-xs text-violet-300 mb-5">
+              <div className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs text-violet-700 mb-5">
                 <TrendingUp className="w-3.5 h-3.5" />
                 Overall learning progress
               </div>
 
-              <h2 className="text-3xl sm:text-4xl font-bold">
+              <h2 className="text-3xl sm:text-4xl font-bold text-slate-900">
                 {progress.percentage}%
-                <span className="text-lg font-medium text-gray-400 ml-2">
+                <span className="text-lg font-medium text-slate-500 ml-2">
                   completed
                 </span>
               </h2>
 
-              <p className="text-sm text-gray-400 mt-3 max-w-md leading-relaxed">
+              <p className="text-sm text-slate-500 mt-3 max-w-md leading-relaxed">
                 Keep learning, complete your lessons, and build consistent study habits. Every completed lesson moves you forward.
               </p>
 
@@ -1180,7 +1249,7 @@ export default function StudentProgress() {
                 <button
                   type="button"
                   onClick={goToLessons}
-                  className="inline-flex items-center gap-2 rounded-xl bg-violet-600 hover:bg-violet-500 px-5 py-3 text-sm font-semibold transition"
+                  className="inline-flex items-center gap-2 rounded-xl bg-violet-700 hover:bg-violet-800 px-5 py-3 text-sm font-semibold text-white transition shadow-sm"
                 >
                   Continue learning
                   <ArrowRight className="w-4 h-4" />
@@ -1189,7 +1258,7 @@ export default function StudentProgress() {
                 <button
                   type="button"
                   onClick={goToSubjects}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] px-5 py-3 text-sm font-semibold transition"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-700 transition"
                 >
                   View subjects
                 </button>
@@ -1207,7 +1276,7 @@ export default function StudentProgress() {
                     cy="100"
                     r="82"
                     fill="none"
-                    stroke="rgba(255,255,255,0.08)"
+                    stroke="#E2E8F0"
                     strokeWidth="13"
                   />
 
@@ -1216,7 +1285,7 @@ export default function StudentProgress() {
                     cy="100"
                     r="82"
                     fill="none"
-                    stroke="#A78BFA"
+                    stroke="#7C3AED"
                     strokeWidth="13"
                     strokeLinecap="round"
                     strokeDasharray={`${(progress.percentage / 100) * 515.22} 515.22`}
@@ -1225,13 +1294,13 @@ export default function StudentProgress() {
                 </svg>
 
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <GraduationCap className="w-7 h-7 text-violet-300 mb-2" />
+                  <GraduationCap className="w-7 h-7 text-violet-700 mb-2" />
 
-                  <span className="text-4xl font-bold">
+                  <span className="text-4xl font-bold text-slate-900">
                     {progress.percentage}%
                   </span>
 
-                  <span className="text-xs text-gray-400 mt-1">
+                  <span className="text-xs text-slate-500 mt-1">
                     Course progress
                   </span>
                 </div>
@@ -1239,8 +1308,7 @@ export default function StudentProgress() {
             </div>
           </div>
         </motion.div>
-
-        {/* STATISTICS */}
+                {/* STATISTICS */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {[
             {
@@ -1248,36 +1316,36 @@ export default function StudentProgress() {
               value: progress.totalLessons,
               description: "Available lessons",
               icon: BookOpen,
-              color: "text-blue-400",
+              color: "text-blue-700",
               bg: "bg-blue-500/10",
-              border: "border-blue-500/20",
+              border: "border-blue-200",
             },
             {
               title: "Completed",
               value: progress.completedCount,
               description: "Lessons completed",
               icon: CheckCircle2,
-              color: "text-emerald-400",
+              color: "text-emerald-700",
               bg: "bg-emerald-500/10",
-              border: "border-emerald-500/20",
+              border: "border-emerald-200",
             },
             {
               title: "Remaining",
               value: progress.remainingLessons,
               description: "Lessons to complete",
               icon: Target,
-              color: "text-amber-400",
+              color: "text-amber-700",
               bg: "bg-amber-500/10",
-              border: "border-amber-500/20",
+              border: "border-amber-200",
             },
             {
               title: "Subjects",
               value: progress.subjects.length,
               description: "Subjects with lessons",
               icon: GraduationCap,
-              color: "text-violet-400",
+              color: "text-violet-700",
               bg: "bg-violet-500/10",
-              border: "border-violet-500/20",
+              border: "border-violet-200",
             },
           ].map((item, index) => {
             const Icon = item.icon;
@@ -1288,15 +1356,15 @@ export default function StudentProgress() {
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.06 }}
-                className={`rounded-2xl border ${item.border} bg-[#111522] p-5`}
+                className={`rounded-2xl border ${item.border} bg-white p-5 shadow-sm`}
               >
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm text-gray-400">
+                    <p className="text-sm text-slate-500">
                       {item.title}
                     </p>
 
-                    <h3 className="text-3xl font-bold mt-3">
+                    <h3 className="text-3xl font-bold text-slate-900 mt-3">
                       {item.value}
                     </h3>
                   </div>
@@ -1306,7 +1374,7 @@ export default function StudentProgress() {
                   </div>
                 </div>
 
-                <p className="text-xs text-gray-500 mt-4">
+                <p className="text-xs text-slate-500 mt-4">
                   {item.description}
                 </p>
               </motion.div>
@@ -1318,14 +1386,14 @@ export default function StudentProgress() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
 
           {/* ACTIVITY CHART */}
-          <section className="xl:col-span-2 rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+          <section className="xl:col-span-2 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold">
+                <h2 className="text-lg font-semibold text-slate-900">
                   Learning activity
                 </h2>
 
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   Your completed lessons over time
                 </p>
               </div>
@@ -1333,7 +1401,7 @@ export default function StudentProgress() {
               <select
                 value={period}
                 onChange={(event) => setPeriod(event.target.value)}
-                className="rounded-xl border border-white/10 bg-[#191E2D] text-sm text-gray-300 px-3 py-2 outline-none focus:border-violet-500"
+                className="rounded-xl border border-slate-200 bg-white text-sm text-slate-700 px-3 py-2 outline-none focus:border-violet-500"
               >
                 {PERIOD_OPTIONS.map((option) => (
                   <option
@@ -1347,12 +1415,12 @@ export default function StudentProgress() {
             </div>
 
             <div className="mt-6 flex items-center gap-3">
-              <div className="text-3xl font-bold">
+              <div className="text-3xl font-bold text-slate-900">
                 {totalActivity}
               </div>
 
-              <div className="text-xs text-gray-500">
-                <span className="block text-emerald-400 font-medium">
+              <div className="text-xs text-slate-500">
+                <span className="block text-emerald-700 font-medium">
                   Completed lessons
                 </span>
 
@@ -1376,7 +1444,7 @@ export default function StudentProgress() {
                     className="flex-1 h-full flex flex-col items-center justify-end min-w-0"
                     title={`${item.count} completed lesson${item.count === 1 ? "" : "s"}`}
                   >
-                    <span className="text-[10px] text-gray-500 mb-2">
+                    <span className="text-[10px] text-slate-500 mb-2">
                       {item.count > 0 ? item.count : ""}
                     </span>
 
@@ -1385,7 +1453,7 @@ export default function StudentProgress() {
                         className={`w-full max-w-10 rounded-t-md transition-all duration-500 ${
                           item.count > 0
                             ? "bg-gradient-to-t from-violet-700 to-violet-400"
-                            : "bg-white/[0.06]"
+                            : "bg-slate-100"
                         }`}
                         style={{
                           height: `${height}%`,
@@ -1394,7 +1462,7 @@ export default function StudentProgress() {
                       />
                     </div>
 
-                    <span className="text-[10px] sm:text-xs text-gray-500 mt-3 truncate max-w-full">
+                    <span className="text-[10px] sm:text-xs text-slate-500 mt-3 truncate max-w-full">
                       {item.label}
                     </span>
                   </div>
@@ -1403,33 +1471,33 @@ export default function StudentProgress() {
             </div>
 
             {totalActivity === 0 && (
-              <p className="text-center text-xs text-gray-500 mt-4">
+              <p className="text-center text-xs text-slate-500 mt-4">
                 No completed lessons recorded during this period.
               </p>
             )}
           </section>
 
           {/* SUBJECT PROGRESS */}
-          <section className="rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold">
+                <h2 className="text-lg font-semibold text-slate-900">
                   Subject progress
                 </h2>
 
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   Progress across your subjects
                 </p>
               </div>
 
-              <BookOpen className="w-5 h-5 text-violet-400" />
+              <BookOpen className="w-5 h-5 text-violet-700" />
             </div>
 
             {progress.subjects.length === 0 ? (
               <div className="py-12 text-center">
-                <BookOpen className="w-9 h-9 text-gray-600 mx-auto mb-3" />
+                <BookOpen className="w-9 h-9 text-slate-300 mx-auto mb-3" />
 
-                <p className="text-sm text-gray-400">
+                <p className="text-sm text-slate-500">
                   No subject lessons available yet.
                 </p>
               </div>
@@ -1438,16 +1506,16 @@ export default function StudentProgress() {
                 {progress.subjects.slice(0, 6).map((subject) => (
                   <div key={subject.subject}>
                     <div className="flex items-center justify-between gap-3 mb-2">
-                      <span className="text-sm text-gray-300 truncate">
+                      <span className="text-sm text-slate-700 truncate">
                         {subject.subject}
                       </span>
 
-                      <span className="text-xs font-semibold text-gray-400 shrink-0">
+                      <span className="text-xs font-semibold text-slate-500 shrink-0">
                         {subject.percentage}%
                       </span>
                     </div>
 
-                    <div className="h-2 rounded-full bg-white/[0.07] overflow-hidden">
+                    <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-700"
                         style={{
@@ -1457,7 +1525,7 @@ export default function StudentProgress() {
                       />
                     </div>
 
-                    <p className="text-[11px] text-gray-500 mt-1.5">
+                    <p className="text-[11px] text-slate-500 mt-1.5">
                       {subject.completed} of {subject.total} lessons completed
                     </p>
                   </div>
@@ -1468,7 +1536,7 @@ export default function StudentProgress() {
             <button
               type="button"
               onClick={goToSubjects}
-              className="mt-6 w-full flex items-center justify-center gap-2 rounded-xl border border-white/10 hover:bg-white/[0.05] py-3 text-sm font-medium text-gray-300 transition"
+              className="mt-6 w-full flex items-center justify-center gap-2 rounded-xl border border-slate-200 hover:bg-slate-50 py-3 text-sm font-medium text-slate-700 transition"
             >
               View all subjects
               <ChevronRight className="w-4 h-4" />
@@ -1480,30 +1548,30 @@ export default function StudentProgress() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
 
           {/* RECENT ACTIVITY */}
-          <section className="rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
             <div className="flex items-center justify-between gap-3 mb-5">
               <div>
-                <h2 className="text-lg font-semibold">
+                <h2 className="text-lg font-semibold text-slate-900">
                   Recent activity
                 </h2>
 
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   Your recently completed lessons
                 </p>
               </div>
 
-              <Clock3 className="w-5 h-5 text-violet-400" />
+              <Clock3 className="w-5 h-5 text-violet-700" />
             </div>
 
             {progress.recentActivity.length === 0 ? (
               <div className="py-10 text-center">
-                <CalendarDays className="w-9 h-9 text-gray-600 mx-auto mb-3" />
+                <CalendarDays className="w-9 h-9 text-slate-300 mx-auto mb-3" />
 
-                <p className="text-sm text-gray-400">
+                <p className="text-sm text-slate-500">
                   No completed lessons to display yet.
                 </p>
 
-                <p className="text-xs text-gray-600 mt-2">
+                <p className="text-xs text-slate-400 mt-2">
                   Completed lessons will appear here.
                 </p>
               </div>
@@ -1518,22 +1586,22 @@ export default function StudentProgress() {
                     }
                     className="flex items-start gap-3"
                   >
-                    <div className="w-9 h-9 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-                      <CircleCheck className="w-5 h-5 text-emerald-400" />
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center shrink-0">
+                      <CircleCheck className="w-5 h-5 text-emerald-700" />
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-200 truncate">
+                      <p className="text-sm font-medium text-slate-800 truncate">
                         {lesson.title ||
                           lesson.lesson_title ||
                           "Completed lesson"}
                       </p>
 
-                      <p className="text-xs text-gray-500 mt-1">
+                      <p className="text-xs text-slate-500 mt-1">
                         {lesson.subject || "Other"}
                       </p>
 
-                      <p className="text-[11px] text-gray-600 mt-1">
+                      <p className="text-[11px] text-slate-400 mt-1">
                         {formatDate(lesson.completed_at)}
                         {formatTime(lesson.completed_at)
                           ? ` · ${formatTime(lesson.completed_at)}`
@@ -1541,7 +1609,7 @@ export default function StudentProgress() {
                       </p>
                     </div>
 
-                    <span className="text-[10px] text-emerald-400 shrink-0">
+                    <span className="text-[10px] text-emerald-700 shrink-0">
                       Completed
                     </span>
                   </div>
@@ -1551,66 +1619,66 @@ export default function StudentProgress() {
           </section>
 
           {/* ACHIEVEMENTS */}
-          <section className="rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
             <div className="flex items-center justify-between gap-3 mb-5">
               <div>
-                <h2 className="text-lg font-semibold">
+                <h2 className="text-lg font-semibold text-slate-900">
                   Learning highlights
                 </h2>
 
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   Your progress milestones
                 </p>
               </div>
 
-              <Award className="w-5 h-5 text-amber-400" />
+              <Award className="w-5 h-5 text-amber-600" />
             </div>
 
             <div className="space-y-4">
-              <div className="flex items-center gap-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
-                <div className="w-11 h-11 rounded-xl bg-amber-500/10 flex items-center justify-center shrink-0">
-                  <Award className="w-6 h-6 text-amber-400" />
+              <div className="flex items-center gap-4 rounded-xl border border-slate-100 bg-slate-50 p-4">
+                <div className="w-11 h-11 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
+                  <Award className="w-6 h-6 text-amber-600" />
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-semibold">
+                  <h3 className="text-sm font-semibold text-slate-800">
                     Lessons completed
                   </h3>
 
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     You have completed {progress.completedCount} lesson{progress.completedCount === 1 ? "" : "s"}.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
-                <div className="w-11 h-11 rounded-xl bg-violet-500/10 flex items-center justify-center shrink-0">
-                  <TrendingUp className="w-6 h-6 text-violet-400" />
+              <div className="flex items-center gap-4 rounded-xl border border-slate-100 bg-slate-50 p-4">
+                <div className="w-11 h-11 rounded-xl bg-violet-50 flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-6 h-6 text-violet-700" />
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-semibold">
+                  <h3 className="text-sm font-semibold text-slate-800">
                     Overall progress
                   </h3>
 
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     You have completed {progress.percentage}% of your available lessons.
                   </p>
                 </div>
               </div>
 
               {progress.bestSubject && (
-                <div className="flex items-center gap-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
-                  <div className="w-11 h-11 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-                    <Target className="w-6 h-6 text-emerald-400" />
+                <div className="flex items-center gap-4 rounded-xl border border-slate-100 bg-slate-50 p-4">
+                  <div className="w-11 h-11 rounded-xl bg-emerald-50 flex items-center justify-center shrink-0">
+                    <Target className="w-6 h-6 text-emerald-700" />
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-semibold">
+                    <h3 className="text-sm font-semibold text-slate-800">
                       Strongest subject
                     </h3>
 
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-1">
                       {progress.bestSubject.subject} — {progress.bestSubject.percentage}% completed.
                     </p>
                   </div>
@@ -1621,7 +1689,7 @@ export default function StudentProgress() {
             <button
               type="button"
               onClick={goToAchievements}
-              className="mt-5 w-full flex items-center justify-center gap-2 rounded-xl bg-violet-600/10 hover:bg-violet-600/20 border border-violet-500/20 py-3 text-sm font-medium text-violet-300 transition"
+              className="mt-5 w-full flex items-center justify-center gap-2 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 py-3 text-sm font-medium text-violet-700 transition"
             >
               View achievements
               <ArrowRight className="w-4 h-4" />
@@ -1630,13 +1698,13 @@ export default function StudentProgress() {
         </div>
 
         {/* QUICK ACTIONS */}
-        <section className="rounded-2xl border border-white/10 bg-[#111522] p-5 sm:p-6">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
           <div className="mb-5">
-            <h2 className="text-lg font-semibold">
+            <h2 className="text-lg font-semibold text-slate-900">
               Quick access
             </h2>
 
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               Continue with your learning activities
             </p>
           </div>
@@ -1648,32 +1716,32 @@ export default function StudentProgress() {
                 description: "Explore your registered subjects",
                 icon: BookOpen,
                 action: goToSubjects,
-                color: "text-blue-400",
-                bg: "bg-blue-500/10",
+                color: "text-blue-700",
+                bg: "bg-blue-50",
               },
               {
                 title: "My Lessons",
                 description: "Continue your learning",
                 icon: GraduationCap,
                 action: goToLessons,
-                color: "text-violet-400",
-                bg: "bg-violet-500/10",
+                color: "text-violet-700",
+                bg: "bg-violet-50",
               },
               {
                 title: "CBT Practice",
                 description: "Test your knowledge",
                 icon: Target,
                 action: goToCBT,
-                color: "text-emerald-400",
-                bg: "bg-emerald-500/10",
+                color: "text-emerald-700",
+                bg: "bg-emerald-50",
               },
               {
                 title: "Achievements",
                 description: "View your milestones",
                 icon: Award,
                 action: goToAchievements,
-                color: "text-amber-400",
-                bg: "bg-amber-500/10",
+                color: "text-amber-700",
+                bg: "bg-amber-50",
               },
             ].map((item) => {
               const Icon = item.icon;
@@ -1683,23 +1751,23 @@ export default function StudentProgress() {
                   key={item.title}
                   type="button"
                   onClick={item.action}
-                  className="group flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] hover:bg-white/[0.06] hover:border-violet-500/30 p-4 text-left transition"
+                  className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-violet-200 p-4 text-left transition"
                 >
                   <div className={`w-11 h-11 rounded-xl ${item.bg} flex items-center justify-center shrink-0`}>
                     <Icon className={`w-5 h-5 ${item.color}`} />
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-semibold text-gray-200">
+                    <h3 className="text-sm font-semibold text-slate-800">
                       {item.title}
                     </h3>
 
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-1">
                       {item.description}
                     </p>
                   </div>
 
-                  <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-violet-400 transition shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-violet-700 transition shrink-0" />
                 </button>
               );
             })}
@@ -1707,7 +1775,7 @@ export default function StudentProgress() {
         </section>
 
         {/* FOOTER */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-white/[0.06] pt-5 pb-3 text-xs text-gray-600">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-slate-200 pt-5 pb-3 text-xs text-slate-400">
           <span>
             Scholiqen Academy · Student Progress
           </span>

@@ -1,6 +1,4 @@
 
-// src/App.jsx
-
 import React from "react";
 import {
   BrowserRouter as Router,
@@ -690,6 +688,8 @@ const AnimatedRoutes = () => {
           }
         />
 
+        {/* OUR STORY */}
+
         <Route
           path="/our-story"
           element={
@@ -699,18 +699,22 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* SCHOLIQEN ACADEMY */}
+        {/* ====================================================
+            SCHOLIQEN ACADEMY — PUBLIC PAGES
+        ==================================================== */}
+
+        {/* MAIN ACADEMY LANDING PAGE */}
 
         <Route
           path="/academy"
           element={
-            <ProtectedRoute>
-              <PageWrapper>
-                <AcademyEnvironment />
-              </PageWrapper>
-            </ProtectedRoute>
+            <PageWrapper>
+              <AcademyEnvironment />
+            </PageWrapper>
           }
         />
+
+        {/* ACADEMY SIGN IN */}
 
         <Route
           path="/academy/sign-in"
@@ -718,6 +722,81 @@ const AnimatedRoutes = () => {
             <PageWrapper>
               <Academy />
             </PageWrapper>
+          }
+        />
+
+        {/* ACADEMICS */}
+
+        <Route
+          path="/academy/academics"
+          element={
+            <PageWrapper>
+              <Academics />
+            </PageWrapper>
+          }
+        />
+
+        {/* RESOURCES */}
+
+        <Route
+          path="/academy/resources"
+          element={
+            <PageWrapper>
+              <Resources />
+            </PageWrapper>
+          }
+        />
+
+        {/* COMMUNITY */}
+
+        <Route
+          path="/academy/community"
+          element={
+            <PageWrapper>
+              <Community />
+            </PageWrapper>
+          }
+        />
+
+        {/* LEGACY ACADEMY URLS */}
+
+        <Route
+          path="/academy/our-story"
+          element={
+            <Navigate
+              to="/our-story"
+              replace
+            />
+          }
+        />
+
+        <Route
+          path="/academics"
+          element={
+            <Navigate
+              to="/academy/academics"
+              replace
+            />
+          }
+        />
+
+        <Route
+          path="/resources"
+          element={
+            <Navigate
+              to="/academy/resources"
+              replace
+            />
+          }
+        />
+
+        <Route
+          path="/community"
+          element={
+            <Navigate
+              to="/academy/community"
+              replace
+            />
           }
         />
 
@@ -732,6 +811,17 @@ const AnimatedRoutes = () => {
           }
         />
 
+        {/* TUTOR LOGIN */}
+
+        <Route
+          path="/academy/login"
+          element={
+            <PageWrapper>
+              <TutorEnrollmentLogin />
+            </PageWrapper>
+          }
+        />
+
         {/* STUDENT ENROLLMENT */}
 
         <Route
@@ -739,6 +829,17 @@ const AnimatedRoutes = () => {
           element={
             <PageWrapper>
               <StudentEnrollment />
+            </PageWrapper>
+          }
+        />
+
+        {/* TUTOR ENROLLMENT */}
+
+        <Route
+          path="/academy/tutor-enrollment"
+          element={
+            <PageWrapper>
+              <TutorEnrollment />
             </PageWrapper>
           }
         />
@@ -803,7 +904,7 @@ const AnimatedRoutes = () => {
             element={<StudentAssignmentDetails />}
           />
 
-          {/* NEW: ASSIGNMENT RESULT */}
+          {/* ASSIGNMENT RESULT */}
 
           <Route
             path="assignments/:id/result"
@@ -863,6 +964,10 @@ const AnimatedRoutes = () => {
             </AcademyProtectedRoute>
           }
         />
+
+        {/* ====================================================
+            TUTOR ROUTES
+        ==================================================== */}
 
         {/* TUTOR LIVE CLASSROOM */}
 
@@ -1431,16 +1536,17 @@ const AnimatedRoutes = () => {
         />
 
         {/* VIDEO */}
-<Route
-  path="/video/:id"
-  element={
-    <AcademyProtectedRoute>
-      <PageWrapper>
-        <VideoReader />
-      </PageWrapper>
-    </AcademyProtectedRoute>
-  }
-/>
+
+        <Route
+          path="/video/:id"
+          element={
+            <AcademyProtectedRoute>
+              <PageWrapper>
+                <VideoReader />
+              </PageWrapper>
+            </AcademyProtectedRoute>
+          }
+        />
 
         {/* CBT */}
 

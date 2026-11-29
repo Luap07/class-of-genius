@@ -3112,9 +3112,6 @@ const CBTExam = () => {
               {loadingMessage}
             </p>
 
-            <p className="mt-5 text-xs text-slate-600">
-              Loading questions from Neon...
-            </p>
           </div>
         </div>
       </div>

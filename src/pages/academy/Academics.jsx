@@ -1,3 +1,4 @@
+
 import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -9,7 +10,6 @@ import {
   Brain,
   CheckCircle2,
   ChevronRight,
-  Clock3,
   FileText,
   FlaskConical,
   GraduationCap,
@@ -17,7 +17,6 @@ import {
   Laptop,
   Search,
   Sparkles,
-  Star,
   Target,
   Trophy,
   Users,
@@ -27,6 +26,18 @@ import {
 
 import cogLogo from "../../assets/cog.png";
 import schoolImage from "../../assets/hero.jpeg";
+
+const ACADEMY_ROUTES = {
+  home: "/academy",
+  academics: "/academy/academics",
+  resources: "/academy/resources",
+  community: "/academy/community",
+  ourStory: "/our-story",
+  studentLogin: "/academy/student-enrollment-login",
+  aiTutor: "/ai-tutor",
+  virtualLab: "/virtual-lab",
+  cbt: "/cbt",
+};
 
 const Academics = () => {
   const [level, setLevel] = useState("secondary");
@@ -253,8 +264,6 @@ const Academics = () => {
         icon: Users,
         gradient: "from-amber-400 to-yellow-500",
       },
-
-    
     ],
   };
 
@@ -322,174 +331,110 @@ const Academics = () => {
   ];
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#01030a] text-white selection:bg-cyan-400/30">
+    <div className="relative min-h-screen overflow-x-hidden bg-[#edf6ff] text-[#172b45] selection:bg-blue-200">
 
-      {/* =========================================================
-          BACKGROUND
-      ========================================================= */}
+      {/* LIGHT BLUE BACKGROUND */}
 
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className="absolute inset-0 bg-[linear-gradient(135deg,#f4f9ff_0%,#eaf4ff_48%,#f7fbff_100%)]" />
 
-        <motion.div
-          animate={{
-            x: [0, 60, -20, 0],
-            y: [0, -40, 30, 0],
-          }}
-          transition={{
-            duration: 18,
-            repeat: Infinity,
-            ease: "easeInOut",
-          }}
-          className="absolute left-[-15%] top-[5%] h-[500px] w-[500px] rounded-full bg-cyan-500/[0.07] blur-[150px]"
-        />
+        <div className="absolute left-[-10%] top-[-15%] h-[600px] w-[600px] rounded-full bg-sky-300/[0.18] blur-[130px]" />
 
-        <motion.div
-          animate={{
-            x: [0, -50, 20, 0],
-            y: [0, 40, -20, 0],
-          }}
-          transition={{
-            duration: 21,
-            repeat: Infinity,
-            ease: "easeInOut",
-          }}
-          className="absolute right-[-15%] top-[35%] h-[600px] w-[600px] rounded-full bg-blue-600/[0.08] blur-[160px]"
-        />
+        <div className="absolute right-[-10%] top-[25%] h-[650px] w-[650px] rounded-full bg-blue-300/[0.15] blur-[150px]" />
 
-        <div
-          className="absolute inset-0 opacity-[0.035]"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
-            backgroundSize: "32px 32px",
-          }}
-        />
+        <div className="absolute bottom-[-10%] left-[15%] h-[500px] w-[700px] rounded-full bg-cyan-200/[0.20] blur-[150px]" />
       </div>
 
-      {/* =========================================================
-          NAVBAR
-      ========================================================= */}
+      {/* NAVBAR */}
 
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.07] bg-[#01030a]/80 backdrop-blur-2xl">
-
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-blue-100 bg-white/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[78px] max-w-[1600px] items-center justify-between px-5 sm:px-8 lg:px-12">
 
-          <Link
-            to="/academy"
-            className="group flex items-center gap-3"
-          >
-
-            <div className="relative">
-
-              <div className="absolute inset-0 rounded-xl bg-cyan-400/20 blur-xl transition group-hover:bg-cyan-400/30" />
-
-              <div className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] p-2">
-                <img
-                  src={cogLogo}
-                  alt="Class Of Genius"
-                  className="h-full w-full object-contain"
-                />
-              </div>
-
+          <Link to={ACADEMY_ROUTES.home} className="group flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 p-2">
+              <img
+                src={cogLogo}
+                alt="Class Of Genius"
+                className="h-full w-full object-contain"
+              />
             </div>
 
             <div className="hidden sm:block">
-              <div className="text-sm font-bold text-white">
-                Scholiqen
-              </div>
-
-              <div className="text-[9px] font-bold uppercase tracking-[0.3em] text-cyan-300/70">
+              <div className="text-sm font-bold text-[#142b49]">Scholiqen</div>
+              <div className="text-[9px] font-bold uppercase tracking-[0.3em] text-blue-500">
                 Academy
               </div>
             </div>
-
           </Link>
 
           <nav className="hidden items-center gap-1 lg:flex">
-
             {[
-              ["Home", "/academy"],
-              ["Academics", "/academics"],
-              ["Resources", "/resources"],
-              ["Community", "/community"],
-              ["OurStory", "/our-story"],
+              ["Home", ACADEMY_ROUTES.home],
+              ["Academics", ACADEMY_ROUTES.academics],
+              ["Resources", ACADEMY_ROUTES.resources],
+              ["Community", ACADEMY_ROUTES.community],
+              ["Our Story", ACADEMY_ROUTES.ourStory],
             ].map(([label, path]) => (
               <Link
                 key={label}
                 to={path}
-                className={`relative rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+                className={`relative rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                   label === "Academics"
-                    ? "text-white"
-                    : "text-slate-400 hover:bg-white/[0.04] hover:text-white"
+                    ? "text-blue-700"
+                    : "text-slate-500 hover:bg-blue-50 hover:text-blue-700"
                 }`}
               >
                 {label}
 
                 {label === "Academics" && (
-                  <span className="absolute bottom-0 left-1/2 h-[2px] w-5 -translate-x-1/2 rounded-full bg-cyan-400" />
+                  <span className="absolute bottom-0 left-1/2 h-[2px] w-5 -translate-x-1/2 rounded-full bg-blue-500" />
                 )}
               </Link>
             ))}
-
           </nav>
 
           <div className="flex items-center gap-2">
-
-            <button
-              type="button"
-              className="hidden h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-400 transition hover:border-cyan-400/20 hover:text-white sm:flex"
-            >
-              <Search size={17} />
-            </button>
-
             <Link
-              to="/academy/student-enrollment-login"
-              className="hidden items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.08] sm:flex"
+              to={ACADEMY_ROUTES.studentLogin}
+              className="hidden items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-800 transition hover:bg-blue-100 sm:flex"
             >
               <Users size={16} />
               Student
             </Link>
 
             <Link
-              to="/academy/student-enrollment-login"
-              className="group flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 px-5 py-2.5 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/10 transition hover:-translate-y-0.5"
+              to={ACADEMY_ROUTES.studentLogin}
+              className="group flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-5 py-2.5 text-sm font-black text-white shadow-lg shadow-blue-500/15 transition hover:-translate-y-0.5"
             >
               Enroll
-              <ArrowRight
-                size={15}
-                className="transition-transform group-hover:translate-x-1"
-              />
+              <ArrowRight size={15} className="transition-transform group-hover:translate-x-1" />
             </Link>
-
           </div>
         </div>
       </header>
 
-      {/* =========================================================
-          HERO
-      ========================================================= */}
-
       <main className="relative z-10">
 
-        <section className="relative overflow-hidden pt-[78px]">
+        {/* HERO SECTION — FULL IMAGE, NO IMAGE-WIDE FADE */}
 
-          <div className="absolute inset-0">
+        <section className="relative isolate min-h-[760px] overflow-hidden border-b border-blue-100 pt-[78px]">
 
+          {/* Full-strength hero image */}
+
+          <div className="absolute inset-0 -z-20">
             <img
               src={schoolImage}
               alt="Scholiqen Academy"
-              className="h-full min-h-[700px] w-full object-cover object-center opacity-45"
+              className="h-full min-h-[760px] w-full object-cover object-center"
+              style={{ opacity: 1 }}
             />
-
-            <div className="absolute inset-0 bg-[#01030a]/10" />
-
-            <div className="absolute inset-0 bg-gradient-to-b from-[#01030a]/55 via-[#01030a]/50 to-[#01030a]" />
-
-            <div className="absolute inset-0 bg-gradient-to-r from-[#01030a]/60 via-[#01030a]/20 to-[#01030a]/45" />
-
           </div>
 
-          <div className="relative mx-auto max-w-[1600px] px-5 py-24 sm:px-8 lg:px-12 lg:py-36">
+          {/* Left-side text readability overlay only */}
+
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#071a32]/85 via-[#071a32]/45 to-transparent" />
+
+          <div className="relative mx-auto flex min-h-[682px] max-w-[1600px] flex-col justify-center px-5 py-24 sm:px-8 lg:px-12 lg:py-32">
 
             <div className="max-w-5xl">
 
@@ -497,18 +442,12 @@ const Academics = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.7 }}
-                className="mb-6 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/[0.06] px-4 py-2 backdrop-blur-xl"
+                className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-4 py-2 backdrop-blur-md"
               >
-
-                <Sparkles
-                  size={13}
-                  className="text-cyan-300"
-                />
-
-                <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-200">
+                <Sparkles size={13} className="text-sky-200" />
+                <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-white">
                   Academic Centre
                 </span>
-
               </motion.div>
 
               <motion.h1
@@ -518,8 +457,7 @@ const Academics = () => {
                 className="text-5xl font-black leading-[0.95] tracking-[-0.055em] text-white sm:text-7xl lg:text-[88px]"
               >
                 Your academic
-
-                <span className="block bg-gradient-to-r from-cyan-200 via-blue-400 to-indigo-400 bg-clip-text text-transparent">
+                <span className="block text-sky-200">
                   journey starts here.
                 </span>
               </motion.h1>
@@ -528,7 +466,7 @@ const Academics = () => {
                 initial={{ opacity: 0, y: 25 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2, duration: 0.8 }}
-                className="mt-7 max-w-2xl text-base leading-8 text-slate-300 sm:text-lg"
+                className="mt-7 max-w-2xl text-base leading-8 text-white/95 sm:text-lg"
               >
                 Explore structured primary and secondary education,
                 discover your subjects, build knowledge and prepare for
@@ -541,13 +479,11 @@ const Academics = () => {
                 transition={{ delay: 0.3, duration: 0.8 }}
                 className="mt-9 flex flex-wrap gap-3"
               >
-
                 <a
                   href="#subjects"
-                  className="group flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 px-6 py-4 text-sm font-black text-slate-950 shadow-xl shadow-cyan-500/15 transition hover:-translate-y-1"
+                  className="group flex items-center gap-2 rounded-xl bg-white px-6 py-4 text-sm font-black text-blue-700 shadow-xl transition hover:-translate-y-1 hover:bg-blue-50"
                 >
                   Explore Subjects
-
                   <ArrowRight
                     size={17}
                     className="transition-transform group-hover:translate-x-1"
@@ -555,35 +491,28 @@ const Academics = () => {
                 </a>
 
                 <Link
-                  to="/cbt"
-                  className="group flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-4 text-sm font-bold text-white backdrop-blur-xl transition hover:-translate-y-1 hover:bg-white/[0.07]"
+                  to={ACADEMY_ROUTES.cbt}
+                  className="group flex items-center gap-2 rounded-xl border border-white/40 bg-white/15 px-6 py-4 text-sm font-bold text-white backdrop-blur-md transition hover:-translate-y-1 hover:bg-white/25"
                 >
-                  <FileText
-                    size={16}
-                    className="text-cyan-300"
-                  />
-
+                  <FileText size={16} className="text-sky-200" />
                   Exam Practice
-
                   <ChevronRight
                     size={16}
-                    className="text-slate-500 transition group-hover:translate-x-1"
+                    className="text-white/80 transition group-hover:translate-x-1"
                   />
                 </Link>
-
               </motion.div>
 
             </div>
 
-            {/* HERO MINI PANEL */}
+            {/* STATISTICS */}
 
             <motion.div
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.5, duration: 0.8 }}
-              className="mt-16 grid max-w-4xl grid-cols-2 overflow-hidden rounded-3xl border border-white/[0.08] bg-[#01030a]/65 backdrop-blur-2xl sm:grid-cols-4"
+              className="mt-16 grid max-w-4xl grid-cols-2 overflow-hidden rounded-2xl border border-white/50 bg-white/95 shadow-xl shadow-blue-950/10 backdrop-blur-xl sm:grid-cols-4"
             >
-
               {academicStats.map((stat, index) => {
                 const Icon = stat.icon;
 
@@ -591,96 +520,61 @@ const Academics = () => {
                   <div
                     key={stat.label}
                     className={`p-5 sm:p-6 ${
-                      index > 1
-                        ? "border-t border-white/[0.07] sm:border-t-0"
-                        : ""
+                      index > 1 ? "border-t border-blue-100 sm:border-t-0" : ""
                     } ${
-                      index % 2 === 1
-                        ? "border-l border-white/[0.07]"
-                        : ""
+                      index % 2 === 1 ? "border-l border-blue-100" : ""
                     } sm:border-l ${
-                      index === 0
-                        ? "sm:border-l-0"
-                        : ""
+                      index === 0 ? "sm:border-l-0" : ""
                     }`}
                   >
-
                     <div className="flex items-center gap-3">
-
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-400/[0.07]">
-                        <Icon
-                          size={17}
-                          className="text-cyan-300"
-                        />
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-blue-100 bg-blue-50">
+                        <Icon size={17} className="text-blue-600" />
                       </div>
 
                       <div>
-
-                        <div className="text-xl font-black text-white">
+                        <div className="text-xl font-black text-[#172f50]">
                           {stat.value}
                         </div>
-
-                        <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-600">
+                        <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">
                           {stat.label}
                         </div>
-
                       </div>
-
                     </div>
                   </div>
                 );
               })}
-
             </motion.div>
 
           </div>
         </section>
 
-        {/* =========================================================
-            LEVEL SELECTOR
-        ========================================================= */}
+        {/* SUBJECTS */}
 
-        <section
-          id="subjects"
-          className="relative border-y border-white/[0.06]"
-        >
-
+        <section id="subjects" className="relative border-b border-blue-100">
           <div className="mx-auto max-w-[1600px] px-5 py-20 sm:px-8 lg:px-12 lg:py-28">
 
             <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
-
               <div>
-
                 <div className="mb-4 flex items-center gap-3">
-
-                  <span className="h-px w-8 bg-cyan-400" />
-
-                  <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-300">
+                  <span className="h-px w-8 bg-blue-500" />
+                  <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-blue-600">
                     Curriculum
                   </span>
-
                 </div>
 
-                <h2 className="text-4xl font-black tracking-[-0.045em] text-white sm:text-6xl">
+                <h2 className="text-4xl font-black tracking-[-0.045em] text-[#172f50] sm:text-6xl">
                   Explore your
-
-                  <span className="text-slate-600">
-                    {" "}
-                    subjects.
-                  </span>
+                  <span className="text-blue-500"> subjects.</span>
                 </h2>
 
-                <p className="mt-5 max-w-2xl text-sm leading-7 text-slate-500 sm:text-base">
+                <p className="mt-5 max-w-2xl text-sm leading-7 text-slate-600 sm:text-base">
                   Choose your academic level and explore the subjects
                   available within the Scholiqen learning environment.
                 </p>
-
               </div>
 
-              {/* SWITCHER */}
-
-              <div className="inline-flex w-fit rounded-2xl border border-white/[0.08] bg-white/[0.025] p-1">
-
+              <div className="inline-flex w-fit rounded-xl border border-blue-100 bg-white p-1 shadow-sm">
                 {[
                   ["primary", "Primary"],
                   ["secondary", "Secondary"],
@@ -692,17 +586,16 @@ const Academics = () => {
                       setLevel(value);
                       setSearch("");
                     }}
-                    className={`relative rounded-xl px-5 py-3 text-sm font-bold transition ${
+                    className={`relative rounded-lg px-5 py-3 text-sm font-bold transition ${
                       level === value
-                        ? "text-slate-950"
-                        : "text-slate-500 hover:text-white"
+                        ? "text-white"
+                        : "text-slate-500 hover:text-blue-700"
                     }`}
                   >
-
                     {level === value && (
                       <motion.div
                         layoutId="academic-level"
-                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500"
+                        className="absolute inset-0 rounded-lg bg-gradient-to-r from-blue-600 to-sky-500"
                         transition={{
                           type: "spring",
                           stiffness: 400,
@@ -710,54 +603,43 @@ const Academics = () => {
                         }}
                       />
                     )}
-
-                    <span className="relative z-10">
-                      {label}
-                    </span>
-
+                    <span className="relative z-10">{label}</span>
                   </button>
                 ))}
-
               </div>
-
             </div>
 
             {/* SEARCH */}
 
             <div className="mt-12">
-
               <div className="relative max-w-xl">
-
                 <Search
                   size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-400"
                 />
 
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search subjects..."
-                  className="h-14 w-full rounded-2xl border border-white/[0.08] bg-white/[0.025] pl-12 pr-12 text-sm text-white outline-none placeholder:text-slate-700 transition focus:border-cyan-400/30 focus:bg-white/[0.04]"
+                  className="h-14 w-full rounded-xl border border-blue-100 bg-white pl-12 pr-12 text-sm text-[#172f50] shadow-sm outline-none placeholder:text-slate-400 transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
                 />
 
                 {search && (
                   <button
                     type="button"
                     onClick={() => setSearch("")}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-600 hover:text-white"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600"
                   >
                     <X size={16} />
                   </button>
                 )}
-
               </div>
-
             </div>
 
             {/* SUBJECT GRID */}
 
             <AnimatePresence mode="wait">
-
               <motion.div
                 key={`${level}-${search}`}
                 initial={{ opacity: 0, y: 15 }}
@@ -766,537 +648,413 @@ const Academics = () => {
                 transition={{ duration: 0.35 }}
                 className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
               >
-
                 {currentSubjects.map((subject, index) => {
                   const Icon = subject.icon;
 
                   return (
                     <motion.div
                       key={subject.name}
-                      initial={{
-                        opacity: 0,
-                        y: 20,
-                      }}
-                      animate={{
-                        opacity: 1,
-                        y: 0,
-                      }}
-                      transition={{
-                        delay: index * 0.035,
-                      }}
-                      whileHover={{
-                        y: -7,
-                      }}
-                      className="group relative overflow-hidden rounded-[1.5rem] border border-white/[0.08] bg-white/[0.025] p-6 transition-colors duration-300 hover:border-cyan-400/20 hover:bg-white/[0.045]"
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: index * 0.035 }}
+                      whileHover={{ y: -5 }}
+                      className="group relative overflow-hidden rounded-2xl border border-blue-100 bg-white p-6 shadow-sm transition-all duration-300 hover:border-blue-200 hover:shadow-xl hover:shadow-blue-900/[0.07]"
                     >
-
-                      <div
-                        className={`absolute left-0 top-0 h-[2px] w-full bg-gradient-to-r ${subject.gradient}`}
-                      />
-
-                      <div className="absolute -right-10 -top-10 h-24 w-24 rounded-full bg-cyan-400/[0.03] blur-2xl transition group-hover:bg-cyan-400/[0.08]" />
+                      <div className={`absolute left-0 top-0 h-[3px] w-full bg-gradient-to-r ${subject.gradient}`} />
 
                       <div className="relative flex items-center justify-between">
-
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] transition group-hover:border-cyan-400/20 group-hover:bg-cyan-400/[0.06]">
-
-                          <Icon
-                            size={19}
-                            className="text-cyan-300 transition-transform group-hover:scale-110"
-                          />
-
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 transition group-hover:border-blue-200 group-hover:bg-blue-100">
+                          <Icon size={19} className="text-blue-600 transition-transform group-hover:scale-110" />
                         </div>
 
-                        <span className="text-[10px] font-bold tracking-[0.18em] text-slate-700">
+                        <span className="text-[10px] font-bold tracking-[0.18em] text-slate-400">
                           {subject.code}
                         </span>
-
                       </div>
 
                       <div className="relative mt-6">
-
-                        <div className="text-[9px] font-bold uppercase tracking-[0.2em] text-cyan-400/60">
+                        <div className="text-[9px] font-bold uppercase tracking-[0.2em] text-blue-600">
                           {subject.category}
                         </div>
 
-                        <h3 className="mt-2 text-lg font-bold text-white">
+                        <h3 className="mt-2 text-lg font-bold text-[#172f50]">
                           {subject.name}
                         </h3>
 
                         <p className="mt-2 text-xs leading-6 text-slate-500">
                           {subject.description}
                         </p>
-
                       </div>
 
                       <div className="relative mt-6 flex items-center justify-between">
-
-                        <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-700 transition group-hover:text-cyan-300">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400 transition group-hover:text-blue-600">
                           Explore
                         </span>
 
                         <ArrowUpRight
                           size={16}
-                          className="text-slate-700 transition group-hover:text-cyan-300"
+                          className="text-slate-400 transition group-hover:text-blue-600"
                         />
-
                       </div>
-
                     </motion.div>
                   );
                 })}
-
               </motion.div>
-
             </AnimatePresence>
 
             {currentSubjects.length === 0 && (
-              <div className="mt-10 rounded-3xl border border-white/[0.08] bg-white/[0.02] p-12 text-center">
-
-                <Search
-                  size={30}
-                  className="mx-auto text-slate-700"
-                />
-
-                <h3 className="mt-5 text-lg font-bold text-white">
+              <div className="mt-10 rounded-2xl border border-blue-100 bg-white p-12 text-center shadow-sm">
+                <Search size={30} className="mx-auto text-blue-300" />
+                <h3 className="mt-5 text-lg font-bold text-[#172f50]">
                   No subjects found
                 </h3>
-
-                <p className="mt-2 text-sm text-slate-600">
+                <p className="mt-2 text-sm text-slate-500">
                   Try searching for another subject.
                 </p>
-
               </div>
             )}
 
           </div>
         </section>
 
-        {/* =========================================================
-            ACADEMIC PATHWAY
-        ========================================================= */}
+        {/* ACADEMIC PATHWAY */}
 
-        <section className="relative overflow-hidden">
-
-          <div className="absolute left-[-10%] top-[20%] h-[400px] w-[400px] rounded-full bg-indigo-500/[0.06] blur-[140px]" />
-
+        <section className="relative border-b border-blue-100 bg-[#f5faff]">
           <div className="mx-auto max-w-[1600px] px-5 py-24 sm:px-8 lg:px-12 lg:py-32">
-
             <div className="grid gap-14 lg:grid-cols-[0.75fr_1.25fr]">
 
               <motion.div
-                initial={{
-                  opacity: 0,
-                  x: -25,
-                }}
-                whileInView={{
-                  opacity: 1,
-                  x: 0,
-                }}
-                viewport={{
-                  once: true,
-                  amount: 0.2,
-                }}
+                initial={{ opacity: 0, x: -25 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
               >
-
                 <div className="mb-5 flex items-center gap-3">
-
-                  <span className="h-px w-8 bg-indigo-400" />
-
-                  <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-indigo-300">
+                  <span className="h-px w-8 bg-blue-500" />
+                  <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-blue-600">
                     The Learning Path
                   </span>
-
                 </div>
 
-                <h2 className="text-4xl font-black leading-tight tracking-[-0.045em] text-white sm:text-6xl">
+                <h2 className="text-4xl font-black leading-tight tracking-[-0.045em] text-[#172f50] sm:text-6xl">
                   Learn with
-
-                  <span className="block text-slate-600">
-                    purpose.
-                  </span>
+                  <span className="block text-blue-500">purpose.</span>
                 </h2>
 
-                <p className="mt-6 max-w-md text-base leading-8 text-slate-500">
+                <p className="mt-6 max-w-md text-base leading-8 text-slate-600">
                   Scholiqen is designed around a simple academic progression:
                   learn, understand, practise and achieve.
                 </p>
-
               </motion.div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-
                 {pathways.map((item, index) => {
                   const Icon = item.icon;
 
                   return (
                     <motion.div
                       key={item.title}
-                      initial={{
-                        opacity: 0,
-                        y: 25,
-                      }}
-                      whileInView={{
-                        opacity: 1,
-                        y: 0,
-                      }}
-                      viewport={{
-                        once: true,
-                        amount: 0.15,
-                      }}
-                      transition={{
-                        delay: index * 0.08,
-                      }}
-                      whileHover={{
-                        y: -5,
-                      }}
-                      className="group rounded-[1.5rem] border border-white/[0.08] bg-white/[0.025] p-7 transition hover:border-cyan-400/15 hover:bg-white/[0.045]"
+                      initial={{ opacity: 0, y: 25 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.15 }}
+                      transition={{ delay: index * 0.08 }}
+                      whileHover={{ y: -5 }}
+                      className="group rounded-2xl border border-blue-100 bg-white p-7 shadow-sm transition hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/[0.06]"
                     >
-
                       <div className="flex items-center justify-between">
-
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-400/[0.06]">
-                          <Icon
-                            size={20}
-                            className="text-cyan-300"
-                          />
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50">
+                          <Icon size={20} className="text-blue-600" />
                         </div>
 
-                        <span className="text-[10px] font-bold tracking-widest text-slate-700">
+                        <span className="text-[10px] font-bold tracking-widest text-slate-400">
                           {item.number}
                         </span>
-
                       </div>
 
-                      <h3 className="mt-7 text-xl font-bold text-white">
+                      <h3 className="mt-7 text-xl font-bold text-[#172f50]">
                         {item.title}
                       </h3>
 
                       <p className="mt-3 text-sm leading-7 text-slate-500">
                         {item.text}
                       </p>
-
                     </motion.div>
                   );
                 })}
-
               </div>
 
             </div>
           </div>
         </section>
 
-        {/* =========================================================
-            DIGITAL ACADEMIC TOOLS
-        ========================================================= */}
+        {/* DIGITAL ACADEMIC TOOLS */}
 
-        <section className="border-y border-white/[0.06] bg-white/[0.012]">
-
+        <section className="border-b border-blue-100 bg-[#eaf4ff]">
           <div className="mx-auto max-w-[1600px] px-5 py-24 sm:px-8 lg:px-12 lg:py-32">
 
             <div className="mb-14">
-
               <div className="mb-4 flex items-center gap-3">
-
-                <span className="h-px w-8 bg-cyan-400" />
-
-                <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-300">
+                <span className="h-px w-8 bg-blue-500" />
+                <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-blue-600">
                   Digital Academic Tools
                 </span>
-
               </div>
 
-              <h2 className="text-4xl font-black tracking-[-0.045em] text-white sm:text-6xl">
+              <h2 className="text-4xl font-black tracking-[-0.045em] text-[#172f50] sm:text-6xl">
                 More tools.
-
-                <span className="text-slate-600">
-                  {" "}
-                  Better learning.
-                </span>
+                <span className="text-blue-500"> Better learning.</span>
               </h2>
-
             </div>
 
             <div className="grid gap-5 lg:grid-cols-3">
 
-              {/* AI */}
-
               <Link
-                to="/ai-tutor"
-                className="group relative overflow-hidden rounded-[2rem] border border-white/[0.08] bg-gradient-to-br from-cyan-500/[0.09] to-transparent p-8 transition duration-500 hover:-translate-y-2 hover:border-cyan-400/20"
+                to={ACADEMY_ROUTES.aiTutor}
+                className="group relative overflow-hidden rounded-2xl border border-blue-100 bg-white p-8 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl hover:shadow-blue-900/[0.07]"
               >
-
-                <div className="absolute right-[-30px] top-[-30px] h-40 w-40 rounded-full bg-cyan-400/[0.08] blur-3xl" />
-
-                <div className="relative">
-
-                  <div className="flex items-center justify-between">
-
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-400/[0.08]">
-                      <Brain
-                        size={22}
-                        className="text-cyan-300"
-                      />
-                    </div>
-
-                    <ArrowUpRight
-                      size={19}
-                      className="text-slate-600 transition group-hover:text-cyan-300"
-                    />
-
+                <div className="flex items-center justify-between">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-cyan-100 bg-cyan-50">
+                    <Brain size={22} className="text-cyan-600" />
                   </div>
-
-                  <h3 className="mt-9 text-2xl font-black text-white">
-                    AI Tutor
-                  </h3>
-
-                  <p className="mt-3 text-sm leading-7 text-slate-500">
-                    Get intelligent academic assistance when you need help
-                    understanding difficult concepts.
-                  </p>
-
+                  <ArrowUpRight size={19} className="text-slate-400 transition group-hover:text-blue-600" />
                 </div>
+
+                <h3 className="mt-9 text-2xl font-black text-[#172f50]">
+                  AI Tutor
+                </h3>
+
+                <p className="mt-3 text-sm leading-7 text-slate-500">
+                  Get intelligent academic assistance when you need help
+                  understanding difficult concepts.
+                </p>
               </Link>
 
-              {/* LAB */}
-
               <Link
-                to="/virtual-lab"
-                className="group relative overflow-hidden rounded-[2rem] border border-white/[0.08] bg-gradient-to-br from-indigo-500/[0.09] to-transparent p-8 transition duration-500 hover:-translate-y-2 hover:border-indigo-400/20"
+                to={ACADEMY_ROUTES.virtualLab}
+                className="group relative overflow-hidden rounded-2xl border border-blue-100 bg-white p-8 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-indigo-200 hover:shadow-xl hover:shadow-blue-900/[0.07]"
               >
-
-                <div className="absolute right-[-30px] top-[-30px] h-40 w-40 rounded-full bg-indigo-400/[0.08] blur-3xl" />
-
-                <div className="relative">
-
-                  <div className="flex items-center justify-between">
-
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-400/[0.08]">
-                      <FlaskConical
-                        size={22}
-                        className="text-indigo-300"
-                      />
-                    </div>
-
-                    <ArrowUpRight
-                      size={19}
-                      className="text-slate-600 transition group-hover:text-indigo-300"
-                    />
-
+                <div className="flex items-center justify-between">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-indigo-100 bg-indigo-50">
+                    <FlaskConical size={22} className="text-indigo-600" />
                   </div>
-
-                  <h3 className="mt-9 text-2xl font-black text-white">
-                    Virtual Laboratory
-                  </h3>
-
-                  <p className="mt-3 text-sm leading-7 text-slate-500">
-                    Explore science through interactive practical experiences
-                    and digital simulations.
-                  </p>
-
+                  <ArrowUpRight size={19} className="text-slate-400 transition group-hover:text-indigo-600" />
                 </div>
+
+                <h3 className="mt-9 text-2xl font-black text-[#172f50]">
+                  Virtual Laboratory
+                </h3>
+
+                <p className="mt-3 text-sm leading-7 text-slate-500">
+                  Explore science through interactive practical experiences
+                  and digital simulations.
+                </p>
               </Link>
 
-              {/* CBT */}
-
               <Link
-                to="/cbt"
-                className="group relative overflow-hidden rounded-[2rem] border border-white/[0.08] bg-gradient-to-br from-blue-500/[0.09] to-transparent p-8 transition duration-500 hover:-translate-y-2 hover:border-blue-400/20"
+                to={ACADEMY_ROUTES.cbt}
+                className="group relative overflow-hidden rounded-2xl border border-blue-100 bg-white p-8 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl hover:shadow-blue-900/[0.07]"
               >
-
-                <div className="absolute right-[-30px] top-[-30px] h-40 w-40 rounded-full bg-blue-400/[0.08] blur-3xl" />
-
-                <div className="relative">
-
-                  <div className="flex items-center justify-between">
-
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-400/[0.08]">
-                      <FileText
-                        size={22}
-                        className="text-blue-300"
-                      />
-                    </div>
-
-                    <ArrowUpRight
-                      size={19}
-                      className="text-slate-600 transition group-hover:text-blue-300"
-                    />
-
+                <div className="flex items-center justify-between">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-blue-100 bg-blue-50">
+                    <FileText size={22} className="text-blue-600" />
                   </div>
-
-                  <h3 className="mt-9 text-2xl font-black text-white">
-                    CBT Practice
-                  </h3>
-
-                  <p className="mt-3 text-sm leading-7 text-slate-500">
-                    Test your knowledge with examination-focused computer
-                    based practice.
-                  </p>
-
+                  <ArrowUpRight size={19} className="text-slate-400 transition group-hover:text-blue-600" />
                 </div>
+
+                <h3 className="mt-9 text-2xl font-black text-[#172f50]">
+                  CBT Practice
+                </h3>
+
+                <p className="mt-3 text-sm leading-7 text-slate-500">
+                  Test your knowledge with examination-focused computer
+                  based practice.
+                </p>
               </Link>
 
             </div>
           </div>
         </section>
 
-        {/* =========================================================
-            PREMIUM CTA
-        ========================================================= */}
+        {/* PREMIUM CTA */}
 
-        <section className="relative overflow-hidden">
-
+        <section className="relative overflow-hidden bg-[#f5faff]">
           <div className="mx-auto max-w-[1600px] px-5 py-24 sm:px-8 lg:px-12 lg:py-32">
-
             <motion.div
-              initial={{
-                opacity: 0,
-                y: 30,
-              }}
-              whileInView={{
-                opacity: 1,
-                y: 0,
-              }}
-              viewport={{
-                once: true,
-                amount: 0.2,
-              }}
-              className="relative overflow-hidden rounded-[2.25rem] border border-cyan-300/10 bg-gradient-to-br from-cyan-500/[0.12] via-blue-500/[0.08] to-indigo-500/[0.08] p-8 sm:p-12 lg:p-16"
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              className="relative overflow-hidden rounded-[2rem] border border-blue-400/20 bg-gradient-to-br from-[#dceeff] via-[#e8f4ff] to-[#d5eaff] p-8 shadow-xl shadow-blue-900/[0.06] sm:p-12 lg:p-16"
             >
-
-              <div className="absolute right-[-10%] top-[-40%] h-[450px] w-[450px] rounded-full bg-cyan-400/[0.1] blur-[120px]" />
+              <div className="absolute right-[-10%] top-[-40%] h-[450px] w-[450px] rounded-full bg-blue-400/[0.15] blur-[120px]" />
 
               <div className="relative z-10 flex flex-col justify-between gap-10 lg:flex-row lg:items-end">
-
                 <div>
-
-                  <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-cyan-300/15 bg-cyan-300/[0.06] px-4 py-2">
-
-                    <GraduationCap
-                      size={14}
-                      className="text-cyan-300"
-                    />
-
-                    <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-200">
+                  <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/70 px-4 py-2">
+                    <GraduationCap size={14} className="text-blue-600" />
+                    <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">
                       Start Learning
                     </span>
-
                   </div>
 
-                  <h2 className="max-w-4xl text-4xl font-black leading-[0.98] tracking-[-0.05em] text-white sm:text-6xl">
+                  <h2 className="max-w-4xl text-4xl font-black leading-[0.98] tracking-[-0.05em] text-[#17365b] sm:text-6xl">
                     Your next academic
-
-                    <span className="block text-cyan-300">
+                    <span className="block text-blue-600">
                       chapter starts now.
                     </span>
                   </h2>
 
-                  <p className="mt-6 max-w-2xl text-sm leading-7 text-slate-400 sm:text-base">
+                  <p className="mt-6 max-w-2xl text-sm leading-7 text-slate-600 sm:text-base">
                     Explore your subjects, access digital tools and build
                     the knowledge you need for your academic future.
                   </p>
-
                 </div>
 
                 <Link
-                  to="/academy/student-enrollment-login"
-                  className="group flex w-full items-center justify-center gap-3 rounded-2xl bg-white px-7 py-4 text-sm font-black text-slate-950 shadow-2xl transition hover:-translate-y-1 sm:w-auto"
+                  to={ACADEMY_ROUTES.studentLogin}
+                  className="group flex w-full items-center justify-center gap-3 rounded-xl bg-blue-600 px-7 py-4 text-sm font-black text-white shadow-lg shadow-blue-600/20 transition hover:-translate-y-1 hover:bg-blue-700 sm:w-auto"
                 >
-
                   Get Started
-
-                  <ArrowRight
-                    size={18}
-                    className="transition-transform group-hover:translate-x-1"
-                  />
-
+                  <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
                 </Link>
-
               </div>
             </motion.div>
-
           </div>
         </section>
 
       </main>
 
-      {/* =========================================================
-          FOOTER
-      ========================================================= */}
+{/* FOOTER */}
 
-      <footer className="border-t border-white/[0.07] bg-[#010208]">
+<footer className="relative z-20 mt-0 w-full border-t border-blue-200 bg-white text-[#172f50]">
+  <div className="mx-auto max-w-[1600px] px-5 py-14 sm:px-8 lg:px-12">
 
-        <div className="mx-auto max-w-[1600px] px-5 py-12 sm:px-8 lg:px-12">
+    <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-4">
 
-          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+      {/* BRAND */}
 
-            <Link
-              to="/academy"
-              className="flex items-center gap-3"
-            >
-
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] p-2">
-                <img
-                  src={cogLogo}
-                  alt="Class Of Genius"
-                  className="h-full w-full object-contain"
-                />
-              </div>
-
-              <div>
-
-                <div className="text-sm font-bold text-white">
-                  Scholiqen Academy
-                </div>
-
-                <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-cyan-300/60">
-                  Learn • Grow • Achieve
-                </div>
-
-              </div>
-
-            </Link>
-
-            <div className="flex flex-wrap gap-5 text-xs text-slate-600">
-
-              <Link
-                to="/academy"
-                className="transition hover:text-white"
-              >
-                Academy
-              </Link>
-
-              <Link
-                to="/resources"
-                className="transition hover:text-white"
-              >
-                Resources
-              </Link>
-
-              <Link
-                to="/community"
-                className="transition hover:text-white"
-              >
-                Community
-              </Link>
-
-              <Link
-                to="/our-story"
-                className="transition hover:text-white"
-              >
-                OurStory
-              </Link>
-
-            </div>
-
+      <div>
+        <Link
+          to={ACADEMY_ROUTES.home}
+          className="inline-flex items-center gap-3"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 p-2">
+            <img
+              src={cogLogo}
+              alt="Class Of Genius"
+              className="h-full w-full object-contain"
+            />
           </div>
 
-          <div className="mt-8 border-t border-white/[0.06] pt-6 text-xs text-slate-700">
-            © {new Date().getFullYear()} Scholiqen Academy. All rights reserved.
+          <div>
+            <h3 className="text-lg font-black text-[#172f50]">
+              Scholiqen
+            </h3>
+            <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-blue-600">
+              Academy
+            </p>
           </div>
+        </Link>
 
+        <p className="mt-5 max-w-xs text-sm leading-7 text-slate-500">
+          Empowering learners with structured education, digital
+          resources and the tools to achieve academic excellence.
+        </p>
+      </div>
+
+      {/* QUICK LINKS */}
+
+      <div>
+        <h4 className="text-sm font-black text-[#172f50]">
+          Quick Links
+        </h4>
+
+        <div className="mt-5 flex flex-col gap-3 text-sm text-slate-500">
+          <Link to={ACADEMY_ROUTES.home} className="transition hover:text-blue-600">
+            Academy Home
+          </Link>
+
+          <Link to={ACADEMY_ROUTES.academics} className="transition hover:text-blue-600">
+            Academics
+          </Link>
+
+          <Link to={ACADEMY_ROUTES.resources} className="transition hover:text-blue-600">
+            Learning Resources
+          </Link>
+
+          <Link to={ACADEMY_ROUTES.community} className="transition hover:text-blue-600">
+            Community
+          </Link>
+
+          <Link to={ACADEMY_ROUTES.ourStory} className="transition hover:text-blue-600">
+            Our Story
+          </Link>
         </div>
-      </footer>
+      </div>
+
+      {/* LEARNING */}
+
+      <div>
+        <h4 className="text-sm font-black text-[#172f50]">
+          Learning
+        </h4>
+
+        <div className="mt-5 flex flex-col gap-3 text-sm text-slate-500">
+          <Link to={ACADEMY_ROUTES.aiTutor} className="transition hover:text-blue-600">
+            AI Tutor
+          </Link>
+
+          <Link to={ACADEMY_ROUTES.virtualLab} className="transition hover:text-blue-600">
+            Virtual Laboratory
+          </Link>
+
+          <Link to={ACADEMY_ROUTES.cbt} className="transition hover:text-blue-600">
+            CBT Practice
+          </Link>
+
+          <Link to={ACADEMY_ROUTES.studentLogin} className="transition hover:text-blue-600">
+            Student Portal
+          </Link>
+        </div>
+      </div>
+
+      {/* GET STARTED */}
+
+      <div>
+        <h4 className="text-sm font-black text-[#172f50]">
+          Begin Your Journey
+        </h4>
+
+        <p className="mt-5 text-sm leading-7 text-slate-500">
+          Take the next step in your academic journey with Scholiqen Academy.
+        </p>
+
+        <Link
+          to={ACADEMY_ROUTES.studentLogin}
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/15 transition hover:-translate-y-1 hover:bg-blue-700"
+        >
+          Get Started
+          <ArrowRight size={16} />
+        </Link>
+      </div>
+
+    </div>
+
+    {/* BOTTOM BAR */}
+
+    <div className="mt-14 flex flex-col justify-between gap-4 border-t border-blue-100 pt-7 sm:flex-row sm:items-center">
+
+      <p className="text-xs text-slate-500">
+        © {new Date().getFullYear()} Scholiqen Academy. All rights reserved.
+      </p>
+
+      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+        <span className="h-2 w-2 rounded-full bg-emerald-500" />
+        Learn. Grow. Achieve.
+      </div>
+
+    </div>
+
+  </div>
+</footer>
 
     </div>
   );

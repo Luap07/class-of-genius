@@ -1,3 +1,4 @@
+
 import React, { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -55,28 +56,21 @@ const INITIAL_FORM = {
   firstName: "",
   middleName: "",
   lastName: "",
-
   dateOfBirth: "",
   gender: "",
-
   studentPhone: "",
   email: "",
-
   schoolLevel: "",
   grade: "",
   academicSession: "2026/2027",
-
   state: "",
   city: "",
-
   subjects: [],
-
   guardianFirstName: "",
   guardianLastName: "",
   guardianRelationship: "",
   guardianPhone: "",
   guardianEmail: "",
-
   agree: false,
 };
 
@@ -457,11 +451,10 @@ function InputField({
 }) {
   return (
     <div className="space-y-2">
-      <label className="text-sm font-medium text-slate-200">
+      <label className="block text-sm font-semibold text-slate-700">
         {label}
-
         {required && (
-          <span className="ml-1 text-cyan-400">*</span>
+          <span className="ml-1 text-blue-600">*</span>
         )}
       </label>
 
@@ -469,7 +462,7 @@ function InputField({
         {Icon && (
           <Icon
             size={18}
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
           />
         )}
 
@@ -479,18 +472,18 @@ function InputField({
           value={value}
           onChange={onChange}
           placeholder={placeholder}
-          className={`w-full rounded-2xl border bg-slate-950/70 px-4 py-3.5 text-sm text-white outline-none transition placeholder:text-slate-600 ${
+          className={`w-full rounded-xl border bg-white px-4 py-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:ring-4 focus:ring-blue-500/10 ${
             Icon ? "pl-11" : ""
           } ${
             error
-              ? "border-red-500/70"
-              : "border-white/10 focus:border-cyan-400/50"
+              ? "border-red-300 focus:border-red-400"
+              : "border-slate-200 focus:border-blue-500"
           }`}
         />
       </div>
 
       {error && (
-        <p className="flex items-center gap-1.5 text-xs text-red-400">
+        <p className="flex items-center gap-1.5 text-xs text-red-600">
           <AlertCircle size={13} />
           {error}
         </p>
@@ -514,38 +507,34 @@ function SelectField({
 }) {
   return (
     <div className="space-y-2">
-      <label className="text-sm font-medium text-slate-200">
+      <label className="block text-sm font-semibold text-slate-700">
         {label}
-        <span className="ml-1 text-cyan-400">*</span>
+        <span className="ml-1 text-blue-600">*</span>
       </label>
 
       <select
         name={name}
         value={value}
         onChange={onChange}
-        className={`w-full rounded-2xl border bg-slate-950/80 px-4 py-3.5 text-sm text-white outline-none transition ${
+        className={`w-full rounded-xl border bg-white px-4 py-3.5 text-sm text-slate-800 outline-none transition focus:ring-4 focus:ring-blue-500/10 ${
           error
-            ? "border-red-500/70"
-            : "border-white/10 focus:border-cyan-400/50"
+            ? "border-red-300 focus:border-red-400"
+            : "border-slate-200 focus:border-blue-500"
         }`}
       >
-        <option value="" className="bg-slate-950">
+        <option value="">
           {placeholder}
         </option>
 
         {options.map((option) => (
-          <option
-            key={option}
-            value={option}
-            className="bg-slate-950"
-          >
+          <option key={option} value={option}>
             {option}
           </option>
         ))}
       </select>
 
       {error && (
-        <p className="flex items-center gap-1.5 text-xs text-red-400">
+        <p className="flex items-center gap-1.5 text-xs text-red-600">
           <AlertCircle size={13} />
           {error}
         </p>
@@ -561,12 +550,30 @@ function SelectField({
 function ReviewItem({ label, value }) {
   return (
     <div>
-      <p className="text-xs text-slate-600">
+      <p className="text-xs font-medium text-slate-500">
         {label}
       </p>
 
-      <p className="mt-1 break-words font-medium text-slate-200">
+      <p className="mt-1 break-words font-semibold text-slate-800">
         {value || "—"}
+      </p>
+    </div>
+  );
+}
+
+/* =========================================================
+   SECTION HEADING
+========================================================= */
+
+function SectionHeading({ title, description }) {
+  return (
+    <div>
+      <h4 className="text-lg font-bold text-slate-900">
+        {title}
+      </h4>
+
+      <p className="mt-1 text-sm text-slate-500">
+        {description}
       </p>
     </div>
   );
@@ -580,11 +587,8 @@ export default function StudentEnrollment() {
   const navigate = useNavigate();
 
   const [currentStep, setCurrentStep] = useState(1);
-
   const [form, setForm] = useState(INITIAL_FORM);
-
   const [errors, setErrors] = useState({});
-
   const [submitting, setSubmitting] = useState(false);
 
   const [enrollmentResult, setEnrollmentResult] =
@@ -620,9 +624,7 @@ export default function StudentEnrollment() {
   ======================================================= */
 
   const subjects = useMemo(() => {
-    if (!form.grade) {
-      return [];
-    }
+    if (!form.grade) return [];
 
     return SUBJECTS_BY_CLASS[form.grade] || [];
   }, [form.grade]);
@@ -641,10 +643,7 @@ export default function StudentEnrollment() {
 
     setForm((prev) => ({
       ...prev,
-      [name]:
-        type === "checkbox"
-          ? checked
-          : value,
+      [name]: type === "checkbox" ? checked : value,
     }));
 
     setErrors((prev) => ({
@@ -697,19 +696,14 @@ export default function StudentEnrollment() {
 
   const toggleSubject = (subject) => {
     setForm((prev) => {
-      if (!subjects.includes(subject)) {
-        return prev;
-      }
+      if (!subjects.includes(subject)) return prev;
 
-      const exists =
-        prev.subjects.includes(subject);
+      const exists = prev.subjects.includes(subject);
 
       return {
         ...prev,
         subjects: exists
-          ? prev.subjects.filter(
-              (item) => item !== subject
-            )
+          ? prev.subjects.filter((item) => item !== subject)
           : [...prev.subjects, subject],
       };
     });
@@ -729,78 +723,60 @@ export default function StudentEnrollment() {
 
     if (currentStep === 1) {
       if (!form.firstName.trim()) {
-        newErrors.firstName =
-          "First name is required.";
+        newErrors.firstName = "First name is required.";
       }
 
       if (!form.lastName.trim()) {
-        newErrors.lastName =
-          "Last name is required.";
+        newErrors.lastName = "Last name is required.";
       }
 
       if (!form.dateOfBirth) {
-        newErrors.dateOfBirth =
-          "Date of birth is required.";
+        newErrors.dateOfBirth = "Date of birth is required.";
       }
 
       if (!form.gender) {
-        newErrors.gender =
-          "Please select gender.";
+        newErrors.gender = "Please select gender.";
       }
 
       if (!form.studentPhone.trim()) {
-        newErrors.studentPhone =
-          "Student phone number is required.";
+        newErrors.studentPhone = "Student phone number is required.";
       }
 
       if (!form.email.trim()) {
-        newErrors.email =
-          "Email address is required.";
-      } else if (
-        !/^\S+@\S+\.\S+$/.test(
-          form.email.trim()
-        )
-      ) {
-        newErrors.email =
-          "Enter a valid email address.";
+        newErrors.email = "Email address is required.";
+      } else if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) {
+        newErrors.email = "Enter a valid email address.";
       }
     }
 
     if (currentStep === 2) {
       if (!form.schoolLevel) {
-        newErrors.schoolLevel =
-          "Please select a school level.";
+        newErrors.schoolLevel = "Please select a school level.";
       }
 
       if (!form.grade) {
-        newErrors.grade =
-          "Please select a class.";
+        newErrors.grade = "Please select a class.";
       }
 
       if (!form.academicSession) {
-        newErrors.academicSession =
-          "Academic session is required.";
+        newErrors.academicSession = "Academic session is required.";
       }
     }
 
     if (currentStep === 3) {
       if (!form.grade) {
-        newErrors.grade =
-          "Please select a class first.";
+        newErrors.grade = "Please select a class first.";
       }
 
       if (!form.subjects.length) {
-        newErrors.subjects =
-          `Please select at least one subject for ${
-            form.grade || "this class"
-          }.`;
+        newErrors.subjects = `Please select at least one subject for ${
+          form.grade || "this class"
+        }.`;
       }
 
-      const invalidSubjects =
-        form.subjects.filter(
-          (subject) =>
-            !subjects.includes(subject)
-        );
+      const invalidSubjects = form.subjects.filter(
+        (subject) => !subjects.includes(subject)
+      );
 
       if (invalidSubjects.length > 0) {
         newErrors.subjects =
@@ -810,41 +786,33 @@ export default function StudentEnrollment() {
 
     if (currentStep === 4) {
       if (!form.guardianFirstName.trim()) {
-        newErrors.guardianFirstName =
-          "Guardian first name is required.";
+        newErrors.guardianFirstName = "Guardian first name is required.";
       }
 
       if (!form.guardianLastName.trim()) {
-        newErrors.guardianLastName =
-          "Guardian last name is required.";
+        newErrors.guardianLastName = "Guardian last name is required.";
       }
 
       if (!form.guardianRelationship) {
-        newErrors.guardianRelationship =
-          "Please select the relationship.";
+        newErrors.guardianRelationship = "Please select the relationship.";
       }
 
       if (!form.guardianPhone.trim()) {
-        newErrors.guardianPhone =
-          "Guardian phone number is required.";
+        newErrors.guardianPhone = "Guardian phone number is required.";
       }
 
       if (!form.state) {
-        newErrors.state =
-          "Please select a state.";
+        newErrors.state = "Please select a state.";
       }
 
       if (!form.city.trim()) {
-        newErrors.city =
-          "City is required.";
+        newErrors.city = "City is required.";
       }
     }
 
-    if (currentStep === 5) {
-      if (!form.agree) {
-        newErrors.agree =
-          "You must agree to the enrollment information before submitting.";
-      }
+    if (currentStep === 5 && !form.agree) {
+      newErrors.agree =
+        "You must agree to the enrollment information before submitting.";
     }
 
     setErrors(newErrors);
@@ -857,9 +825,7 @@ export default function StudentEnrollment() {
   ======================================================= */
 
   const handleNext = () => {
-    if (!validateStep()) {
-      return;
-    }
+    if (!validateStep()) return;
 
     setCurrentStep((prev) =>
       Math.min(prev + 1, STEPS.length)
@@ -896,9 +862,7 @@ export default function StudentEnrollment() {
   ======================================================= */
 
   const submitEnrollment = async () => {
-    if (!validateStep()) {
-      return;
-    }
+    if (!validateStep()) return;
 
     setSubmitting(true);
 
@@ -906,59 +870,29 @@ export default function StudentEnrollment() {
       const allowedSubjects =
         SUBJECTS_BY_CLASS[form.grade] || [];
 
-      const cleanSubjects =
-        form.subjects.filter((subject) =>
-          allowedSubjects.includes(subject)
-        );
+      const cleanSubjects = form.subjects.filter(
+        (subject) => allowedSubjects.includes(subject)
+      );
 
       const payload = {
         firstName: form.firstName.trim(),
         middleName: form.middleName.trim(),
         lastName: form.lastName.trim(),
-
         dateOfBirth: form.dateOfBirth,
         gender: form.gender,
-
-        studentPhone:
-          form.studentPhone.trim(),
-
-        email:
-          form.email.trim().toLowerCase(),
-
-        schoolLevel:
-          form.schoolLevel,
-
-        grade:
-          form.grade,
-
-        academicSession:
-          form.academicSession,
-
-        state:
-          form.state,
-
-        city:
-          form.city.trim(),
-
-        subjects:
-          cleanSubjects,
-
-        guardianFirstName:
-          form.guardianFirstName.trim(),
-
-        guardianLastName:
-          form.guardianLastName.trim(),
-
-        guardianRelationship:
-          form.guardianRelationship,
-
-        guardianPhone:
-          form.guardianPhone.trim(),
-
-        guardianEmail:
-          form.guardianEmail
-            .trim()
-            .toLowerCase(),
+        studentPhone: form.studentPhone.trim(),
+        email: form.email.trim().toLowerCase(),
+        schoolLevel: form.schoolLevel,
+        grade: form.grade,
+        academicSession: form.academicSession,
+        state: form.state,
+        city: form.city.trim(),
+        subjects: cleanSubjects,
+        guardianFirstName: form.guardianFirstName.trim(),
+        guardianLastName: form.guardianLastName.trim(),
+        guardianRelationship: form.guardianRelationship,
+        guardianPhone: form.guardianPhone.trim(),
+        guardianEmail: form.guardianEmail.trim().toLowerCase(),
       };
 
       const response = await axios.post(
@@ -969,29 +903,21 @@ export default function StudentEnrollment() {
       const result = response.data;
 
       setEnrollmentResult(result);
-
-      setPaymentReference(
-        generatePaymentReference()
-      );
+      setPaymentReference(generatePaymentReference());
 
       window.scrollTo({
         top: 0,
         behavior: "smooth",
       });
     } catch (error) {
-      console.error(
-        "Student enrollment error:",
-        error
-      );
+      console.error("Student enrollment error:", error);
 
       const message =
         error?.response?.data?.message ||
         error?.response?.data?.error ||
         "Unable to complete registration. Please try again.";
 
-      setErrors({
-        submit: message,
-      });
+      setErrors({ submit: message });
 
       window.scrollTo({
         top: 0,
@@ -1009,19 +935,15 @@ export default function StudentEnrollment() {
   const confirmPayment = async () => {
     if (!enrollmentResult?.enrollmentId) {
       setErrors({
-        payment:
-          "Enrollment information is missing.",
+        payment: "Enrollment information is missing.",
       });
-
       return;
     }
 
     if (!paymentReference.trim()) {
       setErrors({
-        payment:
-          "Please enter your payment reference.",
+        payment: "Please enter your payment reference.",
       });
-
       return;
     }
 
@@ -1029,23 +951,12 @@ export default function StudentEnrollment() {
 
     try {
       const payload = {
-        enrollmentId:
-          enrollmentResult.enrollmentId,
-
-        paymentReference:
-          paymentReference.trim(),
-
-        amount:
-          ACCEPTANCE_FEE.numericAmount,
-
-        paymentMethod:
-          "bank_transfer",
-
-        bank:
-          ACCEPTANCE_FEE.bank,
-
-        email:
-          form.email.trim().toLowerCase(),
+        enrollmentId: enrollmentResult.enrollmentId,
+        paymentReference: paymentReference.trim(),
+        amount: ACCEPTANCE_FEE.numericAmount,
+        paymentMethod: "bank_transfer",
+        bank: ACCEPTANCE_FEE.bank,
+        email: form.email.trim().toLowerCase(),
       };
 
       await axios.post(
@@ -1060,19 +971,14 @@ export default function StudentEnrollment() {
         behavior: "smooth",
       });
     } catch (error) {
-      console.error(
-        "Acceptance fee confirmation error:",
-        error
-      );
+      console.error("Acceptance fee confirmation error:", error);
 
       const message =
         error?.response?.data?.message ||
         error?.response?.data?.error ||
         "Unable to submit payment confirmation.";
 
-      setErrors({
-        payment: message,
-      });
+      setErrors({ payment: message });
     } finally {
       setPaymentSubmitting(false);
     }
@@ -1088,12 +994,32 @@ export default function StudentEnrollment() {
         ACCEPTANCE_FEE.accountNumber
       );
     } catch (error) {
-      console.error(
-        "Copy failed:",
-        error
-      );
+      console.error("Copy failed:", error);
     }
   };
+
+  /* =======================================================
+     SHARED PAGE BACKGROUND
+  ======================================================= */
+
+  const PageBackground = () => (
+    <div className="pointer-events-none fixed inset-0 overflow-hidden">
+      <div className="absolute -left-40 -top-40 h-[500px] w-[500px] rounded-full bg-blue-200/30 blur-[120px]" />
+
+      <div className="absolute -right-40 top-20 h-[500px] w-[500px] rounded-full bg-violet-200/25 blur-[120px]" />
+
+      <div className="absolute bottom-[-180px] left-[35%] h-[500px] w-[500px] rounded-full bg-sky-200/20 blur-[130px]" />
+
+      <div
+        className="absolute inset-0 opacity-[0.025]"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle, #64748b 1px, transparent 1px)",
+          backgroundSize: "25px 25px",
+        }}
+      />
+    </div>
+  );
 
   /* =======================================================
      PAYMENT SUCCESS
@@ -1101,89 +1027,75 @@ export default function StudentEnrollment() {
 
   if (paymentSubmitted) {
     return (
-      <div className="min-h-screen bg-[#020817] text-white">
-        <div className="pointer-events-none fixed inset-0">
-          <div className="absolute left-1/2 top-20 h-96 w-96 -translate-x-1/2 rounded-full bg-cyan-500/10 blur-[120px]" />
+      <div className="relative min-h-screen overflow-hidden bg-[#F5F7FB] text-slate-800">
+        <PageBackground />
 
-          <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-violet-600/10 blur-[120px]" />
-        </div>
-
-        <div className="relative mx-auto flex min-h-screen max-w-3xl items-center justify-center px-6 py-12">
+        <div className="relative mx-auto flex min-h-screen max-w-3xl items-center justify-center px-5 py-12">
           <motion.div
-            initial={{
-              opacity: 0,
-              scale: 0.95,
-              y: 20,
-            }}
-            animate={{
-              opacity: 1,
-              scale: 1,
-              y: 0,
-            }}
-            className="w-full rounded-[32px] border border-white/10 bg-slate-950/80 p-8 text-center shadow-2xl backdrop-blur-xl md:p-12"
+            initial={{ opacity: 0, scale: 0.95, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            className="w-full rounded-[30px] border border-slate-200 bg-white p-8 text-center shadow-[0_20px_70px_rgba(15,23,42,0.08)] md:p-12"
           >
-            <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full border border-emerald-400/20 bg-emerald-400/10">
+            <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl border border-emerald-100 bg-emerald-50">
               <CheckCircle2
                 size={42}
-                className="text-emerald-400"
+                className="text-emerald-600"
               />
             </div>
 
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-xs font-semibold text-cyan-300">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-700">
               <ShieldCheck size={14} />
               PAYMENT SUBMITTED
             </div>
 
-            <h1 className="text-3xl font-black md:text-4xl">
+            <h1 className="text-3xl font-black tracking-tight text-slate-900 md:text-4xl">
               Enrollment Submitted Successfully
             </h1>
 
-            <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-slate-400">
-              Your enrollment has been received and
-              your acceptance-fee payment confirmation
-              has been submitted for verification.
+            <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-slate-500">
+              Your enrollment has been received and your
+              acceptance-fee payment confirmation has been
+              submitted for verification.
             </p>
 
             <div className="mt-8 grid gap-4 md:grid-cols-2">
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-left">
-                <p className="text-xs uppercase tracking-wider text-slate-500">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-left">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Enrollment ID
                 </p>
 
-                <p className="mt-2 break-all font-mono text-lg font-bold text-cyan-300">
-                  {enrollmentResult?.enrollmentId ||
-                    "Pending"}
+                <p className="mt-2 break-all font-mono text-lg font-bold text-blue-700">
+                  {enrollmentResult?.enrollmentId || "Pending"}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-left">
-                <p className="text-xs uppercase tracking-wider text-slate-500">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-left">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Payment Status
                 </p>
 
-                <p className="mt-2 font-bold text-amber-300">
+                <p className="mt-2 font-bold text-amber-700">
                   Awaiting Verification
                 </p>
               </div>
             </div>
 
-            <div className="mt-6 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-5 text-left">
+            <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-left">
               <div className="flex gap-3">
                 <AlertCircle
                   size={20}
-                  className="mt-0.5 shrink-0 text-amber-400"
+                  className="mt-0.5 shrink-0 text-amber-600"
                 />
 
                 <div>
-                  <p className="font-semibold text-amber-200">
+                  <p className="font-bold text-amber-900">
                     What happens next?
                   </p>
 
-                  <p className="mt-2 text-sm leading-6 text-slate-400">
-                    Your payment will be reviewed by
-                    an administrator. Once the transfer
-                    is confirmed, your enrollment can be
-                    approved.
+                  <p className="mt-2 text-sm leading-6 text-amber-800">
+                    Your payment will be reviewed by an
+                    administrator. Once the transfer is
+                    confirmed, your enrollment can be approved.
                   </p>
                 </div>
               </div>
@@ -1191,10 +1103,8 @@ export default function StudentEnrollment() {
 
             <button
               type="button"
-              onClick={() =>
-                navigate("/academy")
-              }
-              className="mt-8 inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 px-7 py-3.5 text-sm font-bold shadow-lg shadow-cyan-950/30"
+              onClick={() => navigate("/academy")}
+              className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-600/15 transition hover:bg-blue-700"
             >
               Return to Academy
               <ArrowRight size={17} />
@@ -1211,26 +1121,22 @@ export default function StudentEnrollment() {
 
   if (enrollmentResult) {
     return (
-      <div className="min-h-screen bg-[#020817] text-white">
-        <div className="pointer-events-none fixed inset-0">
-          <div className="absolute left-0 top-0 h-96 w-96 rounded-full bg-cyan-500/10 blur-[120px]" />
+      <div className="relative min-h-screen overflow-hidden bg-[#F5F7FB] text-slate-800">
+        <PageBackground />
 
-          <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-violet-600/10 blur-[120px]" />
-        </div>
-
-        <header className="relative border-b border-white/10 bg-slate-950/70 backdrop-blur-xl">
+        <header className="relative border-b border-slate-200 bg-white/85 backdrop-blur-xl">
           <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-400">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
                 Scholiqen Academy
               </p>
 
-              <h1 className="mt-1 text-lg font-bold">
+              <h1 className="mt-1 text-lg font-bold text-slate-900">
                 Acceptance Fee
               </h1>
             </div>
 
-            <div className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
+            <div className="flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
               <ShieldCheck size={14} />
               Registration Complete
             </div>
@@ -1239,172 +1145,160 @@ export default function StudentEnrollment() {
 
         <main className="relative mx-auto max-w-5xl px-5 py-10">
           <motion.div
-            initial={{
-              opacity: 0,
-              y: 20,
-            }}
-            animate={{
-              opacity: 1,
-              y: 0,
-            }}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
           >
             <div className="mb-8 text-center">
-              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50">
                 <WalletCards
                   size={30}
-                  className="text-cyan-400"
+                  className="text-blue-600"
                 />
               </div>
 
-              <h2 className="text-3xl font-black">
+              <h2 className="text-3xl font-black text-slate-900">
                 Acceptance Fee Payment
               </h2>
 
-              <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-400">
-                Complete your acceptance-fee transfer
-                using the account details below.
+              <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-500">
+                Complete your acceptance-fee transfer using
+                the account details below.
               </p>
             </div>
 
             <div className="grid gap-6 lg:grid-cols-[1fr_0.8fr]">
-              <div className="rounded-[28px] border border-white/10 bg-slate-950/80 p-6 shadow-2xl backdrop-blur-xl md:p-8">
+              <div className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-[0_12px_45px_rgba(15,23,42,0.06)] md:p-8">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
+                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">
                       Amount Payable
                     </p>
 
-                    <p className="mt-2 text-4xl font-black text-cyan-300">
+                    <p className="mt-2 text-4xl font-black text-blue-700">
                       {ACCEPTANCE_FEE.amount}
                     </p>
                   </div>
 
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50">
                     <CreditCard
                       size={26}
-                      className="text-cyan-400"
+                      className="text-blue-600"
                     />
                   </div>
                 </div>
 
-                <div className="my-7 h-px bg-white/10" />
+                <div className="my-7 h-px bg-slate-100" />
 
                 <div className="space-y-4">
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                    <p className="text-xs text-slate-500">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-medium text-slate-500">
                       Bank / Wallet
                     </p>
 
-                    <p className="mt-1 text-base font-bold">
+                    <p className="mt-1 text-base font-bold text-slate-900">
                       {ACCEPTANCE_FEE.bank}
                     </p>
                   </div>
 
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                    <p className="text-xs text-slate-500">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-medium text-slate-500">
                       Account Number
                     </p>
 
                     <div className="mt-1 flex items-center justify-between gap-3">
-                      <p className="font-mono text-xl font-bold tracking-wider text-cyan-300">
+                      <p className="font-mono text-xl font-bold tracking-wider text-blue-700">
                         {ACCEPTANCE_FEE.accountNumber}
                       </p>
 
                       <button
                         type="button"
-                        onClick={
-                          copyAccountNumber
-                        }
-                        className="rounded-xl border border-white/10 bg-white/5 p-2.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
+                        onClick={copyAccountNumber}
+                        className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                        title="Copy account number"
                       >
                         <Copy size={17} />
                       </button>
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                    <p className="text-xs text-slate-500">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-medium text-slate-500">
                       Account Name
                     </p>
 
-                    <p className="mt-1 text-base font-bold">
+                    <p className="mt-1 text-base font-bold text-slate-900">
                       {ACCEPTANCE_FEE.accountName}
                     </p>
                   </div>
 
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                    <p className="text-xs text-slate-500">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-medium text-slate-500">
                       Payment Method
                     </p>
 
-                    <p className="mt-1 text-base font-bold">
+                    <p className="mt-1 text-base font-bold text-slate-900">
                       Bank Transfer
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-[28px] border border-white/10 bg-slate-950/80 p-6 shadow-2xl backdrop-blur-xl md:p-8">
+              <div className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-[0_12px_45px_rgba(15,23,42,0.06)] md:p-8">
                 <div className="mb-6">
-                  <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">
                     Enrollment ID
                   </p>
 
-                  <p className="mt-2 break-all font-mono text-sm font-bold text-cyan-300">
+                  <p className="mt-2 break-all font-mono text-sm font-bold text-blue-700">
                     {enrollmentResult.enrollmentId}
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-5">
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
                   <div className="flex gap-3">
                     <AlertCircle
                       size={19}
-                      className="mt-0.5 shrink-0 text-amber-400"
+                      className="mt-0.5 shrink-0 text-amber-600"
                     />
 
-                    <p className="text-sm leading-6 text-slate-400">
+                    <p className="text-sm leading-6 text-amber-900">
                       Transfer exactly{" "}
-                      <strong className="text-amber-300">
-                        ₦2,000
-                      </strong>{" "}
-                      to the Opay account above.
-                      Keep your transfer receipt for
-                      verification.
+                      <strong>₦2,000</strong> to the Opay
+                      account above. Keep your transfer receipt
+                      for verification.
                     </p>
                   </div>
                 </div>
 
-                <div className="my-7 h-px bg-white/10" />
+                <div className="my-7 h-px bg-slate-100" />
 
-                <label className="text-sm font-medium text-slate-200">
+                <label className="text-sm font-semibold text-slate-700">
                   Payment Reference
                 </label>
 
-                <div className="mt-2 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+                <div className="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10">
                   <WalletCards
                     size={18}
-                    className="shrink-0 text-slate-500"
+                    className="shrink-0 text-slate-400"
                   />
 
                   <input
                     value={paymentReference}
                     onChange={(event) =>
-                      setPaymentReference(
-                        event.target.value
-                      )
+                      setPaymentReference(event.target.value)
                     }
-                    className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none"
+                    className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
                     placeholder="Enter transfer reference"
                   />
                 </div>
 
                 <p className="mt-2 text-xs leading-5 text-slate-500">
-                  Enter your actual transfer reference
-                  if your bank/Opay provides one.
+                  Enter your actual transfer reference if your
+                  bank or Opay provides one.
                 </p>
 
                 {errors.payment && (
-                  <div className="mt-5 rounded-2xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">
+                  <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                     {errors.payment}
                   </div>
                 )}
@@ -1413,14 +1307,11 @@ export default function StudentEnrollment() {
                   type="button"
                   disabled={paymentSubmitting}
                   onClick={confirmPayment}
-                  className="mt-7 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-4 text-sm font-bold text-white shadow-xl shadow-cyan-950/30 transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-4 text-sm font-bold text-white shadow-lg shadow-blue-600/15 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {paymentSubmitting ? (
                     <>
-                      <Loader2
-                        size={18}
-                        className="animate-spin"
-                      />
+                      <Loader2 size={18} className="animate-spin" />
                       Submitting...
                     </>
                   ) : (
@@ -1432,8 +1323,8 @@ export default function StudentEnrollment() {
                 </button>
 
                 <p className="mt-4 text-center text-xs leading-5 text-slate-500">
-                  Your payment will remain pending until
-                  it is verified by an administrator.
+                  Your payment will remain pending until it is
+                  verified by an administrator.
                 </p>
               </div>
             </div>
@@ -1447,58 +1338,37 @@ export default function StudentEnrollment() {
      MAIN FORM
   ======================================================= */
 
-  const activeStep =
-    STEPS[currentStep - 1];
+  const activeStep = STEPS[currentStep - 1];
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[#020817] text-white">
-      {/* BACKGROUND */}
-
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute left-[-10%] top-[-10%] h-[500px] w-[500px] rounded-full bg-cyan-500/10 blur-[140px]" />
-
-        <div className="absolute right-[-10%] top-[20%] h-[500px] w-[500px] rounded-full bg-blue-600/10 blur-[140px]" />
-
-        <div className="absolute bottom-[-15%] left-[30%] h-[500px] w-[500px] rounded-full bg-violet-600/10 blur-[140px]" />
-
-        <div
-          className="absolute inset-0 opacity-[0.04]"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle, #ffffff 1px, transparent 1px)",
-            backgroundSize: "24px 24px",
-          }}
-        />
-      </div>
+    <div className="relative min-h-screen overflow-hidden bg-[#F5F7FB] text-slate-800">
+      <PageBackground />
 
       {/* HEADER */}
 
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#020817]/80 backdrop-blur-2xl">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-5 py-4">
           <div className="flex items-center justify-between gap-4">
             <button
               type="button"
               onClick={handleBack}
-              className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-sm text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
             >
               <ArrowLeft size={17} />
-
-              <span className="hidden sm:inline">
-                Back
-              </span>
+              <span className="hidden sm:inline">Back</span>
             </button>
 
             <div className="text-center">
-              <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-400">
+              <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-blue-600">
                 Scholiqen Academy
               </p>
 
-              <h1 className="mt-0.5 text-sm font-bold sm:text-base">
+              <h1 className="mt-0.5 text-sm font-bold text-slate-900 sm:text-base">
                 Student Enrollment
               </h1>
             </div>
 
-            <div className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
+            <div className="flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
               <ShieldCheck size={14} />
 
               <span className="hidden sm:inline">
@@ -1514,80 +1384,58 @@ export default function StudentEnrollment() {
 
         <div className="mx-auto max-w-3xl text-center">
           <motion.div
-            initial={{
-              opacity: 0,
-              y: 15,
-            }}
-            animate={{
-              opacity: 1,
-              y: 0,
-            }}
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
           >
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10">
-              <Sparkles
-                size={25}
-                className="text-cyan-400"
-              />
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50">
+              <Sparkles size={25} className="text-blue-600" />
             </div>
 
-            <h2 className="text-3xl font-black tracking-tight md:text-4xl">
+            <h2 className="text-3xl font-black tracking-tight text-slate-900 md:text-4xl">
               Begin Your Enrollment
             </h2>
 
-            <p className="mt-3 text-sm leading-6 text-slate-400">
-              Complete your student information
-              carefully. Your selected class determines
-              the subjects available.
+            <p className="mt-3 text-sm leading-6 text-slate-500">
+              Complete your student information carefully.
+              Your selected class determines the subjects
+              available.
             </p>
           </motion.div>
         </div>
 
-        {/* =====================================================
-            ALREADY ENROLLED — FIRST THING STUDENTS SEE
-        ===================================================== */}
+        {/* ALREADY ENROLLED */}
 
         <div className="mx-auto mt-8 max-w-5xl">
           <motion.div
-            initial={{
-              opacity: 0,
-              y: 15,
-            }}
-            animate={{
-              opacity: 1,
-              y: 0,
-            }}
-            transition={{
-              delay: 0.08,
-            }}
-            className="relative overflow-hidden rounded-[28px] border border-cyan-400/20 bg-gradient-to-r from-cyan-500/[0.10] via-blue-500/[0.06] to-violet-500/[0.10] p-5 shadow-2xl shadow-cyan-950/10 md:p-6"
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.08 }}
+            className="relative overflow-hidden rounded-[26px] border border-blue-100 bg-gradient-to-r from-blue-50 via-white to-violet-50 p-5 shadow-sm md:p-6"
           >
-            <div className="absolute right-[-50px] top-[-50px] h-40 w-40 rounded-full bg-cyan-400/10 blur-3xl" />
+            <div className="absolute right-[-50px] top-[-50px] h-40 w-40 rounded-full bg-blue-100/70 blur-3xl" />
 
             <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
               <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10">
-                  <GraduationCap
-                    size={23}
-                    className="text-cyan-400"
-                  />
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-blue-100 bg-white text-blue-600 shadow-sm">
+                  <GraduationCap size={23} />
                 </div>
 
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-bold text-white">
+                    <h3 className="font-bold text-slate-900">
                       Already enrolled?
                     </h3>
 
-                    <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                    <span className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
                       Existing Student
                     </span>
                   </div>
 
-                  <p className="mt-1 max-w-xl text-sm leading-6 text-slate-400">
-                    If you have already submitted your
-                    enrollment, you do not need to register
-                    again. Sign in to your student portal
-                    to check your enrollment status.
+                  <p className="mt-1 max-w-xl text-sm leading-6 text-slate-600">
+                    If you have already submitted your enrollment,
+                    you do not need to register again. Sign in to
+                    your student portal to check your enrollment
+                    status.
                   </p>
                 </div>
               </div>
@@ -1595,11 +1443,9 @@ export default function StudentEnrollment() {
               <button
                 type="button"
                 onClick={() =>
-                  navigate(
-                    "/academy/student-enrollment-login"
-                  )
+                  navigate("/academy/student-enrollment-login")
                 }
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-cyan-400/30 bg-cyan-400/10 px-5 py-3 text-sm font-bold text-cyan-200 transition hover:border-cyan-400/50 hover:bg-cyan-400/20 hover:text-white"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-5 py-3 text-sm font-bold text-blue-700 shadow-sm transition hover:border-blue-300 hover:bg-blue-50"
               >
                 <LogIn size={17} />
                 Student Login
@@ -1613,17 +1459,13 @@ export default function StudentEnrollment() {
 
         <div className="mx-auto mt-10 max-w-5xl">
           <div className="relative">
-            <div className="absolute left-[10%] right-[10%] top-6 hidden h-px bg-white/10 md:block" />
+            <div className="absolute left-[10%] right-[10%] top-6 hidden h-px bg-slate-200 md:block" />
 
             <div className="relative grid grid-cols-5 gap-2">
               {STEPS.map((step) => {
                 const Icon = step.icon;
-
-                const active =
-                  currentStep === step.id;
-
-                const completed =
-                  currentStep > step.id;
+                const active = currentStep === step.id;
+                const completed = currentStep > step.id;
 
                 return (
                   <div
@@ -1633,10 +1475,10 @@ export default function StudentEnrollment() {
                     <div
                       className={`relative z-10 flex h-12 w-12 items-center justify-center rounded-2xl border transition ${
                         completed
-                          ? "border-cyan-400/30 bg-cyan-400 text-slate-950"
+                          ? "border-blue-600 bg-blue-600 text-white shadow-md shadow-blue-600/15"
                           : active
-                          ? "border-cyan-400/40 bg-cyan-400/10 text-cyan-300 shadow-lg shadow-cyan-950/30"
-                          : "border-white/10 bg-slate-950 text-slate-600"
+                          ? "border-blue-200 bg-blue-50 text-blue-700 shadow-sm"
+                          : "border-slate-200 bg-white text-slate-400"
                       }`}
                     >
                       {completed ? (
@@ -1649,14 +1491,14 @@ export default function StudentEnrollment() {
                     <p
                       className={`mt-3 hidden text-xs font-bold sm:block ${
                         active || completed
-                          ? "text-white"
-                          : "text-slate-600"
+                          ? "text-slate-900"
+                          : "text-slate-400"
                       }`}
                     >
                       {step.label}
                     </p>
 
-                    <p className="mt-1 hidden text-[10px] text-slate-600 md:block">
+                    <p className="mt-1 hidden text-[10px] text-slate-400 md:block">
                       {step.description}
                     </p>
                   </div>
@@ -1671,26 +1513,25 @@ export default function StudentEnrollment() {
         <div className="mx-auto mt-10 max-w-5xl">
           <motion.div
             layout
-            className="rounded-[30px] border border-white/10 bg-slate-950/75 shadow-2xl shadow-black/30 backdrop-blur-xl"
+            className="overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_15px_55px_rgba(15,23,42,0.06)]"
           >
             {/* CARD HEADER */}
 
-            <div className="border-b border-white/10 px-6 py-6 md:px-8">
+            <div className="border-b border-slate-100 px-6 py-6 md:px-8">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-400/10">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50">
                   <activeStep.icon
                     size={20}
-                    className="text-cyan-400"
+                    className="text-blue-600"
                   />
                 </div>
 
                 <div>
-                  <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                    Step {currentStep} of{" "}
-                    {STEPS.length}
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">
+                    Step {currentStep} of {STEPS.length}
                   </p>
 
-                  <h3 className="mt-1 text-xl font-bold">
+                  <h3 className="mt-1 text-xl font-bold text-slate-900">
                     {activeStep.label}
                   </h3>
                 </div>
@@ -1701,37 +1542,20 @@ export default function StudentEnrollment() {
 
             <div className="px-6 py-7 md:px-8 md:py-9">
               <AnimatePresence mode="wait">
-                {/* =================================================
-                    STEP 1
-                ================================================= */}
+                {/* STEP 1 */}
 
                 {currentStep === 1 && (
                   <motion.div
                     key="student"
-                    initial={{
-                      opacity: 0,
-                      x: 15,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      x: 0,
-                    }}
-                    exit={{
-                      opacity: 0,
-                      x: -15,
-                    }}
+                    initial={{ opacity: 0, x: 15 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -15 }}
                     className="space-y-8"
                   >
-                    <div>
-                      <h4 className="text-lg font-bold">
-                        Student Information
-                      </h4>
-
-                      <p className="mt-1 text-sm text-slate-500">
-                        Enter the student's personal
-                        details.
-                      </p>
-                    </div>
+                    <SectionHeading
+                      title="Student Information"
+                      description="Enter the student's personal details."
+                    />
 
                     <div className="grid gap-5 md:grid-cols-3">
                       <InputField
@@ -1783,10 +1607,7 @@ export default function StudentEnrollment() {
                         onChange={handleChange}
                         error={errors.gender}
                         placeholder="Select gender"
-                        options={[
-                          "Male",
-                          "Female",
-                        ]}
+                        options={["Male", "Female"]}
                       />
                     </div>
 
@@ -1814,53 +1635,33 @@ export default function StudentEnrollment() {
                     </div>
 
                     {errors.submit && (
-                      <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">
+                      <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                         <div className="flex gap-3">
                           <AlertCircle
                             size={18}
                             className="mt-0.5 shrink-0"
                           />
-
-                          <p>
-                            {errors.submit}
-                          </p>
+                          <p>{errors.submit}</p>
                         </div>
                       </div>
                     )}
                   </motion.div>
                 )}
 
-                {/* =================================================
-                    STEP 2
-                ================================================= */}
+                {/* STEP 2 */}
 
                 {currentStep === 2 && (
                   <motion.div
                     key="academics"
-                    initial={{
-                      opacity: 0,
-                      x: 15,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      x: 0,
-                    }}
-                    exit={{
-                      opacity: 0,
-                      x: -15,
-                    }}
+                    initial={{ opacity: 0, x: 15 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -15 }}
                     className="space-y-8"
                   >
-                    <div>
-                      <h4 className="text-lg font-bold">
-                        Academic Information
-                      </h4>
-
-                      <p className="mt-1 text-sm text-slate-500">
-                        Select the student's level
-                        and exact class.
-                      </p>
-                    </div>
+                    <SectionHeading
+                      title="Academic Information"
+                      description="Select the student's level and exact class."
+                    />
 
                     <div className="grid gap-5 md:grid-cols-3">
                       <SelectField
@@ -1868,16 +1669,11 @@ export default function StudentEnrollment() {
                         name="schoolLevel"
                         value={form.schoolLevel}
                         onChange={(event) =>
-                          handleLevelChange(
-                            event.target.value
-                          )
+                          handleLevelChange(event.target.value)
                         }
                         error={errors.schoolLevel}
                         placeholder="Select level"
-                        options={[
-                          "Primary",
-                          "Secondary",
-                        ]}
+                        options={["Primary", "Secondary"]}
                       />
 
                       <SelectField
@@ -1885,9 +1681,7 @@ export default function StudentEnrollment() {
                         name="grade"
                         value={form.grade}
                         onChange={(event) =>
-                          handleGradeChange(
-                            event.target.value
-                          )
+                          handleGradeChange(event.target.value)
                         }
                         error={errors.grade}
                         placeholder={
@@ -1903,9 +1697,7 @@ export default function StudentEnrollment() {
                         name="academicSession"
                         value={form.academicSession}
                         onChange={handleChange}
-                        error={
-                          errors.academicSession
-                        }
+                        error={errors.academicSession}
                         placeholder="Select session"
                         options={[
                           "2026/2027",
@@ -1915,25 +1707,23 @@ export default function StudentEnrollment() {
                       />
                     </div>
 
-                    <div className="rounded-3xl border border-cyan-400/10 bg-cyan-400/[0.03] p-6">
+                    <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-6">
                       <div className="flex gap-4">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-400/10">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white">
                           <BookOpen
                             size={20}
-                            className="text-cyan-400"
+                            className="text-blue-600"
                           />
                         </div>
 
                         <div>
-                          <h4 className="font-bold">
+                          <h4 className="font-bold text-slate-900">
                             Class-Specific Subjects
                           </h4>
 
-                          <p className="mt-2 text-sm leading-6 text-slate-500">
-                            Your selected class
-                            determines exactly which
-                            subjects appear on the next
-                            step.
+                          <p className="mt-2 text-sm leading-6 text-slate-600">
+                            Your selected class determines exactly
+                            which subjects appear on the next step.
                           </p>
                         </div>
                       </div>
@@ -1941,112 +1731,91 @@ export default function StudentEnrollment() {
                   </motion.div>
                 )}
 
-                {/* =================================================
-                    STEP 3
-                ================================================= */}
+                {/* STEP 3 */}
 
                 {currentStep === 3 && (
                   <motion.div
                     key="subjects"
-                    initial={{
-                      opacity: 0,
-                      x: 15,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      x: 0,
-                    }}
-                    exit={{
-                      opacity: 0,
-                      x: -15,
-                    }}
+                    initial={{ opacity: 0, x: 15 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -15 }}
                     className="space-y-8"
                   >
                     <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
                       <div>
-                        <h4 className="text-lg font-bold">
+                        <h4 className="text-lg font-bold text-slate-900">
                           Select Subjects
                         </h4>
 
                         <p className="mt-1 text-sm text-slate-500">
                           Showing subjects for{" "}
-                          <strong className="text-cyan-300">
-                            {form.grade ||
-                              "your class"}
+                          <strong className="text-blue-700">
+                            {form.grade || "your class"}
                           </strong>{" "}
                           only.
                         </p>
                       </div>
 
-                      <div className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-300">
-                        {form.subjects.length}{" "}
-                        Selected
+                      <div className="rounded-full border border-blue-100 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700">
+                        {form.subjects.length} Selected
                       </div>
                     </div>
 
                     {form.grade ? (
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {subjects.map(
-                          (subject) => {
-                            const selected =
-                              form.subjects.includes(
-                                subject
-                              );
+                        {subjects.map((subject) => {
+                          const selected =
+                            form.subjects.includes(subject);
 
-                            return (
-                              <button
-                                type="button"
-                                key={subject}
-                                onClick={() =>
-                                  toggleSubject(
-                                    subject
-                                  )
-                                }
-                                className={`group flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
+                          return (
+                            <button
+                              type="button"
+                              key={subject}
+                              onClick={() => toggleSubject(subject)}
+                              className={`group flex items-center gap-3 rounded-xl border p-4 text-left transition ${
+                                selected
+                                  ? "border-blue-300 bg-blue-50"
+                                  : "border-slate-200 bg-white hover:border-blue-200 hover:bg-slate-50"
+                              }`}
+                            >
+                              <span
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${
                                   selected
-                                    ? "border-cyan-400/40 bg-cyan-400/10"
-                                    : "border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04]"
+                                    ? "border-blue-600 bg-blue-600 text-white"
+                                    : "border-slate-300 text-transparent"
                                 }`}
                               >
-                                <span
-                                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${
-                                    selected
-                                      ? "border-cyan-400 bg-cyan-400 text-slate-950"
-                                      : "border-white/20 text-transparent"
-                                  }`}
-                                >
-                                  <Check size={14} />
-                                </span>
+                                <Check size={14} />
+                              </span>
 
-                                <span
-                                  className={`text-sm font-medium ${
-                                    selected
-                                      ? "text-cyan-100"
-                                      : "text-slate-300"
-                                  }`}
-                                >
-                                  {subject}
-                                </span>
-                              </button>
-                            );
-                          }
-                        )}
+                              <span
+                                className={`text-sm font-semibold ${
+                                  selected
+                                    ? "text-blue-800"
+                                    : "text-slate-600"
+                                }`}
+                              >
+                                {subject}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     ) : (
-                      <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-10 text-center">
+                      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-10 text-center">
                         <School
                           size={34}
-                          className="mx-auto text-slate-600"
+                          className="mx-auto text-slate-400"
                         />
 
-                        <p className="mt-4 font-semibold text-slate-300">
+                        <p className="mt-4 font-semibold text-slate-700">
                           Select a class first
                         </p>
                       </div>
                     )}
 
                     {errors.subjects && (
-                      <p className="flex items-center gap-2 text-sm text-red-400">
+                      <p className="flex items-center gap-2 text-sm text-red-600">
                         <AlertCircle size={16} />
                         {errors.subjects}
                       </p>
@@ -2054,49 +1823,28 @@ export default function StudentEnrollment() {
                   </motion.div>
                 )}
 
-                {/* =================================================
-                    STEP 4
-                ================================================= */}
+                {/* STEP 4 */}
 
                 {currentStep === 4 && (
                   <motion.div
                     key="guardian"
-                    initial={{
-                      opacity: 0,
-                      x: 15,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      x: 0,
-                    }}
-                    exit={{
-                      opacity: 0,
-                      x: -15,
-                    }}
+                    initial={{ opacity: 0, x: 15 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -15 }}
                     className="space-y-8"
                   >
-                    <div>
-                      <h4 className="text-lg font-bold">
-                        Guardian Information
-                      </h4>
-
-                      <p className="mt-1 text-sm text-slate-500">
-                        Provide the parent or guardian
-                        details.
-                      </p>
-                    </div>
+                    <SectionHeading
+                      title="Guardian Information"
+                      description="Provide the parent or guardian details."
+                    />
 
                     <div className="grid gap-5 md:grid-cols-2">
                       <InputField
                         label="Guardian First Name"
                         name="guardianFirstName"
-                        value={
-                          form.guardianFirstName
-                        }
+                        value={form.guardianFirstName}
                         onChange={handleChange}
-                        error={
-                          errors.guardianFirstName
-                        }
+                        error={errors.guardianFirstName}
                         placeholder="First name"
                         icon={User}
                       />
@@ -2104,13 +1852,9 @@ export default function StudentEnrollment() {
                       <InputField
                         label="Guardian Last Name"
                         name="guardianLastName"
-                        value={
-                          form.guardianLastName
-                        }
+                        value={form.guardianLastName}
                         onChange={handleChange}
-                        error={
-                          errors.guardianLastName
-                        }
+                        error={errors.guardianLastName}
                         placeholder="Last name"
                         icon={User}
                       />
@@ -2120,13 +1864,9 @@ export default function StudentEnrollment() {
                       <SelectField
                         label="Relationship"
                         name="guardianRelationship"
-                        value={
-                          form.guardianRelationship
-                        }
+                        value={form.guardianRelationship}
                         onChange={handleChange}
-                        error={
-                          errors.guardianRelationship
-                        }
+                        error={errors.guardianRelationship}
                         placeholder="Select relationship"
                         options={[
                           "Father",
@@ -2145,9 +1885,7 @@ export default function StudentEnrollment() {
                         name="guardianPhone"
                         value={form.guardianPhone}
                         onChange={handleChange}
-                        error={
-                          errors.guardianPhone
-                        }
+                        error={errors.guardianPhone}
                         placeholder="08012345678"
                         icon={Phone}
                       />
@@ -2189,48 +1927,31 @@ export default function StudentEnrollment() {
                   </motion.div>
                 )}
 
-                {/* =================================================
-                    STEP 5
-                ================================================= */}
+                {/* STEP 5 */}
 
                 {currentStep === 5 && (
                   <motion.div
                     key="review"
-                    initial={{
-                      opacity: 0,
-                      x: 15,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      x: 0,
-                    }}
-                    exit={{
-                      opacity: 0,
-                      x: -15,
-                    }}
+                    initial={{ opacity: 0, x: 15 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -15 }}
                     className="space-y-7"
                   >
-                    <div>
-                      <h4 className="text-lg font-bold">
-                        Review Enrollment
-                      </h4>
-
-                      <p className="mt-1 text-sm text-slate-500">
-                        Check your information before
-                        submitting your registration.
-                      </p>
-                    </div>
+                    <SectionHeading
+                      title="Review Enrollment"
+                      description="Check your information before submitting your registration."
+                    />
 
                     {/* STUDENT */}
 
-                    <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-5">
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
                       <div className="mb-5 flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-400">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-100 bg-white text-blue-600">
                           <User size={18} />
                         </div>
 
                         <div>
-                          <h5 className="font-bold">
+                          <h5 className="font-bold text-slate-900">
                             Student
                           </h5>
 
@@ -2247,43 +1968,32 @@ export default function StudentEnrollment() {
                             form.firstName,
                             form.middleName,
                             form.lastName,
-                          ]
-                            .filter(Boolean)
-                            .join(" ")}
+                          ].filter(Boolean).join(" ")}
                         />
 
-                        <ReviewItem
-                          label="Gender"
-                          value={form.gender}
-                        />
-
+                        <ReviewItem label="Gender" value={form.gender} />
                         <ReviewItem
                           label="Date of Birth"
                           value={form.dateOfBirth}
                         />
-
                         <ReviewItem
                           label="Phone"
                           value={form.studentPhone}
                         />
-
-                        <ReviewItem
-                          label="Email"
-                          value={form.email}
-                        />
+                        <ReviewItem label="Email" value={form.email} />
                       </div>
                     </div>
 
                     {/* ACADEMICS */}
 
-                    <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-5">
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
                       <div className="mb-5 flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-400">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-100 bg-white text-blue-600">
                           <School size={18} />
                         </div>
 
                         <div>
-                          <h5 className="font-bold">
+                          <h5 className="font-bold text-slate-900">
                             Academics
                           </h5>
 
@@ -2306,23 +2016,21 @@ export default function StudentEnrollment() {
 
                         <ReviewItem
                           label="Session"
-                          value={
-                            form.academicSession
-                          }
+                          value={form.academicSession}
                         />
                       </div>
                     </div>
 
                     {/* SUBJECTS */}
 
-                    <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-5">
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
                       <div className="mb-5 flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-400/10 text-violet-400">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-100 bg-white text-violet-600">
                           <BookOpen size={18} />
                         </div>
 
                         <div>
-                          <h5 className="font-bold">
+                          <h5 className="font-bold text-slate-900">
                             Subjects
                           </h5>
 
@@ -2333,29 +2041,27 @@ export default function StudentEnrollment() {
                       </div>
 
                       <div className="flex flex-wrap gap-2">
-                        {form.subjects.map(
-                          (subject) => (
-                            <span
-                              key={subject}
-                              className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1.5 text-xs font-medium text-cyan-200"
-                            >
-                              {subject}
-                            </span>
-                          )
-                        )}
+                        {form.subjects.map((subject) => (
+                          <span
+                            key={subject}
+                            className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700"
+                          >
+                            {subject}
+                          </span>
+                        ))}
                       </div>
                     </div>
 
                     {/* GUARDIAN */}
 
-                    <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-5">
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
                       <div className="mb-5 flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-400">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-100 bg-white text-emerald-600">
                           <Users size={18} />
                         </div>
 
                         <div>
-                          <h5 className="font-bold">
+                          <h5 className="font-bold text-slate-900">
                             Guardian
                           </h5>
 
@@ -2373,9 +2079,7 @@ export default function StudentEnrollment() {
 
                         <ReviewItem
                           label="Relationship"
-                          value={
-                            form.guardianRelationship
-                          }
+                          value={form.guardianRelationship}
                         />
 
                         <ReviewItem
@@ -2392,88 +2096,86 @@ export default function StudentEnrollment() {
 
                     {/* PAYMENT */}
 
-                    <div className="overflow-hidden rounded-3xl border border-cyan-400/20 bg-gradient-to-br from-cyan-400/[0.09] via-blue-500/[0.04] to-violet-500/[0.05]">
-                      <div className="border-b border-white/10 px-5 py-5">
+                    <div className="overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-violet-50">
+                      <div className="border-b border-blue-100 px-5 py-5">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-400/10">
+                          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-white">
                             <WalletCards
                               size={20}
-                              className="text-cyan-400"
+                              className="text-blue-600"
                             />
                           </div>
 
                           <div>
-                            <h5 className="font-bold">
+                            <h5 className="font-bold text-slate-900">
                               Acceptance Fee
                             </h5>
 
                             <p className="text-xs text-slate-500">
-                              Payment required after
-                              registration
+                              Payment required after registration
                             </p>
                           </div>
                         </div>
                       </div>
 
-                      <div className="grid gap-px bg-white/10 sm:grid-cols-2">
-                        <div className="bg-slate-950/60 p-5">
-                          <p className="text-xs text-slate-500">
+                      <div className="grid gap-px bg-blue-100 sm:grid-cols-2">
+                        <div className="bg-white p-5">
+                          <p className="text-xs font-medium text-slate-500">
                             Amount
                           </p>
 
-                          <p className="mt-1 text-2xl font-black text-cyan-300">
+                          <p className="mt-1 text-2xl font-black text-blue-700">
                             ₦2,000
                           </p>
                         </div>
 
-                        <div className="bg-slate-950/60 p-5">
-                          <p className="text-xs text-slate-500">
+                        <div className="bg-white p-5">
+                          <p className="text-xs font-medium text-slate-500">
                             Payment Method
                           </p>
 
-                          <p className="mt-1 font-bold text-white">
+                          <p className="mt-1 font-bold text-slate-900">
                             Bank Transfer
                           </p>
                         </div>
 
-                        <div className="bg-slate-950/60 p-5">
-                          <p className="text-xs text-slate-500">
+                        <div className="bg-white p-5">
+                          <p className="text-xs font-medium text-slate-500">
                             Bank / Wallet
                           </p>
 
-                          <p className="mt-1 font-bold text-white">
+                          <p className="mt-1 font-bold text-slate-900">
                             Opay
                           </p>
                         </div>
 
-                        <div className="bg-slate-950/60 p-5">
-                          <p className="text-xs text-slate-500">
+                        <div className="bg-white p-5">
+                          <p className="text-xs font-medium text-slate-500">
                             Account Number
                           </p>
 
-                          <p className="mt-1 font-mono font-bold tracking-wide text-cyan-300">
+                          <p className="mt-1 font-mono font-bold tracking-wide text-blue-700">
                             8104264197
                           </p>
                         </div>
 
-                        <div className="bg-slate-950/60 p-5 sm:col-span-2">
-                          <p className="text-xs text-slate-500">
+                        <div className="bg-white p-5 sm:col-span-2">
+                          <p className="text-xs font-medium text-slate-500">
                             Account Name
                           </p>
 
-                          <p className="mt-1 font-bold text-white">
+                          <p className="mt-1 font-bold text-slate-900">
                             Komolafe Damilare Paul
                           </p>
                         </div>
                       </div>
 
-                      <div className="border-t border-white/10 px-5 py-4">
-                        <p className="text-xs leading-5 text-slate-400">
-                          After submitting this
-                          registration, you will be taken
-                          to the payment page where you can
-                          complete the ₦2,000 transfer and
-                          submit your payment reference for
+                      <div className="border-t border-blue-100 px-5 py-4">
+                        <p className="text-xs leading-5 text-slate-600">
+                          After submitting this registration, you
+                          will be taken to the payment page where
+                          you can complete the ₦2,000 transfer
+                          and submit your payment reference for
                           verification.
                         </p>
                       </div>
@@ -2481,38 +2183,37 @@ export default function StudentEnrollment() {
 
                     {/* AGREEMENT */}
 
-                    <label className="flex cursor-pointer gap-3 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
+                    <label className="flex cursor-pointer gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                       <input
                         type="checkbox"
                         name="agree"
                         checked={form.agree}
                         onChange={handleChange}
-                        className="mt-1 h-4 w-4 accent-cyan-500"
+                        className="mt-1 h-4 w-4 accent-blue-600"
                       />
 
-                      <span className="text-sm leading-6 text-slate-400">
-                        I confirm that the information
-                        provided is accurate and I agree to
-                        the Scholiqen Academy enrollment
-                        terms. I understand that the
-                        acceptance fee is{" "}
-                        <strong className="text-cyan-300">
+                      <span className="text-sm leading-6 text-slate-600">
+                        I confirm that the information provided
+                        is accurate and I agree to the Scholiqen
+                        Academy enrollment terms. I understand
+                        that the acceptance fee is{" "}
+                        <strong className="text-blue-700">
                           ₦2,000
                         </strong>{" "}
-                        and payment must be verified before
-                        final approval.
+                        and payment must be verified before final
+                        approval.
                       </span>
                     </label>
 
                     {errors.agree && (
-                      <p className="flex items-center gap-2 text-sm text-red-400">
+                      <p className="flex items-center gap-2 text-sm text-red-600">
                         <AlertCircle size={16} />
                         {errors.agree}
                       </p>
                     )}
 
                     {errors.submit && (
-                      <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">
+                      <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                         {errors.submit}
                       </div>
                     )}
@@ -2523,11 +2224,11 @@ export default function StudentEnrollment() {
 
             {/* FOOTER */}
 
-            <div className="flex flex-col-reverse gap-3 border-t border-white/10 px-6 py-5 sm:flex-row sm:items-center sm:justify-between md:px-8">
+            <div className="flex flex-col-reverse gap-3 border-t border-slate-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between md:px-8">
               <button
                 type="button"
                 onClick={handleBack}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3.5 text-sm font-semibold text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-semibold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
               >
                 <ArrowLeft size={17} />
                 Back
@@ -2537,7 +2238,7 @@ export default function StudentEnrollment() {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-cyan-950/30 transition hover:scale-[1.01]"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-600/15 transition hover:bg-blue-700"
                 >
                   Continue
                   <ChevronRight size={18} />
@@ -2547,7 +2248,7 @@ export default function StudentEnrollment() {
                   type="button"
                   disabled={submitting}
                   onClick={submitEnrollment}
-                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-cyan-950/30 transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-600/15 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting ? (
                     <>

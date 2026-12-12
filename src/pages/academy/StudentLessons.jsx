@@ -1,4 +1,3 @@
-
 import React, {
   useCallback,
   useEffect,
@@ -12,14 +11,12 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
-  Award,
   BookMarked,
   BookOpen,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
   Clock3,
-  Download,
   ExternalLink,
   File,
   FileText,
@@ -43,8 +40,6 @@ import {
   AlertCircle,
   ClipboardList,
   BookText,
-  Lightbulb,
-  Puzzle,
 } from "lucide-react";
 
 import {
@@ -260,6 +255,8 @@ const getStudentSubjects = (student) => {
 
 const getResourceId = (resource) =>
   resource?.id ||
+  resource?.presentation_id ||
+  resource?.presentationId ||
   resource?.resource_id ||
   resource?.resourceId ||
   resource?.lesson_id ||
@@ -296,13 +293,6 @@ const getLessonDescription = (lesson) =>
     lesson?.learningObjectives ||
     ""
   );
-
-/*
-  Topics are taken from the resource's actual topic/chapter fields.
-
-  A resource title is deliberately not automatically treated as
-  a topic. That prevents every lesson from becoming its own topic.
-*/
 
 const getResourceTopic = (resource) =>
   normalizeText(
@@ -394,6 +384,115 @@ const getLessonThumbnail = (lesson) =>
     lesson?.imageUrl ||
     ""
   );
+
+/* ============================================================
+   TUTOR PRESENTATION RESPONSE HELPERS
+============================================================ */
+
+/*
+  The student slides endpoint may return presentations in
+  different response wrappers.
+
+  This helper safely extracts the actual array.
+*/
+
+const extractPresentationList = (payload) => {
+  if (Array.isArray(payload)) {
+    return payload;
+  }
+
+  const possibleLists = [
+    payload?.presentations,
+    payload?.slides,
+    payload?.data?.presentations,
+    payload?.data?.slides,
+    payload?.data,
+    payload?.results,
+  ];
+
+  return (
+    possibleLists.find(Array.isArray) || []
+  );
+};
+
+/*
+  Convert tutor presentations into the same resource structure
+  used by the existing student learning catalogue.
+
+  This allows the existing subject, topic and material cards
+  to display tutor slides without redesigning the page.
+*/
+const normalizeStudentPresentation = (presentation) => {
+  const id =
+    presentation?.id ||
+    presentation?.presentation_id ||
+    presentation?.presentationId ||
+    "";
+
+  return {
+    ...presentation,
+
+    id,
+
+    title:
+      presentation?.title ||
+      presentation?.presentationTitle ||
+      presentation?.presentation_title ||
+      "Untitled presentation",
+
+    subject:
+      presentation?.subject ||
+      presentation?.subject_name ||
+      presentation?.subjectName ||
+      presentation?.subject_title ||
+      "",
+
+    grade:
+      presentation?.grade ||
+      presentation?.class ||
+      presentation?.className ||
+      presentation?.class_name ||
+      presentation?.grade_level ||
+      "",
+
+    className:
+      presentation?.className ||
+      presentation?.class_name ||
+      presentation?.class ||
+      presentation?.grade ||
+      "",
+
+    topic:
+      presentation?.topic ||
+      presentation?.topic_name ||
+      presentation?.topicName ||
+      presentation?.topic_title ||
+      "Tutor presentations",
+
+    resource_type: "presentation",
+    resourceType: "presentation",
+    type: "presentation",
+
+    status: presentation?.status || "published",
+
+    slides: Array.isArray(presentation?.slides)
+      ? presentation.slides
+      : [],
+
+    publishedAt:
+      presentation?.publishedAt ||
+      presentation?.published_at ||
+      null,
+
+    createdAt:
+      presentation?.createdAt ||
+      presentation?.created_at ||
+      null,
+  };
+};
+const getResourceTypeKey = (lesson) => {
+  return getLessonType(lesson);
+};
 
 /* ============================================================
    RESOURCE TYPE DETECTION
@@ -1236,10 +1335,10 @@ function MaterialCard({
               </span>
             )}
 
-            {lesson?.tutor_name && (
+            {(lesson?.tutor_name || lesson?.tutorName) && (
               <span className="inline-flex items-center gap-1">
                 <GraduationCap size={12} />
-                {lesson.tutor_name}
+                {lesson.tutor_name || lesson.tutorName}
               </span>
             )}
           </div>
@@ -1309,11 +1408,6 @@ export default function StudentLessons() {
 
   const [search, setSearch] = useState("");
 
-  /*
-    Navigation states:
-    subjects -> topics -> topic
-  */
-
   const [currentView, setCurrentView] = useState("subjects");
   const [selectedSubject, setSelectedSubject] = useState("");
   const [selectedTopic, setSelectedTopic] = useState("");
@@ -1347,7 +1441,7 @@ export default function StudentLessons() {
   );
 
   /* ==========================================================
-     FETCH STUDENT RESOURCES
+     FETCH STUDENT RESOURCES AND TUTOR PRESENTATIONS
   ========================================================== */
 
   const fetchLessons = useCallback(
@@ -1360,6 +1454,7 @@ export default function StudentLessons() {
         getStudentFromStorage();
 
       const currentClass = getStudentClass(currentStudent);
+      const normalizedClass = normalizeClass(currentClass);
 
       if (!token) {
         setError(
@@ -1393,66 +1488,227 @@ export default function StudentLessons() {
         const params = new URLSearchParams();
         params.set("class", currentClass);
 
-        const response = await fetch(
-          `${API_URL}/api/academy/student/resources?${params.toString()}`,
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              Accept: "application/json",
-              "x-academy-token": token,
-            },
-            credentials: "include",
-          }
-        );
+        const requestHeaders = {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          "x-academy-token": token,
+        };
 
-        const contentType =
-          response.headers.get("content-type") || "";
+        /*
+          Fetch both endpoints together.
 
-        let payload;
+          1. Normal learning resources
+          2. Published tutor presentations
 
-        if (contentType.includes("application/json")) {
-          payload = await response.json();
+          If the presentation request fails, the normal learning
+          resources will still be displayed.
+        */
+
+        const [resourcesResult, presentationsResult] =
+          await Promise.allSettled([
+            fetch(
+              `${API_URL}/api/academy/student/resources?${params.toString()}`,
+              {
+                method: "GET",
+                headers: requestHeaders,
+                credentials: "include",
+              }
+            ),
+
+            fetch(
+              `${API_URL}/api/academy/student/slides`,
+              {
+                method: "GET",
+                headers: requestHeaders,
+                credentials: "include",
+              }
+            ),
+          ]);
+
+        /* ================================================
+           NORMAL STUDENT RESOURCES
+        ================================================ */
+
+        if (resourcesResult.status === "rejected") {
+          throw resourcesResult.reason;
+        }
+
+        const resourcesResponse = resourcesResult.value;
+
+        const resourcesContentType =
+          resourcesResponse.headers.get("content-type") || "";
+
+        let resourcesPayload;
+
+        if (resourcesContentType.includes("application/json")) {
+          resourcesPayload = await resourcesResponse.json();
         } else {
-          const responseText = await response.text();
+          const responseText = await resourcesResponse.text();
 
           throw new Error(
             responseText ||
-            `The server returned an unexpected response (${response.status}).`
+            `The learning resources endpoint returned an unexpected response (${resourcesResponse.status}).`
           );
         }
 
-        if (!response.ok) {
+        if (!resourcesResponse.ok) {
           throw new Error(
-            payload?.message ||
-            payload?.error ||
-            `Unable to load learning materials (${response.status}).`
+            resourcesPayload?.message ||
+            resourcesPayload?.error ||
+            `Unable to load learning materials (${resourcesResponse.status}).`
           );
         }
 
-        const rawResources = Array.isArray(payload)
-          ? payload
-          : Array.isArray(payload?.resources)
-            ? payload.resources
-            : Array.isArray(payload?.lessons)
-              ? payload.lessons
-              : Array.isArray(payload?.data)
-                ? payload.data
-                : Array.isArray(payload?.results)
-                  ? payload.results
+        const rawResources = Array.isArray(resourcesPayload)
+          ? resourcesPayload
+          : Array.isArray(resourcesPayload?.resources)
+            ? resourcesPayload.resources
+            : Array.isArray(resourcesPayload?.lessons)
+              ? resourcesPayload.lessons
+              : Array.isArray(resourcesPayload?.data)
+                ? resourcesPayload.data
+                : Array.isArray(resourcesPayload?.results)
+                  ? resourcesPayload.results
                   : [];
 
-        const classFiltered = rawResources.filter((resource) => {
-          const resourceClass = normalizeClass(
-            getLessonClass(resource)
+        const classFilteredResources = rawResources.filter(
+          (resource) => {
+            const resourceClass = normalizeClass(
+              getLessonClass(resource)
+            );
+
+            if (!resourceClass) return true;
+
+            return resourceClass === normalizedClass;
+          }
+        );
+
+        /* ================================================
+           PUBLISHED TUTOR PRESENTATIONS
+        ================================================ */
+
+        let presentations = [];
+
+        if (presentationsResult.status === "fulfilled") {
+          try {
+            const presentationsResponse =
+              presentationsResult.value;
+
+            const presentationsContentType =
+              presentationsResponse.headers.get("content-type") || "";
+
+            let presentationsPayload;
+
+            if (presentationsContentType.includes("application/json")) {
+              presentationsPayload =
+                await presentationsResponse.json();
+            } else {
+              const responseText =
+                await presentationsResponse.text();
+
+              throw new Error(
+                responseText ||
+                `The student slides endpoint returned an unexpected response (${presentationsResponse.status}).`
+              );
+            }
+
+            if (!presentationsResponse.ok) {
+              throw new Error(
+                presentationsPayload?.message ||
+                presentationsPayload?.error ||
+                `Unable to load tutor presentations (${presentationsResponse.status}).`
+              );
+            }
+
+            const rawPresentations =
+              extractPresentationList(presentationsPayload);
+
+            presentations = rawPresentations
+              .map(normalizeStudentPresentation)
+              .filter((presentation) => {
+                const presentationId =
+                  getResourceId(presentation);
+
+                const status = normalizeText(
+                  presentation.status
+                ).toLowerCase();
+
+                const presentationClass = normalizeClass(
+                  getLessonClass(presentation)
+                );
+
+                const isPublished =
+                  !status || status === "published";
+
+                const matchesClass =
+                  !presentationClass ||
+                  presentationClass === normalizedClass;
+
+                return (
+                  Boolean(presentationId) &&
+                  isPublished &&
+                  matchesClass
+                );
+              });
+
+          } catch (presentationError) {
+            console.error(
+              "Student tutor presentations fetch error:",
+              presentationError
+            );
+
+            /*
+              Do not block normal learning resources when the
+              presentation endpoint has a problem.
+            */
+
+            presentations = [];
+          }
+        } else {
+          console.error(
+            "Student presentations request failed:",
+            presentationsResult.reason
           );
+        }
 
-          if (!resourceClass) return true;
+        /* ================================================
+           COMBINE BOTH RESOURCE TYPES
+        ================================================ */
 
-          return resourceClass === normalizedStudentClass;
+        const combinedLessons = [
+          ...classFilteredResources,
+          ...presentations,
+        ];
+
+        /*
+          Prevent duplicate entries if a presentation has also
+          been returned by the normal resources endpoint.
+        */
+
+        const uniqueLessons = Array.from(
+          new Map(
+            combinedLessons.map((lesson, index) => {
+              const id = getResourceId(lesson);
+
+              const type = getResourceTypeKey(lesson);
+
+              const uniqueKey = id
+                ? `${type}-${id}`
+                : `${type}-${getLessonTitle(lesson)}-${index}`;
+
+              return [uniqueKey, lesson];
+            })
+          ).values()
+        );
+
+        setLessons(uniqueLessons);
+
+        console.log("Student learning catalogue loaded:", {
+          resources: classFilteredResources.length,
+          presentations: presentations.length,
+          total: uniqueLessons.length,
         });
 
-        setLessons(classFiltered);
       } catch (fetchError) {
         console.error(
           "Student learning resources fetch error:",
@@ -1473,7 +1729,6 @@ export default function StudentLessons() {
     [
       student,
       studentFromContext,
-      normalizedStudentClass,
     ]
   );
 
@@ -1491,11 +1746,6 @@ export default function StudentLessons() {
     const resourceSubjects = lessons
       .map(getLessonSubject)
       .filter(Boolean);
-
-    /*
-      The student's registered subjects are included even if
-      materials have not yet been uploaded for that subject.
-    */
 
     return Array.from(
       new Set([
@@ -1687,84 +1937,86 @@ export default function StudentLessons() {
   /* ==========================================================
      OPEN LEARNING MATERIAL
   ========================================================== */
-const openLesson = useCallback(
-  (lesson) => {
-    const id = getResourceId(lesson);
 
-    if (!id) {
+  const openLesson = useCallback(
+    (lesson) => {
+      const id = getResourceId(lesson);
+
+      if (!id) {
+        setError(
+          "This learning material does not have a valid resource ID."
+        );
+        return;
+      }
+
+      const type = getLessonType(lesson);
+      const url = getLessonUrl(lesson);
+
+      if (type === "video") {
+        navigate(`/video/${encodeURIComponent(id)}`);
+        return;
+      }
+
+      /*
+        Tutor-created Teaching Studio presentations open
+        in the dedicated student presentation viewer.
+      */
+
+      if (type === "presentation") {
+        navigate(
+          `/academy/student/slides/${encodeURIComponent(id)}`,
+          {
+            state: {
+              resource: lesson,
+            },
+          }
+        );
+        return;
+      }
+
+      const hasLessonContent = Boolean(
+        lesson?.content ||
+        lesson?.description ||
+        lesson?.questions ||
+        lesson?.activities ||
+        lesson?.sections ||
+        lesson?.slides
+      );
+
+      if (
+        [
+          "questions",
+          "game",
+          "challenge",
+          "assignment",
+          "reading",
+        ].includes(type) &&
+        hasLessonContent
+      ) {
+        navigate(
+          `/academy/student/lessons/${encodeURIComponent(id)}`
+        );
+        return;
+      }
+
+      if (url) {
+        window.open(url, "_blank", "noopener,noreferrer");
+        return;
+      }
+
+      if (hasLessonContent) {
+        navigate(
+          `/academy/student/lessons/${encodeURIComponent(id)}`
+        );
+        return;
+      }
+
       setError(
-        "This learning material does not have a valid resource ID."
+        "This material has not been given an accessible file or lesson content yet."
       );
-      return;
-    }
-
-    const type = getLessonType(lesson);
-    const url = getLessonUrl(lesson);
-
-    // Videos retain their existing viewer.
-    if (type === "video") {
-      navigate(`/video/${encodeURIComponent(id)}`);
-      return;
-    }
-
-    // Teaching Studio presentations open in the student slide viewer.
-    if (type === "presentation") {
-      navigate(
-        `/academy/student/slides/${encodeURIComponent(id)}`,
-        {
-          state: {
-            resource: lesson,
-          },
-        }
-      );
-      return;
-    }
-
-    // Interactive lessons and activities.
-    const hasLessonContent = Boolean(
-      lesson?.content ||
-      lesson?.description ||
-      lesson?.questions ||
-      lesson?.activities ||
-      lesson?.sections ||
-      lesson?.slides
-    );
-
-    if (
-      [
-        "questions",
-        "game",
-        "challenge",
-        "assignment",
-        "reading",
-      ].includes(type) &&
-      hasLessonContent
-    ) {
-      navigate(
-        `/academy/student/lessons/${encodeURIComponent(id)}`
-      );
-      return;
-    }
-
-    // Other file resources can still open externally.
-    if (url) {
-      window.open(url, "_blank", "noopener,noreferrer");
-      return;
-    }
-
-    if (hasLessonContent) {
-      navigate(
-        `/academy/student/lessons/${encodeURIComponent(id)}`
-      );
-      return;
-    }
-
-    setError(
-      "This material has not been given an accessible file or lesson content yet."
-    );
-  },
-  [navigate]
-);
+    },
+    [navigate]
+  );
 
   /* ==========================================================
      RESET SEARCH AND FILTERS
@@ -1799,9 +2051,7 @@ const openLesson = useCallback(
     <div className="min-h-full bg-[#F7F8FC] text-slate-900">
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
 
-        {/* ==================================================
-            PAGE HEADER
-        ================================================== */}
+        {/* PAGE HEADER */}
 
         <PageHeading
           eyebrow="Student learning centre"
@@ -1822,9 +2072,7 @@ const openLesson = useCallback(
           </button>
         </PageHeading>
 
-        {/* ==================================================
-            STUDENT CLASS DETAILS
-        ================================================== */}
+        {/* STUDENT CLASS DETAILS */}
 
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-center gap-3">
@@ -1857,9 +2105,7 @@ const openLesson = useCallback(
           </div>
         </div>
 
-        {/* ==================================================
-            ERROR MESSAGE
-        ================================================== */}
+        {/* ERROR MESSAGE */}
 
         {error && (
           <motion.div
@@ -1890,9 +2136,7 @@ const openLesson = useCallback(
           </motion.div>
         )}
 
-        {/* ==================================================
-            LEARNING OVERVIEW
-        ================================================== */}
+        {/* LEARNING OVERVIEW */}
 
         {currentView === "subjects" && (
           <motion.section
@@ -2004,9 +2248,7 @@ const openLesson = useCallback(
           </motion.section>
         )}
 
-        {/* ==================================================
-            CONTINUE LEARNING
-        ================================================== */}
+        {/* CONTINUE LEARNING */}
 
         {currentView === "subjects" && continueLearning && (
           <section className="mb-8">
@@ -2058,9 +2300,7 @@ const openLesson = useCallback(
           </section>
         )}
 
-        {/* ==================================================
-            BREADCRUMB NAVIGATION
-        ================================================== */}
+        {/* BREADCRUMB NAVIGATION */}
 
         {currentView !== "subjects" && (
           <div className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-sm">
@@ -2098,9 +2338,7 @@ const openLesson = useCallback(
           </div>
         )}
 
-        {/* ==================================================
-            SEARCH
-        ================================================== */}
+        {/* SEARCH */}
 
         <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="relative">
@@ -2135,11 +2373,12 @@ const openLesson = useCallback(
           </div>
         </section>
 
-        {/* ==================================================
-            SUBJECTS VIEW
-        ================================================== */}
+        {/* MAIN VIEWS */}
 
         <AnimatePresence mode="wait">
+
+          {/* SUBJECTS VIEW */}
+
           {currentView === "subjects" && (
             <motion.section
               key="subjects"
@@ -2201,9 +2440,7 @@ const openLesson = useCallback(
             </motion.section>
           )}
 
-          {/* ==================================================
-              TOPICS VIEW
-          ================================================== */}
+          {/* TOPICS VIEW */}
 
           {currentView === "topics" && (
             <motion.section
@@ -2273,9 +2510,7 @@ const openLesson = useCallback(
             </motion.section>
           )}
 
-          {/* ==================================================
-              TOPIC DETAIL VIEW
-          ================================================== */}
+          {/* TOPIC DETAIL VIEW */}
 
           {currentView === "topic" && (
             <motion.section
@@ -2505,8 +2740,7 @@ const openLesson = useCallback(
                   {filteredTopicResources.map((lesson, index) => (
                     <MaterialCard
                       key={
-                        getResourceId(lesson) ||
-                        `${getLessonTitle(lesson)}-${index}`
+                        `${getResourceTypeKey(lesson)}-${getResourceId(lesson) || index}`
                       }
                       lesson={lesson}
                       onOpen={openLesson}
@@ -2542,9 +2776,7 @@ const openLesson = useCallback(
           )}
         </AnimatePresence>
 
-        {/* ==================================================
-            FOOTER
-        ================================================== */}
+        {/* FOOTER */}
 
         <div className="mt-10 flex flex-col items-center justify-center gap-2 border-t border-slate-200 py-6 text-center">
           <div className="flex items-center gap-2 text-blue-700">

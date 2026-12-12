@@ -5,7 +5,6 @@ import {
   LayoutDashboard,
   ClipboardList,
   Presentation,
-  Library,
   Video,
   Users,
   ClipboardCheck,
@@ -21,14 +20,9 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  FileText,
-  BookOpenText,
-  NotebookPen,
-  Gamepad2,
-  Trophy,
-  Link2,
-  FileQuestion,
   FolderOpen,
+  BookOpen,
+  BookPlus,
 } from "lucide-react";
 
 import { useLocation, useNavigate } from "react-router-dom";
@@ -55,6 +49,7 @@ const menuItems = [
     icon: LayoutDashboard,
     path: "/academy/tutor",
   },
+
   {
     id: "classes",
     label: "My Classes",
@@ -74,11 +69,17 @@ const menuItems = [
       },
     ],
   },
+
+  // ==========================================================
+  // TEACHING STUDIO
+  // All teaching materials will be managed inside lessons.
+  // ==========================================================
+
   {
     id: "teaching-studio",
     label: "Teaching Studio",
     icon: Presentation,
-    description: "Create and manage teaching content",
+    description: "Manage lessons and teaching content",
     children: [
       {
         label: "Studio Overview",
@@ -86,61 +87,18 @@ const menuItems = [
         icon: FolderOpen,
       },
       {
-        label: "Slides",
-        path: "/academy/tutor/teaching-studio/slides",
-        icon: Presentation,
-        count: 0,
+        label: "My Lessons",
+        path: "/academy/tutor/lessons",
+        icon: BookOpen,
       },
       {
-        label: "PDFs",
-        path: "/academy/tutor/teaching-studio/pdfs",
-        icon: FileText,
-        count: 0,
-      },
-      {
-        label: "Study Notes",
-        path: "/academy/tutor/teaching-studio/study-notes",
-        icon: NotebookPen,
-        count: 0,
-      },
-      {
-        label: "Questions",
-        path: "/academy/tutor/teaching-studio/questions",
-        icon: FileQuestion,
-        count: 0,
-      },
-      {
-        label: "Games",
-        path: "/academy/tutor/teaching-studio/games",
-        icon: Gamepad2,
-        count: 0,
-      },
-      {
-        label: "Challenges",
-        path: "/academy/tutor/teaching-studio/challenges",
-        icon: Trophy,
-        count: 0,
-      },
-      {
-        label: "Assignments",
-        path: "/academy/tutor/teaching-studio/assignments",
-        icon: ClipboardCheck,
-        count: 0,
-      },
-      {
-        label: "Documents",
-        path: "/academy/tutor/teaching-studio/documents",
-        icon: BookOpenText,
-        count: 0,
-      },
-      {
-        label: "Links",
-        path: "/academy/tutor/teaching-studio/links",
-        icon: Link2,
-        count: 0,
+        label: "Create Lesson",
+        path: "/academy/tutor/lessons/create",
+        icon: BookPlus,
       },
     ],
   },
+
   {
     id: "tasks",
     label: "Tasks",
@@ -160,6 +118,7 @@ const menuItems = [
       },
     ],
   },
+
   {
     id: "assignments",
     label: "Assignments",
@@ -179,32 +138,7 @@ const menuItems = [
       },
     ],
   },
-  {
-    id: "lessons",
-    label: "Lessons",
-    icon: Presentation,
-    children: [
-      {
-        label: "Lesson Plans",
-        path: "/academy/tutor/lessons",
-      },
-      {
-        label: "Create Lesson",
-        path: "/academy/tutor/lessons/create",
-      },
-    ],
-  },
-  {
-    id: "materials",
-    label: "Materials",
-    icon: Library,
-    children: [
-      {
-        label: "My Materials",
-        path: "/academy/tutor/materials",
-      },
-    ],
-  },
+
   {
     id: "live-classes",
     label: "Live Classes",
@@ -224,18 +158,21 @@ const menuItems = [
       },
     ],
   },
+
   {
     id: "attendance",
     label: "Attendance",
     icon: Users,
     path: "/academy/tutor/attendance",
   },
+
   {
     id: "calendar",
     label: "Calendar",
     icon: CalendarDays,
     path: "/academy/tutor/calendar",
   },
+
   {
     id: "messages",
     label: "Messages",
@@ -361,9 +298,9 @@ export default function TutorSidebar({
     getImageUrl(getProfileImage(initialTutor))
   );
 
-  // ============================================================
+  // ==========================================================
   // SYNC TUTOR PROP
-  // ============================================================
+  // ==========================================================
 
   useEffect(() => {
     if (initialTutor) {
@@ -380,9 +317,9 @@ export default function TutorSidebar({
     }
   }, [initialTutor]);
 
-  // ============================================================
+  // ==========================================================
   // LOAD TUTOR PROFILE
-  // ============================================================
+  // ==========================================================
 
   useEffect(() => {
     let cancelled = false;
@@ -465,9 +402,9 @@ export default function TutorSidebar({
     };
   }, []);
 
-  // ============================================================
+  // ==========================================================
   // PROFILE IMAGE UPDATES
-  // ============================================================
+  // ==========================================================
 
   useEffect(() => {
     const handleProfileImageUpdate = (event) => {
@@ -494,9 +431,9 @@ export default function TutorSidebar({
     };
   }, []);
 
-  // ============================================================
+  // ==========================================================
   // ACTIVE ROUTE MANAGEMENT
-  // ============================================================
+  // ==========================================================
 
   function isPathActive(path) {
     if (!path) return false;
@@ -534,9 +471,9 @@ export default function TutorSidebar({
     }));
   }, [location.pathname, activePath]);
 
-  // ============================================================
+  // ==========================================================
   // NAVIGATION
-  // ============================================================
+  // ==========================================================
 
   const closeMobileSidebar = () => {
     setIsMobileOpen(false);
@@ -558,9 +495,9 @@ export default function TutorSidebar({
     }));
   };
 
-  // ============================================================
+  // ==========================================================
   // SIGN OUT
-  // ============================================================
+  // ==========================================================
 
   const handleSignOut = () => {
     [
@@ -578,9 +515,9 @@ export default function TutorSidebar({
     });
   };
 
-  // ============================================================
+  // ==========================================================
   // TUTOR DETAILS
-  // ============================================================
+  // ==========================================================
 
   const tutorName =
     tutor?.name ||
@@ -613,9 +550,9 @@ export default function TutorSidebar({
     .join("")
     .toUpperCase();
 
-  // ============================================================
+  // ==========================================================
   // SIDEBAR CONTENT
-  // ============================================================
+  // ==========================================================
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#edf3f9] text-[#263b53]">
@@ -810,18 +747,6 @@ export default function TutorSidebar({
                               {child.label}
                             </span>
                           </span>
-
-                          {typeof child.count === "number" && (
-                            <span
-                              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                                childActive
-                                  ? "bg-blue-100 text-blue-700"
-                                  : "bg-slate-100 text-slate-500"
-                              }`}
-                            >
-                              {child.count}
-                            </span>
-                          )}
                         </button>
                       );
                     })}
@@ -908,9 +833,9 @@ export default function TutorSidebar({
     </div>
   );
 
-  // ============================================================
-  // RESPONSIVE SIDEBAR + SHARED DESKTOP TOGGLE
-  // ============================================================
+  // ==========================================================
+  // RESPONSIVE SIDEBAR
+  // ==========================================================
 
   return (
     <>

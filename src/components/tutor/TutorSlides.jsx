@@ -1,3 +1,4 @@
+
 import React, {
   useCallback,
   useEffect,
@@ -40,15 +41,29 @@ import {
   Maximize2,
   Pencil,
   Edit3,
+  Send,
+  Loader2,
+  Cloud,
 } from "lucide-react";
 
+/* ============================================================
+   API CONFIGURATION
+============================================================ */
+
 const STORAGE_KEY = "scholiqen_tutor_slides_v1";
-const API_BASE =
+
+const API_BASE = (
   import.meta.env.VITE_API_URL ||
   import.meta.env.VITE_API_BASE_URL ||
-  "";
+  "http://localhost:5000"
+)
+  .trim()
+  .replace(/\/+$/, "")
+  .replace(/\/api$/, "");
 
 const SLIDES_API = `${API_BASE}/api/academy`;
+
+console.log("Scholiqen Slides API:", SLIDES_API);
 
 const getAcademyToken = () =>
   localStorage.getItem("scholiqen_academy_token") ||
@@ -58,14 +73,149 @@ const getAcademyToken = () =>
   localStorage.getItem("token") ||
   "";
 
-const getAuthHeaders = () => {
+const getAuthHeaders = (hasBody = false) => {
   const token = getAcademyToken();
 
   return {
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    Accept: "application/json",
+    ...(hasBody ? { "Content-Type": "application/json" } : {}),
+    ...(token
+      ? {
+          Authorization: `Bearer ${token}`,
+          "x-academy-token": token,
+        }
+      : {}),
   };
 };
+
+const isServerId = (id) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    String(id || "")
+  );
+
+const readApiData = (data) => {
+  if (Array.isArray(data)) return data;
+
+  return (
+    data?.presentations ||
+    data?.slides ||
+    data?.presentation ||
+    data?.data?.presentations ||
+    data?.data?.slides ||
+    data?.data?.presentation ||
+    data?.data ||
+    []
+  );
+};
+
+const getReturnedPresentation = (response) => {
+  const candidates = [
+    response?.presentation,
+    response?.slide,
+    response?.data?.presentation,
+    response?.data?.slide,
+    response?.data,
+    response,
+  ];
+
+  return (
+    candidates.find(
+      (item) =>
+        item &&
+        typeof item === "object" &&
+        !Array.isArray(item) &&
+        item.id !== undefined &&
+        item.id !== null
+    ) || null
+  );
+};
+
+
+const apiRequest = async (url, options = {}) => {
+  let response;
+
+  const method = String(options.method || "GET").toUpperCase();
+
+  const headers = {
+    ...getAuthHeaders(Boolean(options.body)),
+    ...(options.headers || {}),
+  };
+
+  console.log("Scholiqen API request:", {
+    method,
+    url,
+  });
+
+  try {
+    response = await fetch(url, {
+      ...options,
+      method,
+      credentials: "include",
+      headers,
+    });
+  } catch (error) {
+    console.error("Scholiqen network connection error:", {
+      url,
+      method,
+      error,
+    });
+
+    throw new Error(
+      `Cannot connect to the backend at ${url}. Check that your backend is running, the API URL is correct, and CORS allows your frontend. Browser error: ${error.message}`
+    );
+  }
+
+  const responseText = await response.text();
+
+  let data = {};
+
+  if (responseText) {
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      console.error("Invalid backend response:", {
+        status: response.status,
+        responseText,
+      });
+
+      throw new Error(
+        `The backend returned an invalid response. HTTP ${response.status}.`
+      );
+    }
+  }
+
+  console.log("Scholiqen API response:", {
+    url,
+    status: response.status,
+    data,
+  });
+
+  if (!response.ok) {
+    const message =
+      data.message ||
+      data.error ||
+      data.details ||
+      data.detail ||
+      `Request failed with status ${response.status}`;
+
+    throw new Error(message);
+  }
+
+  if (data?.success === false) {
+    throw new Error(
+      data.message ||
+        data.error ||
+        "The server rejected the request."
+    );
+  }
+
+  return data;
+};
+
+/* ============================================================
+   THEMES
+============================================================ */
+
 const themes = [
   {
     id: "blue",
@@ -164,25 +314,29 @@ const createPresentation = () => ({
   className: "",
   topic: "",
   theme: "blue",
+  status: "draft",
+  _serverSaved: false,
   slides: [createSlide(1)],
   updatedAt: new Date().toISOString(),
 });
 
 function normalizePresentation(item) {
-  const slides = Array.isArray(item.slides) ? item.slides : [];
+  const slides = Array.isArray(item?.slides) ? item.slides : [];
 
   return {
     ...item,
-    title: item.title || "My Presentation",
-    subject: item.subject || "",
-    className: item.className || "",
-    topic: item.topic || "",
-    theme: item.theme || "blue",
-
+    id: item?.id ?? makeId(),
+    title: item?.title || "My Presentation",
+    subject: item?.subject || "",
+    className: item?.className || item?.grade || "",
+    topic: item?.topic || "",
+    theme: item?.theme || "blue",
+    status: item?.status || "draft",
     slides: slides.map((slide, index) => {
       if (Array.isArray(slide.elements)) {
         return {
           ...slide,
+          id: slide.id || makeId(),
           elements: slide.elements.map((element) => ({
             ...element,
             id: element.id || makeId(),
@@ -201,7 +355,6 @@ function normalizePresentation(item) {
           fontSize: 40,
           bold: true,
         }),
-
         createElement("text", {
           x: 8,
           y: 48,
@@ -227,6 +380,7 @@ function normalizePresentation(item) {
 
       return {
         ...slide,
+        id: slide.id || makeId(),
         elements,
       };
     }),
@@ -240,7 +394,13 @@ function readSavedPresentations() {
     );
 
     return Array.isArray(saved)
-      ? saved.map(normalizePresentation)
+      ? saved.map((item) => ({
+          ...normalizePresentation(item),
+          _serverSaved:
+            item?._serverSaved === true ||
+            item?.localBackup === false ||
+            isServerId(item?.id),
+        }))
       : [];
   } catch (error) {
     console.error("Unable to read presentations:", error);
@@ -297,13 +457,10 @@ function SlidePreview({
           height: `${element.h}%`,
           color: element.color || "#ffffff",
           fontFamily: element.fontFamily || "Arial",
-
-          // Font size now scales against the slide container.
           fontSize: `${Math.max(
             5,
             (Number(element.fontSize) || 20) / 10
           )}cqw`,
-
           fontWeight: element.bold ? 800 : 400,
           fontStyle: element.italic ? "italic" : "normal",
           textDecoration: element.underline ? "underline" : "none",
@@ -348,9 +505,7 @@ function SlidePreview({
                 alt=""
                 draggable={false}
                 className="pointer-events-none h-full w-full"
-                style={{
-                  objectFit: element.fit || "cover",
-                }}
+                style={{ objectFit: element.fit || "cover" }}
               />
             )}
 
@@ -358,27 +513,22 @@ function SlidePreview({
               <div
                 className="h-full w-full"
                 style={{
-                  width: "100%",
-                  height: "100%",
                   background:
                     element.shape === "line"
                       ? "transparent"
                       : element.fill || "#2563eb",
-
                   borderRadius:
                     element.shape === "circle"
                       ? "50%"
                       : element.shape === "line"
                       ? "0"
                       : "3px",
-
                   border:
                     element.shape === "line"
                       ? "none"
                       : `${element.strokeWidth || 0}px solid ${
                           element.stroke || "transparent"
                         }`,
-
                   position: "relative",
                 }}
               >
@@ -419,9 +569,7 @@ function SlidePreview({
       {interactive && elements.length === 0 && (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-white/60">
           <Layers size={35} />
-
           <p className="mt-3 text-sm">Your slide is empty</p>
-
           <p className="mt-1 text-xs">
             Add text, images or shapes from the toolbar.
           </p>
@@ -453,9 +601,12 @@ export default function TutorSlides() {
   const [search, setSearch] = useState("");
   const [zoom, setZoom] = useState(100);
   const [renamingId, setRenamingId] = useState(null);
-
-  // Font-size draft prevents the input from resetting while typing.
   const [fontSizeDraft, setFontSizeDraft] = useState("28");
+
+  const [isLoadingSlides, setIsLoadingSlides] = useState(true);
+  const [isSavingSlides, setIsSavingSlides] = useState(false);
+  const [isPublishingSlides, setIsPublishingSlides] = useState(false);
+  const [serverConnected, setServerConnected] = useState(false);
 
   const imageInputRef = useRef(null);
   const canvasRef = useRef(null);
@@ -495,7 +646,85 @@ export default function TutorSlides() {
     [presentations, search]
   );
 
-  // Keep font-size input synchronized with the selected object.
+  /* ============================================================
+     LOAD PRESENTATIONS FROM BACKEND
+  ============================================================ */
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadPresentations = async () => {
+      setIsLoadingSlides(true);
+
+      const token = getAcademyToken();
+
+      if (!token) {
+        setIsLoadingSlides(false);
+        setNotice("Tutor login token not found. Please log in again.");
+        return;
+      }
+
+      try {
+        const response = await apiRequest(
+          `${SLIDES_API}/tutor/slides`
+        );
+
+        const serverItems = readApiData(response);
+
+        if (!Array.isArray(serverItems)) {
+          throw new Error("The server returned an invalid slides list.");
+        }
+
+        const serverPresentations = serverItems.map((item) => ({
+          ...normalizePresentation(item),
+          _serverSaved: true,
+          localBackup: false,
+        }));
+
+        if (cancelled) return;
+
+        const localPresentations = readSavedPresentations();
+
+        const serverIds = new Set(
+          serverPresentations.map((item) => String(item.id))
+        );
+
+        const unsyncedLocal = localPresentations.filter(
+          (item) =>
+            item._serverSaved !== true &&
+            !isServerId(item.id) &&
+            !serverIds.has(String(item.id))
+        );
+
+        const merged = [
+          ...serverPresentations,
+          ...unsyncedLocal,
+        ];
+
+        setPresentations(merged);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        setServerConnected(true);
+      } catch (error) {
+        console.error("Unable to load tutor slides:", error);
+
+        if (!cancelled) {
+          setServerConnected(false);
+          setNotice(
+            `Could not load slides from your account: ${error.message}`
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoadingSlides(false);
+      }
+    };
+
+    loadPresentations();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     if (selectedElement?.type === "text") {
       setFontSizeDraft(
@@ -504,7 +733,6 @@ export default function TutorSlides() {
     }
   }, [selectedElementId, selectedElement?.fontSize]);
 
-  // Save dashboard data locally.
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -512,17 +740,21 @@ export default function TutorSlides() {
         JSON.stringify(presentations)
       );
     } catch (error) {
-      console.error("Unable to save presentations:", error);
+      console.error("Unable to save local presentations:", error);
     }
   }, [presentations]);
 
   useEffect(() => {
     if (!notice) return;
 
-    const timeout = setTimeout(() => setNotice(""), 3000);
+    const timeout = setTimeout(() => setNotice(""), 5500);
 
     return () => clearTimeout(timeout);
   }, [notice]);
+
+  /* ============================================================
+     UPDATE HELPERS
+  ============================================================ */
 
   const updatePresentation = useCallback((updates) => {
     setPresentation((previous) => {
@@ -546,7 +778,6 @@ export default function TutorSlides() {
         return {
           ...previous,
           updatedAt: new Date().toISOString(),
-
           slides: previous.slides.map((slide) =>
             slide.id === activeSlideId
               ? { ...slide, ...updates }
@@ -568,13 +799,11 @@ export default function TutorSlides() {
         return {
           ...previous,
           updatedAt: new Date().toISOString(),
-
           slides: previous.slides.map((slide) => {
             if (slide.id !== activeSlideId) return slide;
 
             return {
               ...slide,
-
               elements: (slide.elements || []).map((element) =>
                 element.id === elementId
                   ? { ...element, ...updates }
@@ -587,6 +816,10 @@ export default function TutorSlides() {
     },
     [activeSlideId]
   );
+
+  /* ============================================================
+     OPEN PRESENTATIONS
+  ============================================================ */
 
   const openNewPresentation = () => {
     const next = createPresentation();
@@ -605,41 +838,359 @@ export default function TutorSlides() {
     setShowPreview(false);
   };
 
-  const saveDraft = () => {
-    if (!presentation) return;
+  /* ============================================================
+     SAVE PRESENTATION TO BACKEND
+  ============================================================ */
 
-    const cleaned = {
-      ...presentation,
-      title: presentation.title.trim() || "My Presentation",
-      updatedAt: new Date().toISOString(),
+const saveDraft = async ({ throwOnError = false } = {}) => {
+  if (!presentation) {
+    const error = new Error("No presentation is currently open.");
+    if (throwOnError) throw error;
+    setNotice(error.message);
+    return null;
+  }
+
+  if (isSavingSlides) {
+    const error = new Error("A save operation is already in progress.");
+    if (throwOnError) throw error;
+    setNotice(error.message);
+    return null;
+  }
+
+  const token = getAcademyToken();
+
+  if (!token) {
+    const error = new Error("Your login session is missing. Please log in again.");
+    if (throwOnError) throw error;
+    setNotice(error.message);
+    return null;
+  }
+
+  // Always obtain a usable title before constructing the request.
+  const presentationTitle = String(
+    presentation.title ?? ""
+  ).trim() || "My Presentation";
+
+  const cleaned = normalizePresentation({
+    ...presentation,
+    title: presentationTitle,
+    subject: String(presentation.subject ?? "").trim(),
+    className: String(
+      presentation.className ?? presentation.grade ?? ""
+    ).trim(),
+    topic: String(presentation.topic ?? "").trim(),
+    updatedAt: new Date().toISOString(),
+  });
+
+  if (!cleaned.title) {
+    const error = new Error("Enter a presentation title before saving.");
+    if (throwOnError) throw error;
+    setNotice(error.message);
+    return null;
+  }
+
+  if (!cleaned.subject) {
+    const error = new Error("Enter the subject before saving this presentation.");
+    if (throwOnError) throw error;
+    setNotice(error.message);
+    return null;
+  }
+
+  if (!cleaned.className) {
+    const error = new Error("Enter the class or grade before saving.");
+    if (throwOnError) throw error;
+    setNotice(error.message);
+    return null;
+  }
+
+  if (!Array.isArray(cleaned.slides) || cleaned.slides.length === 0) {
+    const error = new Error("Add at least one slide before saving.");
+    if (throwOnError) throw error;
+    setNotice(error.message);
+    return null;
+  }
+
+  setIsSavingSlides(true);
+
+  try {
+    // The backend validates req.body.title directly.
+    const payload = {
+      title: cleaned.title,
+      presentationTitle: cleaned.title,
+      subject: cleaned.subject,
+      grade: cleaned.className,
+      className: cleaned.className,
+      topic: cleaned.topic,
+      theme: cleaned.theme,
+      slides: cleaned.slides,
     };
 
-    try {
-      const next = [
-        cleaned,
-        ...presentations.filter(
-          (item) => item.id !== cleaned.id
-        ),
-      ];
+    const isExisting =
+      cleaned._serverSaved === true || isServerId(cleaned.id);
 
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    const url = isExisting
+      ? `${SLIDES_API}/tutor/slides/${encodeURIComponent(cleaned.id)}`
+      : `${SLIDES_API}/tutor/slides`;
 
-      setPresentations(next);
-      setPresentation(cleaned);
-      setNotice("Presentation saved on this device.");
-    } catch (error) {
-      console.error("Unable to save presentation:", error);
+    const method = isExisting ? "PUT" : "POST";
 
-      setNotice(
-        "Unable to save. Your browser storage may be full. Try removing large images."
+    console.log("SCHOLIQEN PRESENTATION SAVE:", {
+      method,
+      url,
+      title: payload.title,
+      subject: payload.subject,
+      grade: payload.grade,
+      slideCount: payload.slides.length,
+      payload,
+    });
+
+    const response = await apiRequest(url, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    console.log("SCHOLIQEN SAVE RESPONSE:", response);
+
+    const returned = getReturnedPresentation(response);
+
+    if (!returned || returned.id === undefined || returned.id === null) {
+      throw new Error(
+        "The backend did not return a saved presentation ID. Check the backend POST/PUT response."
       );
     }
-  };
+
+    const serverId = String(returned.id).trim();
+
+    if (!serverId) {
+      throw new Error("The backend returned an invalid presentation ID.");
+    }
+
+    const saved = normalizePresentation({
+      ...cleaned,
+      ...returned,
+      id: serverId,
+      title: String(returned.title || cleaned.title).trim(),
+      subject: returned.subject || cleaned.subject,
+      className:
+        returned.className ||
+        returned.grade ||
+        cleaned.className,
+      grade:
+        returned.grade ||
+        returned.className ||
+        cleaned.className,
+      topic: returned.topic ?? cleaned.topic,
+      theme: returned.theme || cleaned.theme,
+      slides:
+        Array.isArray(returned.slides) && returned.slides.length
+          ? returned.slides
+          : cleaned.slides,
+      status: returned.status || "draft",
+      _serverSaved: true,
+      localBackup: false,
+    });
+
+    setPresentation(saved);
+
+    setPresentations((previous) => [
+      saved,
+      ...previous.filter(
+        (item) => String(item.id) !== serverId
+      ),
+    ]);
+
+    setServerConnected(true);
+
+    setNotice("Presentation successfully saved to your Scholiqen account.");
+
+    return saved;
+  } catch (error) {
+    console.error("Unable to save presentation:", error);
+
+    const localCopy = {
+      ...cleaned,
+      _serverSaved: false,
+      localBackup: true,
+    };
+
+    setPresentations((previous) => [
+      localCopy,
+      ...previous.filter(
+        (item) => String(item.id) !== String(localCopy.id)
+      ),
+    ]);
+
+    setServerConnected(false);
+
+    setNotice(
+      `Server save failed: ${error.message}. Your local backup has been kept.`
+    );
+
+    if (throwOnError) {
+      throw error;
+    }
+
+    return null;
+  } finally {
+    setIsSavingSlides(false);
+  }
+};
+
+  /* ============================================================
+     PUBLISH PRESENTATION TO STUDENTS
+  ============================================================ */
+
+const publishPresentation = async () => {
+  if (!presentation || isPublishingSlides) return;
+
+  const title = String(presentation.title ?? "").trim();
+
+  if (!title) {
+    setNotice("Enter a presentation title before publishing.");
+    return;
+  }
+
+  if (!String(presentation.subject ?? "").trim()) {
+    setNotice("Enter the subject before publishing.");
+    return;
+  }
+
+  if (
+    !String(
+      presentation.className ?? presentation.grade ?? ""
+    ).trim()
+  ) {
+    setNotice("Enter the class or grade before publishing.");
+    return;
+  }
+
+  if (!presentation.slides?.length) {
+    setNotice("Add at least one slide before publishing.");
+    return;
+  }
+
+  setIsPublishingSlides(true);
+
+  try {
+    // Save the latest version first.
+    const saved = await saveDraft({ throwOnError: true });
+
+    if (
+      !saved ||
+      saved._serverSaved !== true ||
+      !saved.id
+    ) {
+      throw new Error(
+        "The presentation was not confirmed as saved on the server."
+      );
+    }
+    const currentTitle = String(
+  presentation.title ||
+  presentation.presentationTitle ||
+  title ||
+  ""
+).trim();
+
+console.log("SLIDE TITLE DEBUG:", {
+  presentationTitle: presentation.title,
+  alternativeTitle: presentation.presentationTitle,
+  titleVariable: title,
+  finalTitle: currentTitle,
+});
+
+    const serverId = String(saved.id);
+
+    // Send title and presentation data with the publish request too.
+    const publishPayload = {
+      title: currentTitle,
+      presentationTitle: currentTitle,
+      subject: saved.subject,
+      grade: saved.className || saved.grade,
+      className: saved.className || saved.grade,
+      topic: saved.topic || "",
+      theme: saved.theme || "blue",
+      slides: saved.slides,
+    };
+
+    if (!publishPayload.title) {
+      throw new Error("The presentation title is missing.");
+    }
+
+    const publishUrl =
+      `${SLIDES_API}/tutor/slides/` +
+      `${encodeURIComponent(serverId)}/publish`;
+
+    console.log("SCHOLIQEN PRESENTATION PUBLISH:", {
+      url: publishUrl,
+      presentationId: serverId,
+      title: publishPayload.title,
+      payload: publishPayload,
+    });
+
+    const response = await apiRequest(publishUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(publishPayload),
+    });
+
+    console.log("SCHOLIQEN PUBLISH RESPONSE:", response);
+
+    const returned = getReturnedPresentation(response);
+
+    const published = normalizePresentation({
+      ...saved,
+      ...(returned || {}),
+      id: serverId,
+      title: returned?.title || publishPayload.title,
+      subject: returned?.subject || saved.subject,
+      className:
+        returned?.className ||
+        returned?.grade ||
+        saved.className,
+      slides:
+        Array.isArray(returned?.slides) && returned.slides.length
+          ? returned.slides
+          : saved.slides,
+      status: returned?.status || "published",
+      _serverSaved: true,
+      localBackup: false,
+    });
+
+    setPresentation(published);
+
+    setPresentations((previous) => [
+      published,
+      ...previous.filter(
+        (item) => String(item.id) !== serverId
+      ),
+    ]);
+
+    setServerConnected(true);
+
+    setNotice(
+      "Presentation published successfully. Students can now access it."
+    );
+  } catch (error) {
+    console.error("Unable to publish presentation:", error);
+
+    setNotice(`Publishing failed: ${error.message}`);
+  } finally {
+    setIsPublishingSlides(false);
+  }
+};
+  /* ============================================================
+     RENAME AND DELETE PRESENTATIONS
+  ============================================================ */
 
   const renamePresentation = (id, title) => {
     setPresentations((previous) =>
       previous.map((item) =>
-        item.id === id
+        String(item.id) === String(id)
           ? {
               ...item,
               title,
@@ -650,16 +1201,69 @@ export default function TutorSlides() {
     );
 
     setPresentation((previous) =>
-      previous?.id === id
+      previous && String(previous.id) === String(id)
         ? { ...previous, title }
         : previous
     );
   };
 
+  const deletePresentation = async (id) => {
+    if (
+      !window.confirm(
+        "Delete this presentation from your account?"
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const itemToDelete = presentations.find(
+        (item) => String(item.id) === String(id)
+      );
+
+      if (itemToDelete?._serverSaved || isServerId(id)) {
+        await apiRequest(
+          `${SLIDES_API}/tutor/slides/${encodeURIComponent(id)}`,
+          {
+            method: "DELETE",
+          }
+        );
+      }
+
+      setPresentations((previous) =>
+        previous.filter(
+          (item) => String(item.id) !== String(id)
+        )
+      );
+
+      if (
+        presentation &&
+        String(presentation.id) === String(id)
+      ) {
+        setPresentation(null);
+        setActiveSlideId(null);
+      }
+
+      setNotice("Presentation deleted.");
+    } catch (error) {
+      console.error("Unable to delete presentation:", error);
+
+      setNotice(
+        `Unable to delete presentation: ${error.message}`
+      );
+    }
+  };
+
+  /* ============================================================
+     SLIDE MANAGEMENT
+  ============================================================ */
+
   const addSlide = () => {
     if (!presentation) return;
 
-    const next = createSlide(presentation.slides.length + 1);
+    const next = createSlide(
+      presentation.slides.length + 1
+    );
 
     updatePresentation({
       slides: [...presentation.slides, next],
@@ -675,11 +1279,12 @@ export default function TutorSlides() {
     const duplicate = {
       ...activeSlide,
       id: makeId(),
-
-      elements: (activeSlide.elements || []).map((element) => ({
-        ...element,
-        id: makeId(),
-      })),
+      elements: (activeSlide.elements || []).map(
+        (element) => ({
+          ...element,
+          id: makeId(),
+        })
+      ),
     };
 
     const index = presentation.slides.findIndex(
@@ -742,23 +1347,9 @@ export default function TutorSlides() {
     updatePresentation({ slides });
   };
 
-  const deletePresentation = (id) => {
-    if (
-      !window.confirm(
-        "Delete this presentation from this device?"
-      )
-    ) {
-      return;
-    }
-
-    setPresentations((previous) =>
-      previous.filter((item) => item.id !== id)
-    );
-
-    if (presentation?.id === id) {
-      setPresentation(null);
-    }
-  };
+  /* ============================================================
+     ADD OBJECTS
+  ============================================================ */
 
   const addText = () => {
     if (!activeSlide) return;
@@ -838,7 +1429,6 @@ export default function TutorSlides() {
         return {
           ...previous,
           updatedAt: new Date().toISOString(),
-
           slides: previous.slides.map((slide) =>
             slide.id === activeSlideId
               ? {
@@ -857,16 +1447,16 @@ export default function TutorSlides() {
       setShowProperties(true);
     };
 
-    reader.onerror = () => {
+    reader.onerror = () =>
       setNotice("Unable to read this image.");
-    };
 
     reader.readAsDataURL(file);
-
     event.target.value = "";
   };
 
-  const deleteElement = (elementId = selectedElementId) => {
+  const deleteElement = (
+    elementId = selectedElementId
+  ) => {
     if (!elementId || !activeSlide) return;
 
     updateSlide({
@@ -965,7 +1555,11 @@ export default function TutorSlides() {
      DRAG AND RESIZE
   ============================================================ */
 
-  const startDrag = (event, element, mode = "move") => {
+  const startDrag = (
+    event,
+    element,
+    mode = "move"
+  ) => {
     if (event.button !== 0) return;
 
     event.preventDefault();
@@ -982,14 +1576,12 @@ export default function TutorSlides() {
       mode,
       startX: event.clientX,
       startY: event.clientY,
-
       original: {
         x: element.x,
         y: element.y,
         w: element.w,
         h: element.h,
       },
-
       canvasWidth: rect.width,
       canvasHeight: rect.height,
     };
@@ -1001,10 +1593,14 @@ export default function TutorSlides() {
     if (!drag) return;
 
     const dx =
-      ((event.clientX - drag.startX) / drag.canvasWidth) * 100;
+      ((event.clientX - drag.startX) /
+        drag.canvasWidth) *
+      100;
 
     const dy =
-      ((event.clientY - drag.startY) / drag.canvasHeight) * 100;
+      ((event.clientY - drag.startY) /
+        drag.canvasHeight) *
+      100;
 
     if (drag.mode === "resize") {
       updateElement(drag.id, {
@@ -1015,7 +1611,6 @@ export default function TutorSlides() {
             drag.original.w + dx
           )
         ),
-
         h: Math.max(
           3,
           Math.min(
@@ -1033,7 +1628,6 @@ export default function TutorSlides() {
             drag.original.x + dx
           )
         ),
-
         y: Math.max(
           0,
           Math.min(
@@ -1074,7 +1668,7 @@ export default function TutorSlides() {
   };
 
   /* ============================================================
-     FULL SCREEN PREVIEW
+     PREVIEW MODE
   ============================================================ */
 
   if (showPreview && presentation) {
@@ -1124,7 +1718,8 @@ export default function TutorSlides() {
           <button
             onClick={() => changePreview(1)}
             disabled={
-              previewIndex === presentation.slides.length - 1
+              previewIndex ===
+              presentation.slides.length - 1
             }
             className="rounded-xl bg-cyan-500 px-5 py-3 text-sm font-bold text-slate-950 disabled:opacity-30"
           >
@@ -1137,15 +1732,13 @@ export default function TutorSlides() {
   }
 
   /* ============================================================
-     SLIDE EDITOR
+     EDITOR MODE
   ============================================================ */
 
   if (presentation) {
     return (
       <div className="min-h-screen bg-[#edf1f6] text-slate-900">
-        {/* LIGHT EDITOR HEADER */}
-
-        <header className="sticky top-0 z-40 border-b border-slate-200 bg-white text-slate-900 shadow-sm">
+        <header className="sticky top-0 z-40 border-b border-slate-200 bg-white shadow-sm">
           <div className="flex min-h-[65px] flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -1154,7 +1747,7 @@ export default function TutorSlides() {
                   setActiveSlideId(null);
                   setSelectedElementId(null);
                 }}
-                className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-100"
+                className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
               >
                 <ArrowLeft size={19} />
               </button>
@@ -1167,7 +1760,7 @@ export default function TutorSlides() {
                       title: event.target.value,
                     })
                   }
-                  className="w-full max-w-[280px] bg-transparent text-sm font-bold text-slate-900 outline-none placeholder:text-slate-400 md:max-w-sm"
+                  className="w-full max-w-[280px] bg-transparent text-sm font-bold outline-none md:max-w-sm"
                   placeholder="Enter presentation name"
                 />
 
@@ -1180,7 +1773,7 @@ export default function TutorSlides() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => setShowThemes(true)}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               >
                 <Palette className="mr-1 inline" size={15} />
                 Themes
@@ -1188,7 +1781,7 @@ export default function TutorSlides() {
 
               <button
                 onClick={openPreview}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               >
                 <Eye className="mr-1 inline" size={15} />
                 Preview
@@ -1196,20 +1789,36 @@ export default function TutorSlides() {
 
               <button
                 onClick={saveDraft}
-                className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-blue-700"
+                disabled={isSavingSlides || isPublishingSlides}
+                className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-black text-white hover:bg-blue-700 disabled:opacity-60"
               >
-                <Save className="mr-1 inline" size={15} />
-                Save
+                {isSavingSlides ? (
+                  <Loader2 className="mr-1 inline animate-spin" size={15} />
+                ) : (
+                  <Save className="mr-1 inline" size={15} />
+                )}
+                {isSavingSlides ? "Saving..." : "Save"}
+              </button>
+
+              <button
+                onClick={publishPresentation}
+                disabled={isSavingSlides || isPublishingSlides}
+                className="rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {isPublishingSlides ? (
+                  <Loader2 className="mr-1 inline animate-spin" size={15} />
+                ) : (
+                  <Send className="mr-1 inline" size={15} />
+                )}
+                {isPublishingSlides ? "Publishing..." : "Publish"}
               </button>
             </div>
           </div>
 
-          {/* LIGHT TOOLBAR */}
-
           <div className="flex flex-wrap items-center gap-1 border-t border-slate-100 bg-slate-50 px-3 py-2">
             <button
               onClick={() => setSelectedElementId(null)}
-              className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-700"
+              className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white"
             >
               <MousePointer2 className="mr-1 inline" size={15} />
               Select
@@ -1217,7 +1826,7 @@ export default function TutorSlides() {
 
             <button
               onClick={addText}
-              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
             >
               <Type className="mr-1 inline" size={15} />
               Text box
@@ -1225,7 +1834,7 @@ export default function TutorSlides() {
 
             <button
               onClick={() => imageInputRef.current?.click()}
-              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
             >
               <ImagePlus className="mr-1 inline" size={15} />
               Image
@@ -1241,7 +1850,7 @@ export default function TutorSlides() {
 
             <button
               onClick={() => addShape("rectangle")}
-              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
             >
               <Square className="mr-1 inline" size={15} />
               Rectangle
@@ -1249,7 +1858,7 @@ export default function TutorSlides() {
 
             <button
               onClick={() => addShape("circle")}
-              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
             >
               <Circle className="mr-1 inline" size={15} />
               Circle
@@ -1257,7 +1866,7 @@ export default function TutorSlides() {
 
             <button
               onClick={() => addShape("line")}
-              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+              className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
             >
               <Minus className="mr-1 inline" size={15} />
               Line
@@ -1266,7 +1875,7 @@ export default function TutorSlides() {
             <button
               onClick={() => deleteElement()}
               disabled={!selectedElement}
-              className="rounded-lg px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
+              className="rounded-lg px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-30"
             >
               <Trash2 className="mr-1 inline" size={15} />
               Delete
@@ -1277,7 +1886,7 @@ export default function TutorSlides() {
                 onClick={() =>
                   setZoom((value) => Math.max(50, value - 10))
                 }
-                className="rounded-lg p-2 text-slate-600 transition hover:bg-slate-200"
+                className="rounded-lg p-2 text-slate-600 hover:bg-slate-200"
               >
                 <ZoomOut size={16} />
               </button>
@@ -1290,7 +1899,7 @@ export default function TutorSlides() {
                 onClick={() =>
                   setZoom((value) => Math.min(120, value + 10))
                 }
-                className="rounded-lg p-2 text-slate-600 transition hover:bg-slate-200"
+                className="rounded-lg p-2 text-slate-600 hover:bg-slate-200"
               >
                 <ZoomIn size={16} />
               </button>
@@ -1299,7 +1908,7 @@ export default function TutorSlides() {
                 onClick={() =>
                   setShowProperties((value) => !value)
                 }
-                className="rounded-lg p-2 text-slate-600 transition hover:bg-slate-200"
+                className="rounded-lg p-2 text-slate-600 hover:bg-slate-200"
                 title="Toggle properties"
               >
                 <PanelRight size={16} />
@@ -1315,15 +1924,12 @@ export default function TutorSlides() {
               : "lg:grid-cols-[190px_minmax(0,1fr)]"
           }`}
         >
-          {/* ==================================================
-              SLIDE LIST
-          ================================================== */}
+          {/* SLIDE LIST */}
 
           <aside className="border-r border-slate-200 bg-white p-3">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-black">Slides</h3>
-
                 <p className="text-[10px] text-slate-400">
                   {presentation.slides.length} slides
                 </p>
@@ -1331,7 +1937,7 @@ export default function TutorSlides() {
 
               <button
                 onClick={addSlide}
-                className="rounded-lg bg-blue-50 p-2 text-blue-700 transition hover:bg-blue-100"
+                className="rounded-lg bg-blue-50 p-2 text-blue-700 hover:bg-blue-100"
                 title="Add slide"
               >
                 <Plus size={17} />
@@ -1346,7 +1952,7 @@ export default function TutorSlides() {
                     setActiveSlideId(slide.id);
                     setSelectedElementId(null);
                   }}
-                  className={`min-w-[145px] rounded-xl border-2 p-1.5 text-left transition lg:min-w-0 ${
+                  className={`min-w-[145px] rounded-xl border-2 p-1.5 text-left lg:min-w-0 ${
                     activeSlideId === slide.id
                       ? "border-blue-500 bg-blue-50"
                       : "border-slate-200 hover:border-slate-300"
@@ -1375,9 +1981,7 @@ export default function TutorSlides() {
             </div>
           </aside>
 
-          {/* ==================================================
-              MAIN CANVAS
-          ================================================== */}
+          {/* MAIN CANVAS */}
 
           <main className="min-w-0 p-3 md:p-6">
             <div className="mx-auto max-w-[1200px]">
@@ -1388,8 +1992,7 @@ export default function TutorSlides() {
                   </h2>
 
                   <p className="text-[11px] text-slate-500">
-                    Select an object, drag it to move it, or use
-                    the corner handle to resize it.
+                    Select an object, drag it to move it, or use the corner handle to resize it.
                   </p>
                 </div>
 
@@ -1397,9 +2000,9 @@ export default function TutorSlides() {
                   <button
                     onClick={() => moveSlide(-1)}
                     disabled={
-                      presentation.slides[0].id === activeSlideId
+                      presentation.slides[0]?.id === activeSlideId
                     }
-                    className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                    className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                     title="Move slide up"
                   >
                     <ChevronUp size={16} />
@@ -1410,9 +2013,9 @@ export default function TutorSlides() {
                     disabled={
                       presentation.slides[
                         presentation.slides.length - 1
-                      ].id === activeSlideId
+                      ]?.id === activeSlideId
                     }
-                    className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                    className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                     title="Move slide down"
                   >
                     <ChevronDown size={16} />
@@ -1420,7 +2023,7 @@ export default function TutorSlides() {
 
                   <button
                     onClick={duplicateSlide}
-                    className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100"
+                    className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100"
                     title="Duplicate slide"
                   >
                     <Copy size={16} />
@@ -1428,7 +2031,7 @@ export default function TutorSlides() {
 
                   <button
                     onClick={deleteSlide}
-                    className="rounded-lg border border-red-100 bg-white p-2 text-red-500 transition hover:bg-red-50"
+                    className="rounded-lg border border-red-100 bg-white p-2 text-red-500 hover:bg-red-50"
                     title="Delete slide"
                   >
                     <Trash2 size={16} />
@@ -1455,9 +2058,9 @@ export default function TutorSlides() {
                     onResizePointerDown={(event, element) =>
                       startDrag(event, element, "resize")
                     }
-                    onCanvasPointerDown={() => {
-                      setSelectedElementId(null);
-                    }}
+                    onCanvasPointerDown={() =>
+                      setSelectedElementId(null)
+                    }
                     onCanvasPointerMove={handleCanvasPointerMove}
                     onCanvasPointerUp={stopDrag}
                   />
@@ -1475,7 +2078,7 @@ export default function TutorSlides() {
                     })
                   }
                   placeholder="Subject"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none transition focus:border-blue-400"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-blue-400"
                 />
 
                 <input
@@ -1486,7 +2089,7 @@ export default function TutorSlides() {
                     })
                   }
                   placeholder="Class / Grade"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none transition focus:border-blue-400"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-blue-400"
                 />
 
                 <input
@@ -1497,36 +2100,77 @@ export default function TutorSlides() {
                     })
                   }
                   placeholder="Topic"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none transition focus:border-blue-400"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-blue-400"
                 />
               </div>
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[10px] text-slate-500">
-                  16:9 presentation · {presentation.slides.length} slides
-                </p>
+                <div>
+                  <p className="text-[10px] text-slate-500">
+                    16:9 presentation · {presentation.slides.length} slides
+                  </p>
 
-                <button
-                  onClick={saveDraft}
-                  className="rounded-xl bg-[#12365d] px-5 py-3 text-xs font-black text-white transition hover:bg-[#194b7c]"
-                >
-                  <Save className="mr-2 inline" size={15} />
-                  Save presentation
-                </button>
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    Status: {presentation.status || "Draft"}
+                  </p>
+
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    {presentation._serverSaved
+                      ? "Saved to server"
+                      : "Not yet saved to server"}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={saveDraft}
+                    disabled={isSavingSlides || isPublishingSlides}
+                    className="rounded-xl bg-[#12365d] px-5 py-3 text-xs font-black text-white hover:bg-[#194b7c] disabled:opacity-60"
+                  >
+                    {isSavingSlides ? (
+                      <Loader2
+                        className="mr-2 inline animate-spin"
+                        size={15}
+                      />
+                    ) : (
+                      <Save className="mr-2 inline" size={15} />
+                    )}
+
+                    {isSavingSlides
+                      ? "Saving..."
+                      : "Save presentation"}
+                  </button>
+
+                  <button
+                    onClick={publishPresentation}
+                    disabled={isSavingSlides || isPublishingSlides}
+                    className="rounded-xl bg-emerald-600 px-5 py-3 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {isPublishingSlides ? (
+                      <Loader2
+                        className="mr-2 inline animate-spin"
+                        size={15}
+                      />
+                    ) : (
+                      <Send className="mr-2 inline" size={15} />
+                    )}
+
+                    {isPublishingSlides
+                      ? "Publishing..."
+                      : "Publish to students"}
+                  </button>
+                </div>
               </div>
             </div>
           </main>
 
-          {/* ==================================================
-              PROPERTIES PANEL
-          ================================================== */}
+          {/* PROPERTIES PANEL */}
 
           {showProperties && (
             <aside className="border-l border-slate-200 bg-white p-4">
               <div className="mb-5 flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-black">Properties</h3>
-
                   <p className="text-[10px] text-slate-400">
                     Format selected object
                   </p>
@@ -1534,7 +2178,7 @@ export default function TutorSlides() {
 
                 <button
                   onClick={() => setShowProperties(false)}
-                  className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100"
+                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
                 >
                   <X size={16} />
                 </button>
@@ -1552,14 +2196,11 @@ export default function TutorSlides() {
                   </p>
 
                   <p className="mt-1 text-[10px] leading-5 text-slate-400">
-                    Select a text box, image or shape on your slide
-                    to edit it.
+                    Select a text box, image or shape on your slide to edit it.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* TEXT SETTINGS */}
-
                   {selectedElement.type === "text" && (
                     <>
                       <div>
@@ -1578,15 +2219,9 @@ export default function TutorSlides() {
                           }
                           placeholder="Type your text here..."
                           spellCheck
-                          className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-800 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                          className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-800 outline-none focus:border-blue-400 focus:bg-white"
                         />
-
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          Changes appear on your slide as you type.
-                        </p>
                       </div>
-
-                      {/* FONT FAMILY */}
 
                       <div>
                         <label className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
@@ -1602,7 +2237,7 @@ export default function TutorSlides() {
                               fontFamily: event.target.value,
                             })
                           }
-                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-400"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
                         >
                           <option>Arial</option>
                           <option>Georgia</option>
@@ -1613,11 +2248,9 @@ export default function TutorSlides() {
                         </select>
                       </div>
 
-                      {/* FONT SIZE */}
-
                       <div>
                         <div className="mb-2 flex items-center justify-between">
-                          <label className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          <label className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
                             Font size
                           </label>
 
@@ -1643,7 +2276,7 @@ export default function TutorSlides() {
                               event.currentTarget.blur();
                             }
                           }}
-                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-400"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
                         />
 
                         <input
@@ -1663,14 +2296,7 @@ export default function TutorSlides() {
                           }
                           className="mt-3 w-full cursor-pointer accent-blue-600"
                         />
-
-                        <div className="mt-1 flex justify-between text-[9px] text-slate-400">
-                          <span>8px</span>
-                          <span>100px</span>
-                        </div>
                       </div>
-
-                      {/* TEXT STYLE */}
 
                       <div>
                         <label className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
@@ -1684,10 +2310,10 @@ export default function TutorSlides() {
                                 bold: !selectedElement.bold,
                               })
                             }
-                            className={`rounded-lg border p-2 transition ${
+                            className={`rounded-lg border p-2 ${
                               selectedElement.bold
                                 ? "border-blue-500 bg-blue-50 text-blue-700"
-                                : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                                : "border-slate-200 text-slate-600"
                             }`}
                             title="Bold"
                           >
@@ -1700,10 +2326,10 @@ export default function TutorSlides() {
                                 italic: !selectedElement.italic,
                               })
                             }
-                            className={`rounded-lg border p-2 transition ${
+                            className={`rounded-lg border p-2 ${
                               selectedElement.italic
                                 ? "border-blue-500 bg-blue-50 text-blue-700"
-                                : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                                : "border-slate-200 text-slate-600"
                             }`}
                             title="Italic"
                           >
@@ -1716,10 +2342,10 @@ export default function TutorSlides() {
                                 underline: !selectedElement.underline,
                               })
                             }
-                            className={`rounded-lg border p-2 transition ${
+                            className={`rounded-lg border p-2 ${
                               selectedElement.underline
                                 ? "border-blue-500 bg-blue-50 text-blue-700"
-                                : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                                : "border-slate-200 text-slate-600"
                             }`}
                             title="Underline"
                           >
@@ -1727,8 +2353,6 @@ export default function TutorSlides() {
                           </button>
                         </div>
                       </div>
-
-                      {/* ALIGNMENT */}
 
                       <div>
                         <label className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
@@ -1748,10 +2372,10 @@ export default function TutorSlides() {
                                   align,
                                 })
                               }
-                              className={`rounded-lg border p-2 transition ${
+                              className={`rounded-lg border p-2 ${
                                 selectedElement.align === align
                                   ? "border-blue-500 bg-blue-50 text-blue-700"
-                                  : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                                  : "border-slate-200 text-slate-600"
                               }`}
                             >
                               <Icon size={16} />
@@ -1760,8 +2384,6 @@ export default function TutorSlides() {
                         </div>
                       </div>
 
-                      {/* TEXT COLOUR */}
-
                       <div>
                         <label className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
                           Text colour
@@ -1769,7 +2391,9 @@ export default function TutorSlides() {
 
                         <input
                           type="color"
-                          value={selectedElement.color || "#ffffff"}
+                          value={
+                            selectedElement.color || "#ffffff"
+                          }
                           onChange={(event) =>
                             updateElement(selectedElement.id, {
                               color: event.target.value,
@@ -1781,17 +2405,11 @@ export default function TutorSlides() {
                     </>
                   )}
 
-                  {/* SHAPE SETTINGS */}
-
                   {selectedElement.type === "shape" && (
                     <>
                       <div>
                         <label className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                          {selectedElement.shape === "line"
-                            ? "Line colour"
-                            : selectedElement.shape === "circle"
-                            ? "Circle colour"
-                            : "Shape colour"}
+                          Shape colour
                         </label>
 
                         <input
@@ -1834,9 +2452,7 @@ export default function TutorSlides() {
 
                       <div>
                         <label className="mb-2 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                          {selectedElement.shape === "line"
-                            ? "Line thickness"
-                            : "Border thickness"}
+                          Border thickness
                         </label>
 
                         <input
@@ -1858,8 +2474,6 @@ export default function TutorSlides() {
                       </div>
                     </>
                   )}
-
-                  {/* IMAGE SETTINGS */}
 
                   {selectedElement.type === "image" && (
                     <div>
@@ -1885,8 +2499,6 @@ export default function TutorSlides() {
                       </select>
                     </div>
                   )}
-
-                  {/* POSITION AND SIZE */}
 
                   <div className="border-t border-slate-100 pt-4">
                     <p className="mb-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
@@ -1914,7 +2526,8 @@ export default function TutorSlides() {
                               selectedElement[key] || 0
                             )}
                             onChange={(event) => {
-                              const rawValue = event.target.value;
+                              const rawValue =
+                                event.target.value;
 
                               if (rawValue === "") return;
 
@@ -1923,24 +2536,25 @@ export default function TutorSlides() {
                                 Math.min(100, Number(rawValue))
                               );
 
-                              updateElement(selectedElement.id, {
-                                [key]: value,
-                              });
+                              updateElement(
+                                selectedElement.id,
+                                {
+                                  [key]: value,
+                                }
+                              );
                             }}
-                            className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs text-slate-800 outline-none focus:border-blue-400"
+                            className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs"
                           />
                         </label>
                       ))}
                     </div>
                   </div>
 
-                  {/* DELETE OBJECT */}
-
                   <button
                     onClick={() =>
                       deleteElement(selectedElement.id)
                     }
-                    className="w-full rounded-xl border border-red-100 bg-red-50 py-3 text-xs font-bold text-red-600 transition hover:bg-red-100"
+                    className="w-full rounded-xl border border-red-100 bg-red-50 py-3 text-xs font-bold text-red-600 hover:bg-red-100"
                   >
                     <Trash2 className="mr-2 inline" size={14} />
                     Delete this object
@@ -1951,9 +2565,7 @@ export default function TutorSlides() {
           )}
         </div>
 
-        {/* ==================================================
-            THEMES MODAL
-        ================================================== */}
+        {/* THEMES MODAL */}
 
         {showThemes && (
           <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
@@ -1971,7 +2583,7 @@ export default function TutorSlides() {
 
                 <button
                   onClick={() => setShowThemes(false)}
-                  className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100"
+                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
                 >
                   <X size={19} />
                 </button>
@@ -1982,7 +2594,7 @@ export default function TutorSlides() {
                   <button
                     key={theme.id}
                     onClick={() => applyTheme(theme.id)}
-                    className={`rounded-2xl border-2 p-3 text-left transition ${
+                    className={`rounded-2xl border-2 p-3 text-left ${
                       presentation.theme === theme.id
                         ? "border-blue-500 bg-blue-50"
                         : "border-slate-200 hover:border-slate-300"
@@ -1997,7 +2609,9 @@ export default function TutorSlides() {
                     >
                       <div
                         className="mb-3 h-1.5 w-10 rounded-full"
-                        style={{ background: theme.accent }}
+                        style={{
+                          background: theme.accent,
+                        }}
                       />
 
                       <p className="text-lg font-black">
@@ -2044,8 +2658,6 @@ export default function TutorSlides() {
   return (
     <div className="min-h-screen bg-[#eef3f9] px-4 py-7 md:px-8 md:py-9">
       <div className="mx-auto max-w-7xl">
-        {/* PAGE HEADER */}
-
         <div className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-center">
           <div>
             <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-[0.16em] text-blue-700">
@@ -2058,14 +2670,13 @@ export default function TutorSlides() {
             </h1>
 
             <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">
-              Design classroom presentations with text, images,
-              shapes and custom layouts.
+              Design classroom presentations with text, images, shapes and custom layouts.
             </p>
           </div>
 
           <button
             onClick={openNewPresentation}
-            className="flex items-center justify-center gap-2 rounded-xl bg-[#12365d] px-6 py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-[#194b7c]"
+            className="flex items-center justify-center gap-2 rounded-xl bg-[#12365d] px-6 py-3.5 text-sm font-bold text-white shadow-lg hover:bg-[#194b7c]"
           >
             <Plus size={18} />
             Create Presentation
@@ -2088,13 +2699,12 @@ export default function TutorSlides() {
             </h2>
 
             <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100/80">
-              Arrange your lesson content, add images and build
-              visual explanations for your students.
+              Arrange your lesson content, add images and build visual explanations for your students.
             </p>
 
             <button
               onClick={openNewPresentation}
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#12365d] transition hover:bg-cyan-50"
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#12365d] hover:bg-cyan-50"
             >
               Start creating
               <ArrowRight size={17} />
@@ -2104,6 +2714,37 @@ export default function TutorSlides() {
           <div className="pointer-events-none absolute bottom-0 right-8 hidden opacity-20 md:block">
             <Presentation size={190} strokeWidth={0.8} />
           </div>
+        </div>
+
+        {/* STATUS */}
+
+        <div className="mb-5 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs">
+          {serverConnected ? (
+            <>
+              <Cloud size={16} className="text-emerald-600" />
+
+              <span className="font-semibold text-emerald-700">
+                Connected to your Scholiqen account
+              </span>
+            </>
+          ) : (
+            <>
+              <Cloud size={16} className="text-amber-600" />
+
+              <span className="font-semibold text-slate-600">
+                {isLoadingSlides
+                  ? "Loading your account presentations..."
+                  : "Account connection not confirmed"}
+              </span>
+            </>
+          )}
+
+          {isLoadingSlides && (
+            <Loader2
+              size={14}
+              className="ml-auto animate-spin text-blue-600"
+            />
+          )}
         </div>
 
         {/* STATISTICS */}
@@ -2149,7 +2790,7 @@ export default function TutorSlides() {
           ))}
         </div>
 
-        {/* PRESENTATION LIST HEADER */}
+        {/* PRESENTATION LIST */}
 
         <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -2158,7 +2799,7 @@ export default function TutorSlides() {
             </h2>
 
             <p className="mt-1 text-xs text-slate-500">
-              Open, edit or rename your saved presentations.
+              Open, edit, rename or publish your presentations.
             </p>
           </div>
 
@@ -2166,11 +2807,9 @@ export default function TutorSlides() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search presentations..."
-            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-blue-400 sm:w-64"
+            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-blue-400 sm:w-64"
           />
         </div>
-
-        {/* EMPTY STATE */}
 
         {filteredPresentations.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center">
@@ -2179,21 +2818,25 @@ export default function TutorSlides() {
             </div>
 
             <h3 className="mt-5 text-lg font-bold text-slate-800">
-              {search
+              {isLoadingSlides
+                ? "Loading presentations..."
+                : search
                 ? "No matching presentations"
                 : "Your slide workspace is ready"}
             </h3>
 
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-              {search
+              {isLoadingSlides
+                ? "Please wait while your account presentations are retrieved."
+                : search
                 ? "Try another search."
                 : "Create your first presentation and start designing your lesson slides."}
             </p>
 
-            {!search && (
+            {!search && !isLoadingSlides && (
               <button
                 onClick={openNewPresentation}
-                className="mt-6 rounded-xl bg-[#12365d] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#194b7c]"
+                className="mt-6 rounded-xl bg-[#12365d] px-5 py-3 text-sm font-bold text-white hover:bg-[#194b7c]"
               >
                 <Plus className="mr-2 inline" size={16} />
                 Create your first presentation
@@ -2201,8 +2844,6 @@ export default function TutorSlides() {
             )}
           </div>
         ) : (
-          /* SAVED PRESENTATIONS */
-
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {filteredPresentations.map((item) => {
               const theme =
@@ -2262,7 +2903,7 @@ export default function TutorSlides() {
                               event.stopPropagation()
                             }
                             placeholder="Enter presentation name"
-                            className="w-full rounded-lg border border-blue-300 bg-blue-50 px-2 py-1.5 text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-blue-100"
+                            className="w-full rounded-lg border border-blue-300 bg-blue-50 px-2 py-1.5 text-sm font-bold outline-none"
                           />
                         ) : (
                           <button
@@ -2277,7 +2918,7 @@ export default function TutorSlides() {
 
                             <Pencil
                               size={13}
-                              className="shrink-0 text-slate-400 opacity-0 transition group-hover/title:opacity-100"
+                              className="shrink-0 text-slate-400 opacity-0 group-hover/title:opacity-100"
                             />
                           </button>
                         )}
@@ -2297,21 +2938,39 @@ export default function TutorSlides() {
 
                       <button
                         type="button"
-                        onClick={() =>
-                          deletePresentation(item.id)
-                        }
-                        className="shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-500"
+                        onClick={() => deletePresentation(item.id)}
+                        className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-500"
                         title="Delete presentation"
                       >
                         <Trash2 size={16} />
                       </button>
                     </div>
 
+                    <div className="mb-3 flex items-center justify-between">
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                          item.status === "published"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-amber-50 text-amber-700"
+                        }`}
+                      >
+                        {item.status === "published"
+                          ? "Published"
+                          : "Draft"}
+                      </span>
+
+                      <span className="text-[10px] text-slate-400">
+                        {item.className ||
+                          item.grade ||
+                          "Class not set"}
+                      </span>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => openPresentation(item)}
-                        className="flex items-center justify-center gap-2 rounded-xl bg-[#12365d] py-2.5 text-xs font-bold text-white transition hover:bg-[#194b7c]"
+                        className="flex items-center justify-center gap-2 rounded-xl bg-[#12365d] py-2.5 text-xs font-bold text-white hover:bg-[#194b7c]"
                       >
                         <Edit3 size={14} />
                         Edit
@@ -2319,10 +2978,8 @@ export default function TutorSlides() {
 
                       <button
                         type="button"
-                        onClick={() => {
-                          setRenamingId(item.id);
-                        }}
-                        className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-xs font-bold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                        onClick={() => setRenamingId(item.id)}
+                        className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700"
                       >
                         <Pencil size={14} />
                         Rename
@@ -2335,7 +2992,7 @@ export default function TutorSlides() {
           </div>
         )}
 
-        {/* STORAGE INFORMATION */}
+        {/* INFORMATION */}
 
         <div className="mt-8 rounded-2xl border border-blue-100 bg-blue-50/70 p-5">
           <div className="flex items-start gap-3">
@@ -2345,25 +3002,18 @@ export default function TutorSlides() {
 
             <div>
               <h3 className="text-sm font-bold text-slate-800">
-                About saving your presentations
+                Saving and publishing
               </h3>
 
               <p className="mt-1 text-xs leading-5 text-slate-600">
-                Drafts are currently saved in this browser on this
-                device. They are not yet stored in your Scholiqen
-                account or visible to students. Backend saving and
-                publishing still need to be connected to your API.
+                Save stores your presentation in your Scholiqen tutor account.
+                Publish makes it available to students whose class and subject
+                match the presentation. Drafts remain private to you.
               </p>
             </div>
           </div>
         </div>
       </div>
-
-      {notice && (
-        <div className="fixed bottom-5 right-5 z-[120] rounded-xl bg-slate-900 px-5 py-3 text-xs font-semibold text-white shadow-xl">
-          {notice}
-        </div>
-      )}
     </div>
   );
 }

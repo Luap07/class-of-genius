@@ -1,7 +1,15 @@
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
 import { useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
+
 import {
   ArrowLeft,
   BookOpen,
@@ -14,6 +22,10 @@ import SlideCanvas from "../../components/student/slides/SlideCanvas";
 import SlideThumbnails from "../../components/student/slides/SlideThumbnails";
 import SlideControls from "../../components/student/slides/SlideControls";
 
+/* =========================================================
+   API CONFIGURATION
+========================================================= */
+
 const API_URL = (
   import.meta.env.VITE_API_URL ||
   import.meta.env.VITE_API_BASE_URL ||
@@ -24,7 +36,13 @@ const AUTH_TOKEN_KEY = "scholiqen_academy_token";
 const AUTH_USER_KEY = "scholiqen_academy_user";
 
 const clean = (value) =>
-  value === undefined || value === null ? "" : String(value).trim();
+  value === undefined || value === null
+    ? ""
+    : String(value).trim();
+
+/* =========================================================
+   STUDENT INFORMATION
+========================================================= */
 
 const readStudent = () => {
   try {
@@ -44,13 +62,21 @@ const getStudentClass = () => {
       student.currentClass ||
       student.current_class ||
       student.studentClass ||
-      student.student_class
+      student.student_class ||
+      student.gradeLevel ||
+      student.grade_level
   );
 };
+
+/* =========================================================
+   PRESENTATION HELPERS
+========================================================= */
 
 const getResourceId = (resource) =>
   clean(
     resource?.id ||
+      resource?.presentationId ||
+      resource?.presentation_id ||
       resource?.resourceId ||
       resource?.resource_id ||
       resource?.lessonId ||
@@ -61,14 +87,113 @@ const getResourceTitle = (resource) =>
   clean(
     resource?.title ||
       resource?.name ||
+      resource?.presentationTitle ||
+      resource?.presentation_title ||
       resource?.lessonTitle ||
       resource?.lesson_title ||
       resource?.topic ||
       "Presentation"
   );
 
+/*
+  Handles different response structures from the backend.
+
+  Supported examples:
+  { presentation: {...} }
+  { data: { presentation: {...} } }
+  { success: true, data: {...} }
+  { id: 1, title: "...", slides: [...] }
+*/
+
+const unwrapPresentation = (payload) => {
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
+
+  const candidates = [
+    payload.presentation,
+    payload.slide,
+    payload.data?.presentation,
+    payload.data?.slide,
+    payload.data,
+    payload.result,
+    payload,
+  ];
+
+  for (const candidate of candidates) {
+    if (
+      candidate &&
+      typeof candidate === "object" &&
+      !Array.isArray(candidate) &&
+      (
+        Array.isArray(candidate.slides) ||
+        typeof candidate.slides === "string"
+      )
+    ) {
+      return candidate;
+    }
+  }
+
+  return null;
+};
+
+const getPresentationList = (payload) => {
+  if (Array.isArray(payload)) {
+    return payload;
+  }
+
+  const candidates = [
+    payload?.presentations,
+    payload?.slides,
+    payload?.data?.presentations,
+    payload?.data?.slides,
+    payload?.data,
+    payload?.results,
+  ];
+
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) {
+      return candidate;
+    }
+  }
+
+  return [];
+};
+
+/* =========================================================
+   SLIDE EXTRACTION
+========================================================= */
+
 const getSlides = (resource) => {
   if (!resource) return [];
+
+  const parseSlides = (value) => {
+    if (Array.isArray(value)) return value;
+
+    if (typeof value === "string") {
+      try {
+        return parseSlides(JSON.parse(value));
+      } catch {
+        return [];
+      }
+    }
+
+    if (value && typeof value === "object") {
+      if (Array.isArray(value.slides)) {
+        return value.slides;
+      }
+
+      if (value.slides !== undefined) {
+        return parseSlides(value.slides);
+      }
+
+      if (value.content !== undefined) {
+        return parseSlides(value.content);
+      }
+    }
+
+    return [];
+  };
 
   const candidates = [
     resource.slides,
@@ -77,55 +202,33 @@ const getSlides = (resource) => {
     resource.data?.slides,
     resource.presentationData?.slides,
     resource.presentation_data?.slides,
-  ];
-
-  for (const candidate of candidates) {
-    if (Array.isArray(candidate)) return candidate;
-  }
-
-  // Some APIs store the presentation content as a JSON string.
-  const possibleJson = [
     resource.content,
     resource.presentation,
     resource.presentationData,
     resource.presentation_data,
   ];
 
-  for (const value of possibleJson) {
-    if (typeof value !== "string") continue;
+  for (const candidate of candidates) {
+    const result = parseSlides(candidate);
 
-    try {
-      const parsed = JSON.parse(value);
-
-      if (Array.isArray(parsed)) return parsed;
-      if (Array.isArray(parsed?.slides)) return parsed.slides;
-    } catch {
-      // Ignore non-JSON content.
-    }
+    if (result.length) return result;
   }
 
   return [];
 };
-
-const getResourceList = (data) => {
-  if (Array.isArray(data)) return data;
-
-  return (
-    data?.resources ||
-    data?.lessons ||
-    data?.data?.resources ||
-    data?.data?.lessons ||
-    data?.data ||
-    data?.results ||
-    []
-  );
-};
+/* =========================================================
+   IMAGE AND ASSET URL RESOLUTION
+========================================================= */
 
 const resolveSlideAssets = (slide) => {
-  if (!slide || typeof slide !== "object") return slide;
+  if (!slide || typeof slide !== "object") {
+    return slide;
+  }
 
   const resolve = (value) => {
-    if (typeof value !== "string" || !value.trim()) return value;
+    if (typeof value !== "string" || !value.trim()) {
+      return value;
+    }
 
     if (
       value.startsWith("http://") ||
@@ -149,6 +252,7 @@ const resolveSlideAssets = (slide) => {
     "image",
     "thumbnail",
     "thumbnailUrl",
+    "thumbnail_url",
   ].forEach((key) => {
     if (typeof result[key] === "string") {
       result[key] = resolve(result[key]);
@@ -159,11 +263,18 @@ const resolveSlideAssets = (slide) => {
     if (!Array.isArray(result[key])) return;
 
     result[key] = result[key].map((element) => {
-      if (!element || typeof element !== "object") return element;
+      if (!element || typeof element !== "object") {
+        return element;
+      }
 
       const next = { ...element };
 
-      ["src", "url", "imageUrl", "image_url"].forEach((field) => {
+      [
+        "src",
+        "url",
+        "imageUrl",
+        "image_url",
+      ].forEach((field) => {
         if (typeof next[field] === "string") {
           next[field] = resolve(next[field]);
         }
@@ -176,6 +287,44 @@ const resolveSlideAssets = (slide) => {
   return result;
 };
 
+/* =========================================================
+   AUTHENTICATED API REQUEST
+========================================================= */
+
+const getStudentHeaders = () => {
+  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+
+  return {
+    Accept: "application/json",
+    ...(token
+      ? {
+          Authorization: `Bearer ${token}`,
+          "x-academy-token": token,
+          "x-student-token": token,
+        }
+      : {}),
+  };
+};
+
+const requestJson = async (url) => {
+  const response = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+    headers: getStudentHeaders(),
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  return {
+    response,
+    data,
+  };
+};
+
+/* =========================================================
+   MAIN STUDENT SLIDE VIEWER
+========================================================= */
+
 export default function StudentSlideViewer() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -184,8 +333,10 @@ export default function StudentSlideViewer() {
   const [resource, setResource] = useState(null);
   const [slides, setSlides] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
   const [showThumbnails, setShowThumbnails] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -196,6 +347,10 @@ export default function StudentSlideViewer() {
     [resource]
   );
 
+  /* =====================================================
+     LOAD PUBLISHED PRESENTATION FROM TUTOR SLIDES
+  ===================================================== */
+
   useEffect(() => {
     let cancelled = false;
 
@@ -203,73 +358,129 @@ export default function StudentSlideViewer() {
       setLoading(true);
       setError("");
 
+      setResource(null);
+      setSlides([]);
+      setCurrentIndex(0);
+
       try {
         const token = localStorage.getItem(AUTH_TOKEN_KEY);
-        const studentClass = getStudentClass();
 
-        const query = studentClass
-          ? `?class=${encodeURIComponent(studentClass)}`
-          : "";
-
-        const response = await fetch(
-          `${API_URL}/api/academy/student/resources${query}`,
-          {
-            method: "GET",
-            credentials: "include",
-            headers: {
-              Accept: "application/json",
-              ...(token
-                ? {
-                    Authorization: `Bearer ${token}`,
-                    "x-academy-token": token,
-                  }
-                : {}),
-            },
-          }
-        );
-
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
+        if (!token) {
           throw new Error(
-            data?.message ||
-              data?.error ||
-              "Unable to load this presentation."
+            "Your student login session could not be found. Please log in again."
           );
         }
 
-        const resources = getResourceList(data);
-        const selectedResource = resources.find(
-          (item) => getResourceId(item) === clean(id)
-        );
+        if (!id) {
+          throw new Error(
+            "The presentation ID is missing."
+          );
+        }
+
+        /*
+          IMPORTANT:
+
+          This endpoint loads the actual presentation
+          created and published by the tutor.
+
+          It does not depend on the general resources table.
+        */
+
+        const presentationUrl =
+          `${API_URL}/api/academy/student/slides/${encodeURIComponent(id)}`;
+
+        let selectedResource = null;
+        let detailError = "";
+
+        const detailResult = await requestJson(presentationUrl);
+
+        if (detailResult.response.ok) {
+          selectedResource = unwrapPresentation(
+            detailResult.data
+          );
+        } else {
+          detailError =
+            detailResult.data?.message ||
+            detailResult.data?.error ||
+            `Unable to load presentation (${detailResult.response.status}).`;
+        }
+
+        /*
+          Fallback:
+
+          If the individual presentation endpoint does not
+          return a presentation, check the published list.
+        */
+
+        if (!selectedResource) {
+          const listResult = await requestJson(
+            `${API_URL}/api/academy/student/slides`
+          );
+
+          if (!listResult.response.ok) {
+            throw new Error(
+              detailError ||
+                listResult.data?.message ||
+                listResult.data?.error ||
+                "Unable to load your published presentations."
+            );
+          }
+
+          const presentations = getPresentationList(
+            listResult.data
+          );
+
+          selectedResource = presentations.find(
+            (item) => getResourceId(item) === clean(id)
+          );
+        }
 
         if (!selectedResource) {
           throw new Error(
-            "This presentation could not be found in your learning materials."
+            "This presentation could not be found. Make sure your tutor has published it and that it belongs to your class."
           );
         }
 
-        const presentationSlides = getSlides(selectedResource);
+        /*
+          Confirm that the returned presentation contains
+          actual slide data.
+        */
+
+        const presentationSlides = getSlides(
+          selectedResource
+        );
 
         if (!presentationSlides.length) {
           throw new Error(
-            "This presentation does not contain any slides yet."
+            "The presentation was found, but it does not contain any slides. Please ask your tutor to check and publish the presentation again."
           );
         }
 
         if (cancelled) return;
 
         setResource(selectedResource);
-        setSlides(presentationSlides.map(resolveSlideAssets));
+
+        setSlides(
+          presentationSlides.map(resolveSlideAssets)
+        );
+
         setCurrentIndex(0);
       } catch (err) {
+        console.error(
+          "Student presentation loading error:",
+          err
+        );
+
         if (!cancelled) {
           setError(
-            err?.message || "Something went wrong while opening the slides."
+            err?.message ||
+              "Something went wrong while opening the presentation."
           );
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
@@ -280,8 +491,14 @@ export default function StudentSlideViewer() {
     };
   }, [id]);
 
+  /* =====================================================
+     SLIDE NAVIGATION
+  ===================================================== */
+
   const goPrevious = useCallback(() => {
-    setCurrentIndex((index) => Math.max(0, index - 1));
+    setCurrentIndex((index) =>
+      Math.max(0, index - 1)
+    );
   }, []);
 
   const goNext = useCallback(() => {
@@ -289,6 +506,10 @@ export default function StudentSlideViewer() {
       Math.min(slides.length - 1, index + 1)
     );
   }, [slides.length]);
+
+  /* =====================================================
+     FULLSCREEN
+  ===================================================== */
 
   const toggleFullscreen = async () => {
     try {
@@ -298,16 +519,24 @@ export default function StudentSlideViewer() {
         await document.exitFullscreen?.();
       }
     } catch (err) {
-      console.error("Fullscreen could not be changed:", err);
+      console.error(
+        "Fullscreen could not be changed:",
+        err
+      );
     }
   };
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      setIsFullscreen(
+        Boolean(document.fullscreenElement)
+      );
     };
 
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener(
+      "fullscreenchange",
+      handleFullscreenChange
+    );
 
     return () => {
       document.removeEventListener(
@@ -316,6 +545,10 @@ export default function StudentSlideViewer() {
       );
     };
   }, []);
+
+  /* =====================================================
+     KEYBOARD CONTROLS
+  ===================================================== */
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -326,31 +559,56 @@ export default function StudentSlideViewer() {
         return;
       }
 
-      if (event.key === "ArrowRight" || event.key === "PageDown") {
+      if (
+        event.key === "ArrowRight" ||
+        event.key === "PageDown"
+      ) {
         event.preventDefault();
         goNext();
       }
 
-      if (event.key === "ArrowLeft" || event.key === "PageUp") {
+      if (
+        event.key === "ArrowLeft" ||
+        event.key === "PageUp"
+      ) {
         event.preventDefault();
         goPrevious();
       }
 
-      if (event.key === "Escape" && document.fullscreenElement) {
+      if (
+        event.key === "Escape" &&
+        document.fullscreenElement
+      ) {
         document.exitFullscreen?.();
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener(
+      "keydown",
+      handleKeyDown
+    );
 
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener(
+        "keydown",
+        handleKeyDown
+      );
+    };
   }, [goNext, goPrevious]);
+
+  /* =====================================================
+     USER INTERFACE
+  ===================================================== */
 
   return (
     <div className="min-h-screen bg-[#eef3f9] px-4 py-5 md:px-7 md:py-7">
       <div className="mx-auto max-w-[1500px]">
+
+        {/* HEADER */}
+
         <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
+
             <button
               type="button"
               onClick={() => navigate(-1)}
@@ -368,32 +626,52 @@ export default function StudentSlideViewer() {
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-700">
                 Student Learning
               </p>
+
               <h1 className="truncate text-lg font-extrabold text-slate-900 md:text-xl">
-                {loading ? "Opening presentation..." : title}
+                {loading
+                  ? "Opening presentation..."
+                  : title}
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm">
-            <BookOpen size={16} className="text-cyan-600" />
+            <BookOpen
+              size={16}
+              className="text-cyan-600"
+            />
+
             <span>
-              {slides.length} {slides.length === 1 ? "slide" : "slides"}
+              {slides.length}{" "}
+              {slides.length === 1 ? "slide" : "slides"}
             </span>
           </div>
         </header>
 
+        {/* LOADING STATE */}
+
         {loading ? (
           <div className="flex min-h-[60vh] flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white">
-            <LoaderCircle className="mb-4 animate-spin text-cyan-600" size={38} />
+            <LoaderCircle
+              className="mb-4 animate-spin text-cyan-600"
+              size={38}
+            />
+
             <p className="font-semibold text-slate-700">
               Loading your presentation...
             </p>
+
             <p className="mt-1 text-sm text-slate-400">
               Preparing your lesson slides
             </p>
           </div>
+
         ) : error ? (
+
+          /* ERROR STATE */
+
           <div className="flex min-h-[55vh] flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white px-6 text-center shadow-sm">
+
             <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
               <AlertCircle size={30} />
             </div>
@@ -414,7 +692,11 @@ export default function StudentSlideViewer() {
               Back to lessons
             </button>
           </div>
+
         ) : (
+
+          /* PRESENTATION VIEWER */
+
           <motion.div
             ref={viewerRef}
             initial={{ opacity: 0, y: 12 }}
@@ -425,6 +707,9 @@ export default function StudentSlideViewer() {
                 : ""
             }`}
           >
+
+            {/* CURRENT SLIDE */}
+
             <div className="rounded-3xl border border-slate-200 bg-[#dce4ee] p-2 shadow-inner md:p-5">
               <SlideCanvas
                 slide={currentSlide}
@@ -432,6 +717,8 @@ export default function StudentSlideViewer() {
                 totalSlides={slides.length}
               />
             </div>
+
+            {/* SLIDE CONTROLS */}
 
             <SlideControls
               currentIndex={currentIndex}
@@ -446,12 +733,16 @@ export default function StudentSlideViewer() {
               }
             />
 
+            {/* SLIDE THUMBNAILS */}
+
             {showThumbnails && (
               <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-extrabold text-slate-800">
                     Presentation slides
                   </h2>
+
                   <span className="text-xs font-medium text-slate-400">
                     Select a slide to view it
                   </span>
@@ -469,8 +760,10 @@ export default function StudentSlideViewer() {
               Tip: Use the left and right arrow keys on your keyboard to move
               between slides.
             </p>
+
           </motion.div>
         )}
+
       </div>
     </div>
   );

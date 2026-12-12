@@ -274,11 +274,6 @@ app.use(cors(corsOptions));
 
 app.options(/.*/, cors(corsOptions));
 
-app.use(
-  "/api/academy/tutor",
-  academyClassGroupChatRoutes
-);
-app.use("/api/academy", academySlidePresentationsRoutes);
 // ============================================================
 // HTTP SERVER
 // ============================================================
@@ -1612,7 +1607,6 @@ io.on("connection", (socket) => {
     );
   });
 });
-
 // ============================================================
 // BODY PARSERS
 // ============================================================
@@ -1627,7 +1621,8 @@ app.use(
   })
 );
 
-// Support large Base64 whiteboard PNG images.
+// Parse JSON requests before registering API routes.
+// Supports large Base64 whiteboard and presentation payloads.
 app.use(
   express.json({
     limit: "25mb",
@@ -1649,6 +1644,24 @@ app.use((req, res, next) => {
   console.log(`➡️ ${req.method} ${req.originalUrl}`);
   next();
 });
+
+// ============================================================
+// ACADEMY SLIDE PRESENTATIONS
+// ============================================================
+
+app.use(
+  "/api/academy",
+  academySlidePresentationsRoutes
+);
+
+// ============================================================
+// ACADEMY CLASS GROUP CHAT
+// ============================================================
+
+app.use(
+  "/api/academy/tutor",
+  academyClassGroupChatRoutes
+);
 
 // ============================================================
 // ACADEMY CBT ROUTES

@@ -836,14 +836,14 @@ const AnimatedRoutes = () => {
             It still has student authentication protection.
         ==================================================== */}
 
-        <Route
-          path="/academy/student/slides/:id"
-          element={
-            <AcademyProtectedRoute>
-              <StudentSlideViewer />
-            </AcademyProtectedRoute>
-          }
-        />
+      <Route
+  path="/academy/student/slides/:id"
+  element={
+    <AcademyProtectedRoute>
+      <StudentSlideViewer />
+    </AcademyProtectedRoute>
+  }
+/>
 
         {/* STUDENT LIVE CLASSROOM */}
 

@@ -1,2197 +1,590 @@
+
 import React, {
   useCallback,
   useEffect,
   useMemo,
   useState,
 } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+
+import { AnimatePresence, motion } from "framer-motion";
+
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowUpRight,
   BookOpen,
   CalendarDays,
   CheckCircle2,
   Clock3,
+  ClipboardList,
   Edit3,
+  ExternalLink,
   Eye,
   File,
   FileText,
+  Gamepad2,
   GraduationCap,
-  Image as ImageIcon,
+  HelpCircle,
+  Link2,
   Loader2,
+  Menu,
   Plus,
+  Presentation,
   RefreshCw,
   Search,
+  Sparkles,
   Trash2,
+  Upload,
   Video,
   X,
 } from "lucide-react";
+
 import { useNavigate } from "react-router-dom";
 
 /* =========================================================
-   CONFIG
+   CONFIGURATION
 ========================================================= */
 
-const API_BASE =
+const API_BASE = (
   import.meta.env.VITE_API_URL ||
-  "http://localhost:5000";
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:5000"
+).replace(/\/$/, "");
 
-const ACADEMY_TOKEN_KEY =
-  "scholiqen_academy_token";
+const TOKEN_KEY = "scholiqen_academy_token";
+const USER_KEY = "scholiqen_academy_user";
 
-const ACADEMY_USER_KEY =
-  "scholiqen_academy_user";
+const SLIDES_STUDIO_ROUTE =
+  "/academy/tutor/teaching-studio/slides";
+
+const RESOURCE_CATEGORIES = [
+  {
+    id: "slides",
+    label: "Slides",
+    description: "Presentation materials",
+    icon: Presentation,
+    color: "text-violet-700",
+    background: "bg-violet-50",
+    border: "border-violet-100",
+    acceptsFile: true,
+  },
+  {
+    id: "pdf",
+    label: "PDFs",
+    description: "PDF learning materials",
+    icon: FileText,
+    color: "text-rose-700",
+    background: "bg-rose-50",
+    border: "border-rose-100",
+    acceptsFile: true,
+  },
+  {
+    id: "study_notes",
+    label: "Study Notes",
+    description: "Written lesson notes",
+    icon: BookOpen,
+    color: "text-cyan-700",
+    background: "bg-cyan-50",
+    border: "border-cyan-100",
+    acceptsFile: false,
+  },
+  {
+    id: "questions",
+    label: "Questions",
+    description: "Practice and revision questions",
+    icon: HelpCircle,
+    color: "text-amber-700",
+    background: "bg-amber-50",
+    border: "border-amber-100",
+    acceptsFile: false,
+  },
+  {
+    id: "videos",
+    label: "Videos",
+    description: "Video learning materials",
+    icon: Video,
+    color: "text-blue-700",
+    background: "bg-blue-50",
+    border: "border-blue-100",
+    acceptsFile: true,
+  },
+  {
+    id: "games",
+    label: "Games",
+    description: "Interactive learning activities",
+    icon: Gamepad2,
+    color: "text-emerald-700",
+    background: "bg-emerald-50",
+    border: "border-emerald-100",
+    acceptsFile: false,
+  },
+  {
+    id: "challenges",
+    label: "Challenges",
+    description: "Learning challenges",
+    icon: Sparkles,
+    color: "text-orange-700",
+    background: "bg-orange-50",
+    border: "border-orange-100",
+    acceptsFile: false,
+  },
+  {
+    id: "assignments",
+    label: "Assignments",
+    description: "Tasks for students",
+    icon: ClipboardList,
+    color: "text-indigo-700",
+    background: "bg-indigo-50",
+    border: "border-indigo-100",
+    acceptsFile: false,
+  },
+  {
+    id: "documents",
+    label: "Documents",
+    description: "Additional documents",
+    icon: File,
+    color: "text-slate-700",
+    background: "bg-slate-100",
+    border: "border-slate-200",
+    acceptsFile: true,
+  },
+  {
+    id: "links",
+    label: "Links",
+    description: "External learning resources",
+    icon: Link2,
+    color: "text-teal-700",
+    background: "bg-teal-50",
+    border: "border-teal-100",
+    acceptsFile: false,
+  },
+];
+
+const FILE_ACCEPT =
+  ".pdf,.ppt,.pptx,.doc,.docx,.jpg,.jpeg,.png,.webp,.gif,.mp4,.webm,.mov";
 
 /* =========================================================
-   HELPERS
+   STORAGE HELPERS
 ========================================================= */
 
-const clean = (value) =>
-  String(value ?? "").trim();
-
-/* ---------------------------------------------------------
-   Read JSON safely
---------------------------------------------------------- */
-
-const getStoredJson = (...keys) => {
-  for (const key of keys) {
-    try {
-      const value =
-        localStorage.getItem(key);
-
-      if (!value) continue;
-
-      const parsed =
-        JSON.parse(value);
-
-      if (parsed) {
-        return parsed;
-      }
-    } catch {
-      // Ignore invalid JSON.
-    }
+const getStoredJson = (key) => {
+  try {
+    const value = localStorage.getItem(key);
+    return value ? JSON.parse(value) : null;
+  } catch {
+    return null;
   }
-
-  return null;
 };
-
-/* ---------------------------------------------------------
-   Get Academy user
---------------------------------------------------------- */
 
 const getAcademyUser = () => {
-  return getStoredJson(
-    ACADEMY_USER_KEY,
-    "academyUser",
-    "academy_user",
-    "scholiqen_user"
-  );
+  const candidates = [
+    getStoredJson(USER_KEY),
+    getStoredJson("tutor"),
+    getStoredJson("academyTutor"),
+    getStoredJson("scholiqen_user"),
+  ];
+
+  return candidates.find(Boolean) || {};
 };
-
-/* ---------------------------------------------------------
-   Get tutor reference
-
-   IMPORTANT:
-   Academy auth uses:
-   scholiqen_academy_user
-
-   Tutor reference may be stored in different
-   shapes depending on the login response.
---------------------------------------------------------- */
 
 const getTutorReference = () => {
-  const storedUser =
-    getAcademyUser();
+  const user = getAcademyUser();
 
-  /* -----------------------------------------------
-     Direct localStorage reference keys
-  ------------------------------------------------ */
-
-  const directKeys = [
-    "tutorReference",
-    "tutor_reference",
-    "academyTutorReference",
-    "academy_tutor_reference",
-    "userReference",
-    "user_reference",
+  const candidates = [
+    user.tutorReference,
+    user.tutor_reference,
+    user.academyTutorReference,
+    user.academy_tutor_reference,
+    user.userReference,
+    user.user_reference,
+    user.reference,
+    user.tutor?.reference,
+    user.tutor?.tutorReference,
+    user.tutor?.tutor_reference,
+    user.academyTutor?.reference,
+    user.user?.reference,
+    user.data?.reference,
+    localStorage.getItem("tutorReference"),
+    localStorage.getItem("tutor_reference"),
   ];
 
-  for (const key of directKeys) {
-    const value = clean(
-      localStorage.getItem(key)
-    );
-
-    if (value) {
-      return value;
-    }
-  }
-
-  /* -----------------------------------------------
-     Search the Academy user object
-  ------------------------------------------------ */
-
-  const possibleReferences = [
-    storedUser?.tutorReference,
-    storedUser?.tutor_reference,
-    storedUser?.reference,
-    storedUser?.userReference,
-    storedUser?.user_reference,
-
-    storedUser?.tutor?.reference,
-    storedUser?.tutor?.tutorReference,
-    storedUser?.tutor?.tutor_reference,
-    storedUser?.tutor?.reference_id,
-
-    storedUser?.academyTutor?.reference,
-    storedUser?.academyTutor?.tutorReference,
-    storedUser?.academyTutor?.tutor_reference,
-
-    storedUser?.user?.reference,
-    storedUser?.user?.tutorReference,
-    storedUser?.user?.tutor_reference,
-
-    storedUser?.data?.reference,
-    storedUser?.data?.tutorReference,
-    storedUser?.data?.tutor_reference,
-
-    storedUser?.profile?.reference,
-    storedUser?.profile?.tutorReference,
-    storedUser?.profile?.tutor_reference,
-  ];
-
-  for (const value of possibleReferences) {
-    const reference = clean(value);
-
-    if (reference) {
-      return reference;
-    }
-  }
-
-  /*
-    Do NOT use user.id as tutor reference.
-
-    The backend requires the tutor's actual
-    tutor reference, not an arbitrary user ID.
-  */
-
-  return "";
-};
-
-/* ---------------------------------------------------------
-   Academy token
---------------------------------------------------------- */
-
-const getAcademyToken = () => {
-  return clean(
-    localStorage.getItem(
-      ACADEMY_TOKEN_KEY
-    )
+  return (
+    candidates.find(
+      (value) =>
+        typeof value === "string" &&
+        value.trim().startsWith("SQA-")
+    ) || ""
   );
 };
 
-/* ---------------------------------------------------------
-   Auth headers
---------------------------------------------------------- */
+const getAcademyToken = () =>
+  localStorage.getItem(TOKEN_KEY) ||
+  localStorage.getItem("academy_token") ||
+  localStorage.getItem("scholiqen_token") ||
+  localStorage.getItem("access_token") ||
+  localStorage.getItem("token") ||
+  "";
 
-const getAuthHeaders = () => {
-  const token =
-    getAcademyToken();
-
-  if (!token) {
-    return {};
-  }
+const getAuthHeaders = (extra = {}) => {
+  const token = getAcademyToken();
+  const reference = getTutorReference();
 
   return {
-    Authorization: `Bearer ${token}`,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(reference ? { "x-tutor-reference": reference } : {}),
+    ...extra,
   };
 };
 
-/* ---------------------------------------------------------
-   Class
---------------------------------------------------------- */
+/* =========================================================
+   GENERAL HELPERS
+========================================================= */
+
+const clean = (value) =>
+  value === undefined || value === null
+    ? ""
+    : String(value).trim();
+
+const getLessonTitle = (lesson) =>
+  clean(
+    lesson?.title ||
+    lesson?.lesson_title ||
+    lesson?.name
+  ) || "Untitled lesson";
+
+const getLessonSubject = (lesson) =>
+  clean(lesson?.subject || lesson?.subject_name) || "General";
 
 const getClassName = (lesson) =>
   clean(
     lesson?.class_name ||
-      lesson?.className ||
-      lesson?.grade
-  );
-
-/* ---------------------------------------------------------
-   Title
---------------------------------------------------------- */
-
-const getLessonTitle = (lesson) =>
-  clean(lesson?.title) ||
-  "Untitled Lesson";
-
-/* ---------------------------------------------------------
-   Subject
---------------------------------------------------------- */
-
-const getLessonSubject = (lesson) =>
-  clean(lesson?.subject) ||
-  "Subject not set";
-
-/* ---------------------------------------------------------
-   Status
---------------------------------------------------------- */
-
-const getLessonStatus = (lesson) =>
-  clean(lesson?.status) ||
-  "published";
-
-/* ---------------------------------------------------------
-   Description
---------------------------------------------------------- */
+    lesson?.className ||
+    lesson?.grade ||
+    lesson?.class
+  ) || "Unassigned class";
 
 const getDescription = (lesson) =>
-  clean(lesson?.description);
+  clean(lesson?.description) || "No lesson description added yet.";
 
-/* ---------------------------------------------------------
-   Content
---------------------------------------------------------- */
+const getLessonStatus = (lesson) =>
+  clean(lesson?.status).toLowerCase() || "draft";
 
-const getLessonContent = (lesson) =>
-  clean(lesson?.content);
+const getLessonDate = (lesson) => {
+  const value =
+    lesson?.updated_at ||
+    lesson?.created_at ||
+    lesson?.createdAt;
 
-/* ---------------------------------------------------------
-   Date
---------------------------------------------------------- */
+  if (!value) return "Recently created";
 
-const getLessonDate = (lesson) =>
-  lesson?.created_at ||
-  lesson?.createdAt ||
-  lesson?.updated_at ||
-  lesson?.updatedAt;
+  const date = new Date(value);
 
-/* ---------------------------------------------------------
-   Date formatter
---------------------------------------------------------- */
-
-const formatDate = (value) => {
-  if (!value) {
-    return "No date";
+  if (Number.isNaN(date.getTime())) {
+    return "Recently created";
   }
 
-  const date =
-    new Date(value);
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
 
-  if (
-    Number.isNaN(
-      date.getTime()
-    )
-  ) {
-    return "No date";
-  }
+const normalizeResourceType = (value) => {
+  const type = clean(value)
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
 
-  return date.toLocaleDateString(
-    "en-NG",
-    {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    }
+  const aliases = {
+    presentation: "slides",
+    presentations: "slides",
+    powerpoint: "slides",
+    ppt: "slides",
+    pptx: "slides",
+    pdfs: "pdf",
+    study_note: "study_notes",
+    notes: "study_notes",
+    revision_questions: "questions",
+    question: "questions",
+    video: "videos",
+    games: "games",
+    challenge: "challenges",
+    assignment: "assignments",
+    document: "documents",
+    link: "links",
+    external_link: "links",
+  };
+
+  return aliases[type] || type;
+};
+
+const getResourceCategory = (resource) => {
+  const type = normalizeResourceType(
+    resource?.resource_type ||
+    resource?.resourceType ||
+    resource?.category ||
+    resource?.type
   );
-};
 
-/* ---------------------------------------------------------
-   Date/time formatter
---------------------------------------------------------- */
-
-const formatDateTime = (value) => {
-  if (!value) {
-    return "No date";
-  }
-
-  const date =
-    new Date(value);
-
-  if (
-    Number.isNaN(
-      date.getTime()
-    )
-  ) {
-    return "No date";
-  }
-
-  return date.toLocaleString(
-    "en-NG",
-    {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }
+  const found = RESOURCE_CATEGORIES.find(
+    (category) => category.id === type
   );
-};
 
-/* ---------------------------------------------------------
-   Response parser
---------------------------------------------------------- */
+  if (found) return found;
 
-const getLessonsFromResponse = (
-  data
-) => {
-  if (Array.isArray(data)) {
-    return data;
-  }
-
-  if (
-    Array.isArray(
-      data?.lessons
-    )
-  ) {
-    return data.lessons;
-  }
-
-  if (
-    Array.isArray(
-      data?.data
-    )
-  ) {
-    return data.data;
-  }
-
-  if (
-    Array.isArray(
-      data?.items
-    )
-  ) {
-    return data.items;
-  }
-
-  return [];
-};
-
-/* ---------------------------------------------------------
-   Resources
---------------------------------------------------------- */
-
-const getResources = (
-  lesson
-) => {
-  if (
-    Array.isArray(
-      lesson?.resources
-    )
-  ) {
-    return lesson.resources;
-  }
-
-  if (
-    Array.isArray(
-      lesson?.files
-    )
-  ) {
-    return lesson.files;
-  }
-
-  return [];
-};
-
-/* ---------------------------------------------------------
-   Resource name
---------------------------------------------------------- */
-
-const getResourceName = (
-  resource
-) =>
-  clean(
+  const fileName = clean(
     resource?.file_name ||
-      resource?.filename ||
-      resource?.name ||
-      resource?.original_name
-  ) ||
-  "Lesson resource";
+    resource?.filename ||
+    resource?.original_name
+  ).toLowerCase();
 
-/* ---------------------------------------------------------
-   Resource URL
---------------------------------------------------------- */
+  if (fileName.endsWith(".pdf")) {
+    return RESOURCE_CATEGORIES.find((item) => item.id === "pdf");
+  }
 
-const getResourceUrl = (
-  resource
-) =>
+  if (/\.(ppt|pptx)$/.test(fileName)) {
+    return RESOURCE_CATEGORIES.find((item) => item.id === "slides");
+  }
+
+  if (/\.(mp4|webm|mov)$/.test(fileName)) {
+    return RESOURCE_CATEGORIES.find((item) => item.id === "videos");
+  }
+
+  return RESOURCE_CATEGORIES.find(
+    (item) => item.id === "documents"
+  );
+};
+
+const getResourceName = (resource) =>
   clean(
+    resource?.title ||
+    resource?.file_name ||
+    resource?.filename ||
+    resource?.name
+  ) || "Untitled material";
+
+const getResourceUrl = (resource) =>
+  clean(
+    resource?.external_url ||
     resource?.file_url ||
-      resource?.url ||
-      resource?.path
+    resource?.fileUrl ||
+    resource?.url
   );
 
-/* ---------------------------------------------------------
-   Resource icon
---------------------------------------------------------- */
+const formatFileSize = (bytes) => {
+  const value = Number(bytes);
 
-const getResourceIcon = (
-  resource
-) => {
-  const mime =
-    clean(
-      resource?.file_type ||
-        resource?.mime_type ||
-        resource?.type
-    ).toLowerCase();
+  if (!value || Number.isNaN(value)) return "";
 
-  const name =
-    getResourceName(
-      resource
-    ).toLowerCase();
+  if (value < 1024) return `${value} B`;
 
-  if (
-    mime.includes("video") ||
-    /\.(mp4|webm|mov|m4v)$/i.test(
-      name
-    )
-  ) {
-    return Video;
+  if (value < 1024 * 1024) {
+    return `${(value / 1024).toFixed(1)} KB`;
   }
 
-  if (
-    mime.includes("image") ||
-    /\.(jpg|jpeg|png|gif|webp)$/i.test(
-      name
-    )
-  ) {
-    return ImageIcon;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const parseResponse = async (response) => {
+  const text = await response.text();
+
+  let data = {};
+
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { message: text };
   }
 
-  if (
-    mime.includes("pdf") ||
-    /\.pdf$/i.test(name)
-  ) {
-    return FileText;
+  if (!response.ok) {
+    throw new Error(
+      data?.message ||
+      data?.error ||
+      `Request failed (${response.status})`
+    );
   }
 
-  return File;
+  return data;
+};
+
+const getArrayFromResponse = (data) => {
+  if (Array.isArray(data)) return data;
+
+  const result =
+    data?.lessons ||
+    data?.data?.lessons ||
+    data?.data ||
+    data?.results ||
+    [];
+
+  return Array.isArray(result) ? result : [];
+};
+
+const getResourcesFromResponse = (data) => {
+  const result =
+    data?.resources ||
+    data?.lesson?.resources ||
+    data?.data?.resources ||
+    data?.data?.lesson?.resources ||
+    data?.lesson?.files ||
+    data?.files ||
+    [];
+
+  return Array.isArray(result) ? result : [];
 };
 
 /* =========================================================
-   MAIN COMPONENT
+   API HELPERS
 ========================================================= */
 
-export default function TutorLessonPlan() {
-  const navigate =
-    useNavigate();
-
-  const [
-    tutorReference,
-    setTutorReference,
-  ] = useState(() =>
-    getTutorReference()
-  );
-
-  const [
-    lessons,
-    setLessons,
-  ] = useState([]);
-
-  const [
-    loading,
-    setLoading,
-  ] = useState(true);
-
-  const [
-    refreshing,
-    setRefreshing,
-  ] = useState(false);
-
-  const [
-    error,
-    setError,
-  ] = useState("");
-
-  const [
-    success,
-    setSuccess,
-  ] = useState("");
-
-  const [
-    search,
-    setSearch,
-  ] = useState("");
-
-  const [
-    classFilter,
-    setClassFilter,
-  ] = useState("all");
-
-  const [
-    subjectFilter,
-    setSubjectFilter,
-  ] = useState("all");
-
-  const [
-    selectedLesson,
-    setSelectedLesson,
-  ] = useState(null);
-
-  const [
-    editingLesson,
-    setEditingLesson,
-  ] = useState(null);
-
-  const [
-    deleteTarget,
-    setDeleteTarget,
-  ] = useState(null);
-
-  const [
-    saving,
-    setSaving,
-  ] = useState(false);
-
-  const [
-    deleting,
-    setDeleting,
-  ] = useState(false);
-
-  /* =======================================================
-     REFRESH AUTH DATA
-  ======================================================= */
-
-  useEffect(() => {
-    const refreshTutorReference =
-      () => {
-        const reference =
-          getTutorReference();
-
-        setTutorReference(
-          reference
-        );
-      };
-
-    refreshTutorReference();
-
-    window.addEventListener(
-      "storage",
-      refreshTutorReference
-    );
-
-    return () => {
-      window.removeEventListener(
-        "storage",
-        refreshTutorReference
-      );
-    };
-  }, []);
-
-  /* =======================================================
-     FETCH LESSONS
-  ======================================================= */
-
-  const fetchLessons =
-    useCallback(
-      async (
-        isRefresh = false
-      ) => {
-        try {
-          if (isRefresh) {
-            setRefreshing(true);
-          } else {
-            setLoading(true);
-          }
-
-          setError("");
-
-          /*
-            Re-read the reference every time.
-
-            This prevents a stale reference from being
-            captured before Academy login finished.
-          */
-
-          const currentTutorReference =
-            getTutorReference();
-
-          if (
-            currentTutorReference
-          ) {
-            setTutorReference(
-              currentTutorReference
-            );
-          }
-
-          /*
-            The backend requires tutor reference.
-          */
-
-          if (
-            !currentTutorReference
-          ) {
-            throw new Error(
-              "Tutor reference is missing. Please log in to your Academy tutor account again."
-            );
-          }
-
-          const token =
-            getAcademyToken();
-
-          if (!token) {
-            throw new Error(
-              "Academy session is missing. Please log in again."
-            );
-          }
-
-          const url =
-            `${API_BASE}/api/academy/tutor/lessons` +
-            `?tutorReference=${encodeURIComponent(
-              currentTutorReference
-            )}`;
-
-          const response =
-            await fetch(url, {
-              method: "GET",
-              headers: {
-                ...getAuthHeaders(),
-                Accept:
-                  "application/json",
-              },
-            });
-
-          const data =
-            await response
-              .json()
-              .catch(
-                () => ({})
-              );
-
-          if (!response.ok) {
-            throw new Error(
-              data?.message ||
-                data?.error ||
-                `Unable to load lessons. Server returned ${response.status}.`
-            );
-          }
-
-          const fetchedLessons =
-            getLessonsFromResponse(
-              data
-            );
-
-          setLessons(
-            fetchedLessons
-          );
-        } catch (err) {
-          console.error(
-            "Tutor lesson fetch error:",
-            err
-          );
-
-          setError(
-            err?.message ||
-              "Unable to load your lessons."
-          );
-        } finally {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      },
-      []
-    );
-
-  useEffect(() => {
-    fetchLessons();
-  }, [fetchLessons]);
-
-  /* =======================================================
-     FILTER DATA
-  ======================================================= */
-
-  const classOptions =
-    useMemo(() => {
-      return [
-        ...new Set(
-          lessons
-            .map(
-              getClassName
-            )
-            .filter(Boolean)
-        ),
-      ].sort((a, b) =>
-        a.localeCompare(b)
-      );
-    }, [lessons]);
-
-  const subjectOptions =
-    useMemo(() => {
-      return [
-        ...new Set(
-          lessons
-            .map(
-              getLessonSubject
-            )
-            .filter(Boolean)
-        ),
-      ].sort((a, b) =>
-        a.localeCompare(b)
-      );
-    }, [lessons]);
-
-  const filteredLessons =
-    useMemo(() => {
-      const query =
-        clean(search)
-          .toLowerCase();
-
-      return lessons.filter(
-        (lesson) => {
-          const title =
-            getLessonTitle(
-              lesson
-            ).toLowerCase();
-
-          const subject =
-            getLessonSubject(
-              lesson
-            ).toLowerCase();
-
-          const className =
-            getClassName(
-              lesson
-            ).toLowerCase();
-
-          const description =
-            getDescription(
-              lesson
-            ).toLowerCase();
-
-          const matchesSearch =
-            !query ||
-            title.includes(
-              query
-            ) ||
-            subject.includes(
-              query
-            ) ||
-            className.includes(
-              query
-            ) ||
-            description.includes(
-              query
-            );
-
-          const matchesClass =
-            classFilter ===
-              "all" ||
-            getClassName(
-              lesson
-            ) === classFilter;
-
-          const matchesSubject =
-            subjectFilter ===
-              "all" ||
-            getLessonSubject(
-              lesson
-            ) ===
-              subjectFilter;
-
-          return (
-            matchesSearch &&
-            matchesClass &&
-            matchesSubject
-          );
-        }
-      );
-    }, [
-      lessons,
-      search,
-      classFilter,
-      subjectFilter,
-    ]);
-
-  /* =======================================================
-     STATISTICS
-  ======================================================= */
-
-  const publishedCount =
-    useMemo(() => {
-      return lessons.filter(
-        (lesson) =>
-          getLessonStatus(
-            lesson
-          ).toLowerCase() ===
-          "published"
-      ).length;
-    }, [lessons]);
-
-  /* =======================================================
-     CREATE
-  ======================================================= */
-
-  const handleCreateLesson =
-    () => {
-      navigate(
-        "/academy/tutor/lessons/create"
-      );
-    };
-
-  /* =======================================================
-     EDIT
-  ======================================================= */
-
-  const openEdit = (
-    lesson
-  ) => {
-    setError("");
-    setSuccess("");
-
-    setEditingLesson({
-      ...lesson,
-
-      title:
-        getLessonTitle(
-          lesson
-        ),
-
-      description:
-        getDescription(
-          lesson
-        ),
-
-      content:
-        getLessonContent(
-          lesson
-        ),
-
-      subject:
-        getLessonSubject(
-          lesson
-        ) ===
-        "Subject not set"
-          ? ""
-          : getLessonSubject(
-              lesson
-            ),
-
-      class_name:
-        getClassName(
-          lesson
-        ),
-
-      grade:
-        clean(
-          lesson?.grade
-        ) ||
-        getClassName(
-          lesson
-        ),
-
-      status:
-        getLessonStatus(
-          lesson
-        ),
-    });
-  };
-
-  const handleEditChange =
-    (
-      field,
-      value
-    ) => {
-      setEditingLesson(
-        (current) => ({
-          ...current,
-          [field]:
-            value,
-        })
-      );
-    };
-
-  /* =======================================================
-     SAVE EDIT
-  ======================================================= */
-
-  const handleSaveEdit =
-    async (event) => {
-      event.preventDefault();
-
-      if (
-        !editingLesson?.id
-      ) {
-        return;
-      }
-
-      const currentTutorReference =
-        getTutorReference();
-
-      if (
-        !currentTutorReference
-      ) {
-        setError(
-          "Tutor reference is missing. Please log in again."
-        );
-        return;
-      }
-
-      const title =
-        clean(
-          editingLesson.title
-        );
-
-      const subject =
-        clean(
-          editingLesson.subject
-        );
-
-      const className =
-        clean(
-          editingLesson.class_name ||
-            editingLesson.className ||
-            editingLesson.grade
-        );
-
-      const description =
-        clean(
-          editingLesson.description
-        );
-
-      const content =
-        clean(
-          editingLesson.content
-        );
-
-      if (!title) {
-        setError(
-          "Lesson title is required."
-        );
-        return;
-      }
-
-      if (!subject) {
-        setError(
-          "Subject is required."
-        );
-        return;
-      }
-
-      if (!className) {
-        setError(
-          "Class is required."
-        );
-        return;
-      }
-
-      if (!content) {
-        setError(
-          "Lesson content is required."
-        );
-        return;
-      }
-
-      try {
-        setSaving(true);
-        setError("");
-        setSuccess("");
-
-        const response =
-          await fetch(
-            `${API_BASE}/api/academy/tutor/lessons/${editingLesson.id}`,
-            {
-              method:
-                "PATCH",
-
-              headers: {
-                "Content-Type":
-                  "application/json",
-
-                ...getAuthHeaders(),
-
-                Accept:
-                  "application/json",
-              },
-
-              body:
-                JSON.stringify({
-                  reference:
-                    editingLesson.reference ||
-                    editingLesson.lesson_reference ||
-                    "",
-
-                  tutorReference:
-                    currentTutorReference,
-
-                  tutor_reference:
-                    currentTutorReference,
-
-                  title,
-
-                  description,
-
-                  content,
-
-                  subject,
-
-                  class_name:
-                    className,
-
-                  className:
-                    className,
-
-                  grade:
-                    clean(
-                      editingLesson.grade
-                    ) ||
-                    className,
-
-                  status:
-                    clean(
-                      editingLesson.status
-                    ) ||
-                    "published",
-                }),
-            }
-          );
-
-        const data =
-          await response
-            .json()
-            .catch(
-              () => ({})
-            );
-
-        if (!response.ok) {
-          throw new Error(
-            data?.message ||
-              data?.error ||
-              "Unable to update the lesson."
-          );
-        }
-
-        const serverLesson =
-          data?.lesson ||
-          data?.data ||
-          null;
-
-        const updatedLesson =
-          {
-            ...editingLesson,
-            ...(serverLesson ||
-              {}),
-
-            tutor_reference:
-              currentTutorReference,
-
-            title,
-
-            description,
-
-            content,
-
-            subject,
-
-            class_name:
-              className,
-
-            className:
-              className,
-
-            grade:
-              clean(
-                editingLesson.grade
-              ) ||
-              className,
-
-            status:
-              clean(
-                editingLesson.status
-              ) ||
-              "published",
-          };
-
-        setLessons(
-          (current) =>
-            current.map(
-              (lesson) =>
-                String(
-                  lesson.id
-                ) ===
-                String(
-                  editingLesson.id
-                )
-                  ? updatedLesson
-                  : lesson
-            )
-        );
-
-        if (
-          selectedLesson &&
-          String(
-            selectedLesson.id
-          ) ===
-            String(
-              editingLesson.id
-            )
-        ) {
-          setSelectedLesson(
-            updatedLesson
-          );
-        }
-
-        setEditingLesson(
-          null
-        );
-
-        setSuccess(
-          "Lesson updated successfully."
-        );
-      } catch (err) {
-        console.error(
-          "Update lesson error:",
-          err
-        );
-
-        setError(
-          err?.message ||
-            "Unable to update the lesson."
-        );
-      } finally {
-        setSaving(false);
-      }
-    };
-
-  /* =======================================================
-     DELETE
-  ======================================================= */
-
-  const handleDelete =
-    async () => {
-      if (
-        !deleteTarget?.id
-      ) {
-        return;
-      }
-
-      const currentTutorReference =
-        getTutorReference();
-
-      if (
-        !currentTutorReference
-      ) {
-        setError(
-          "Tutor reference is missing. Please log in again."
-        );
-        return;
-      }
-
-      try {
-        setDeleting(true);
-        setError("");
-        setSuccess("");
-
-        const response =
-          await fetch(
-            `${API_BASE}/api/academy/tutor/lessons/${deleteTarget.id}`,
-            {
-              method:
-                "DELETE",
-
-              headers: {
-                ...getAuthHeaders(),
-
-                Accept:
-                  "application/json",
-              },
-            }
-          );
-
-        const data =
-          await response
-            .json()
-            .catch(
-              () => ({})
-            );
-
-        if (!response.ok) {
-          throw new Error(
-            data?.message ||
-              data?.error ||
-              "Unable to delete the lesson."
-          );
-        }
-
-        setLessons(
-          (current) =>
-            current.filter(
-              (lesson) =>
-                String(
-                  lesson.id
-                ) !==
-                String(
-                  deleteTarget.id
-                )
-            )
-        );
-
-        if (
-          selectedLesson &&
-          String(
-            selectedLesson.id
-          ) ===
-            String(
-              deleteTarget.id
-            )
-        ) {
-          setSelectedLesson(
-            null
-          );
-        }
-
-        if (
-          editingLesson &&
-          String(
-            editingLesson.id
-          ) ===
-            String(
-              deleteTarget.id
-            )
-        ) {
-          setEditingLesson(
-            null
-          );
-        }
-
-        setDeleteTarget(
-          null
-        );
-
-        setSuccess(
-          "Lesson deleted successfully."
-        );
-      } catch (err) {
-        console.error(
-          "Delete lesson error:",
-          err
-        );
-
-        setError(
-          err?.message ||
-            "Unable to delete the lesson."
-        );
-      } finally {
-        setDeleting(false);
-      }
-    };
-
-  /* =======================================================
-     RENDER
-  ======================================================= */
-
+const tutorQuery = () => {
+  const reference = getTutorReference();
+
+  return `tutorReference=${encodeURIComponent(reference)}`;
+};
+
+const lessonUrl = (id) =>
+  `${API_BASE}/api/academy/tutor/lessons/${encodeURIComponent(id)}`;
+
+const requestJson = async (url, options = {}) => {
+  const isFormData =
+    typeof FormData !== "undefined" &&
+    options.body instanceof FormData;
+
+  const response = await fetch(url, {
+    ...options,
+    headers: getAuthHeaders({
+      ...(isFormData
+        ? {}
+        : { "Content-Type": "application/json" }),
+      ...(options.headers || {}),
+    }),
+  });
+
+  return parseResponse(response);
+};
+
+/* =========================================================
+   SHARED LIGHT THEME STYLES
+========================================================= */
+
+const inputClass =
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100";
+
+const labelClass =
+  "mb-2 block text-xs font-bold text-slate-600";
+
+const primaryButton =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50";
+
+const secondaryButton =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700";
+
+/* =========================================================
+   SMALL UI COMPONENTS
+========================================================= */
+
+function SectionHeading({
+  eyebrow,
+  title,
+  description,
+  action,
+}) {
   return (
-    <div className="min-h-screen bg-[#020617] text-white">
-      <div className="mx-auto w-full max-w-[1500px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
-
-        {/* =================================================
-            PAGE HEADER
-        ================================================= */}
-
-        <div className="mb-7 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-sm font-medium text-cyan-400">
-              <BookOpen size={17} />
-
-              <span>
-                Scholiqen Academy
-              </span>
-            </div>
-
-            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              Lesson Plan
-            </h1>
-
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-              View and manage every
-              lesson you have created
-              for your students.
-            </p>
-
-            {tutorReference && (
-              <p className="mt-2 text-xs text-slate-600">
-                Tutor reference:{" "}
-                <span className="text-slate-500">
-                  {tutorReference}
-                </span>
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <button
-              type="button"
-              onClick={() =>
-                fetchLessons(true)
-              }
-              disabled={
-                loading ||
-                refreshing
-              }
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#071426] px-4 text-sm font-semibold text-slate-200 transition hover:border-cyan-500/40 hover:bg-[#0b1b31] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RefreshCw
-                size={17}
-                className={
-                  refreshing
-                    ? "animate-spin"
-                    : ""
-                }
-              />
-
-              {refreshing
-                ? "Refreshing..."
-                : "Refresh"}
-            </button>
-
-            <button
-              type="button"
-              onClick={
-                handleCreateLesson
-              }
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-cyan-500 px-5 text-sm font-bold text-slate-950 transition hover:bg-cyan-400"
-            >
-              <Plus size={18} />
-
-              Create Lesson
-            </button>
-          </div>
-        </div>
-
-        {/* =================================================
-            NOTIFICATIONS
-        ================================================= */}
-
-        <AnimatePresence>
-          {success && (
-            <motion.div
-              initial={{
-                opacity: 0,
-                y: -8,
-              }}
-              animate={{
-                opacity: 1,
-                y: 0,
-              }}
-              exit={{
-                opacity: 0,
-                y: -8,
-              }}
-              className="mb-5 flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300"
-            >
-              <CheckCircle2
-                size={18}
-              />
-
-              <span className="flex-1">
-                {success}
-              </span>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setSuccess("")
-                }
-                className="text-emerald-300 hover:text-white"
-              >
-                <X size={16} />
-              </button>
-            </motion.div>
-          )}
-
-          {error && (
-            <motion.div
-              initial={{
-                opacity: 0,
-                y: -8,
-              }}
-              animate={{
-                opacity: 1,
-                y: 0,
-              }}
-              exit={{
-                opacity: 0,
-                y: -8,
-              }}
-              className="mb-5 flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300"
-            >
-              <AlertCircle
-                size={18}
-                className="mt-0.5 shrink-0"
-              />
-
-              <span className="flex-1">
-                {error}
-              </span>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setError("")
-                }
-                className="text-red-300 hover:text-white"
-              >
-                <X size={16} />
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* =================================================
-            STAT CARDS
-        ================================================= */}
-
-        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatCard
-            icon={BookOpen}
-            label="Total Lessons"
-            value={
-              lessons.length
-            }
-          />
-
-          <StatCard
-            icon={
-              GraduationCap
-            }
-            label="Classes"
-            value={
-              classOptions.length
-            }
-          />
-
-          <StatCard
-            icon={
-              CheckCircle2
-            }
-            label="Published"
-            value={
-              publishedCount
-            }
-          />
-        </div>
-
-        {/* =================================================
-            FILTER BAR
-        ================================================= */}
-
-        <div className="mb-6 rounded-2xl border border-slate-800 bg-[#071426] p-4">
-          <div className="flex flex-col gap-3 xl:flex-row">
-            <div className="relative min-w-0 flex-1">
-              <Search
-                size={18}
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
-              />
-
-              <input
-                type="text"
-                value={search}
-                onChange={(
-                  event
-                ) =>
-                  setSearch(
-                    event.target
-                      .value
-                  )
-                }
-                placeholder="Search lesson title, subject or class..."
-                className="h-11 w-full rounded-xl border border-slate-800 bg-[#020617] pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-500/50"
-              />
-            </div>
-
-            <select
-              value={
-                classFilter
-              }
-              onChange={(
-                event
-              ) =>
-                setClassFilter(
-                  event.target
-                    .value
-                )
-              }
-              className="h-11 rounded-xl border border-slate-800 bg-[#020617] px-4 text-sm text-slate-200 outline-none focus:border-cyan-500/50"
-            >
-              <option value="all">
-                All Classes
-              </option>
-
-              {classOptions.map(
-                (
-                  className
-                ) => (
-                  <option
-                    key={
-                      className
-                    }
-                    value={
-                      className
-                    }
-                  >
-                    {className}
-                  </option>
-                )
-              )}
-            </select>
-
-            <select
-              value={
-                subjectFilter
-              }
-              onChange={(
-                event
-              ) =>
-                setSubjectFilter(
-                  event.target
-                    .value
-                )
-              }
-              className="h-11 rounded-xl border border-slate-800 bg-[#020617] px-4 text-sm text-slate-200 outline-none focus:border-cyan-500/50"
-            >
-              <option value="all">
-                All Subjects
-              </option>
-
-              {subjectOptions.map(
-                (
-                  subject
-                ) => (
-                  <option
-                    key={
-                      subject
-                    }
-                    value={
-                      subject
-                    }
-                  >
-                    {subject}
-                  </option>
-                )
-              )}
-            </select>
-          </div>
-        </div>
-
-        {/* =================================================
-            LOADING
-        ================================================= */}
-
-        {loading && (
-          <div className="flex min-h-[400px] items-center justify-center rounded-2xl border border-slate-800 bg-[#071426]">
-            <div className="flex flex-col items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-500/20 bg-cyan-500/10">
-                <Loader2
-                  size={27}
-                  className="animate-spin text-cyan-400"
-                />
-              </div>
-
-              <div className="text-center">
-                <p className="font-medium text-slate-200">
-                  Loading lessons
-                </p>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Getting your lesson
-                  plans...
-                </p>
-              </div>
-            </div>
-          </div>
+    <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div>
+        {eyebrow && (
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] text-blue-600">
+            {eyebrow}
+          </p>
         )}
 
-        {/* =================================================
-            EMPTY
-        ================================================= */}
+        <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          {title}
+        </h2>
 
-        {!loading &&
-          filteredLessons.length ===
-            0 && (
-            <div className="rounded-2xl border border-slate-800 bg-[#071426] px-5 py-16 text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-800 bg-[#020617]">
-                <BookOpen
-                  size={28}
-                  className="text-cyan-400"
-                />
-              </div>
-
-              <h2 className="mt-5 text-lg font-semibold text-white">
-                {lessons.length ===
-                0
-                  ? "No lesson plans yet"
-                  : "No matching lessons"}
-              </h2>
-
-              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                {lessons.length ===
-                0
-                  ? "Lessons you create will appear here so you can view, edit and manage them."
-                  : "Try another search term or change your filters."}
-              </p>
-
-              {lessons.length ===
-                0 && (
-                <button
-                  type="button"
-                  onClick={
-                    handleCreateLesson
-                  }
-                  className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-cyan-500 px-5 text-sm font-bold text-slate-950 hover:bg-cyan-400"
-                >
-                  <Plus
-                    size={18}
-                  />
-
-                  Create Lesson
-                </button>
-              )}
-            </div>
-          )}
-
-        {/* =================================================
-            LESSON LIST
-        ================================================= */}
-
-        {!loading &&
-          filteredLessons.length >
-            0 && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-slate-500">
-                  Showing{" "}
-                  <span className="font-semibold text-slate-300">
-                    {
-                      filteredLessons.length
-                    }
-                  </span>{" "}
-                  lesson
-                  {filteredLessons.length ===
-                  1
-                    ? ""
-                    : "s"}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
-                {filteredLessons.map(
-                  (
-                    lesson,
-                    index
-                  ) => (
-                    <LessonCard
-                      key={
-                        lesson.id ??
-                        `${lesson.title}-${index}`
-                      }
-                      lesson={
-                        lesson
-                      }
-                      index={
-                        index
-                      }
-                      onView={() =>
-                        setSelectedLesson(
-                          lesson
-                        )
-                      }
-                      onEdit={() =>
-                        openEdit(
-                          lesson
-                        )
-                      }
-                      onDelete={() =>
-                        setDeleteTarget(
-                          lesson
-                        )
-                      }
-                    />
-                  )
-                )}
-              </div>
-            </div>
-          )}
+        {description && (
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+            {description}
+          </p>
+        )}
       </div>
 
-      {/* ===================================================
-          VIEW LESSON MODAL
-      =================================================== */}
-
-      <AnimatePresence>
-        {selectedLesson && (
-          <Modal
-            onClose={() =>
-              setSelectedLesson(
-                null
-              )
-            }
-          >
-            <div className="w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-800 bg-[#071426] shadow-2xl">
-              <div className="flex items-start justify-between gap-4 border-b border-slate-800 p-5 sm:p-6">
-                <div className="flex min-w-0 items-start gap-4">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10">
-                    <BookOpen
-                      size={22}
-                      className="text-cyan-400"
-                    />
-                  </div>
-
-                  <div className="min-w-0">
-                    <h2 className="break-words text-xl font-bold text-white sm:text-2xl">
-                      {getLessonTitle(
-                        selectedLesson
-                      )}
-                    </h2>
-
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                      <span className="text-cyan-400">
-                        {getLessonSubject(
-                          selectedLesson
-                        )}
-                      </span>
-
-                      <span className="text-slate-700">
-                        •
-                      </span>
-
-                      <span className="text-slate-400">
-                        {getClassName(
-                          selectedLesson
-                        ) ||
-                          "Class not set"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedLesson(
-                      null
-                    )
-                  }
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-800 hover:text-white"
-                >
-                  <X size={19} />
-                </button>
-              </div>
-
-              <div className="max-h-[70vh] overflow-y-auto p-5 sm:p-6">
-                <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <InfoCard
-                    icon={
-                      GraduationCap
-                    }
-                    label="Class"
-                    value={
-                      getClassName(
-                        selectedLesson
-                      ) ||
-                      "Not set"
-                    }
-                  />
-
-                  <InfoCard
-                    icon={
-                      CalendarDays
-                    }
-                    label="Created"
-                    value={formatDate(
-                      getLessonDate(
-                        selectedLesson
-                      )
-                    )}
-                  />
-
-                  <InfoCard
-                    icon={
-                      CheckCircle2
-                    }
-                    label="Status"
-                    value={getLessonStatus(
-                      selectedLesson
-                    )}
-                  />
-                </div>
-
-                <section>
-                  <h3 className="mb-2 text-sm font-semibold text-slate-200">
-                    Description
-                  </h3>
-
-                  <div className="rounded-xl border border-slate-800 bg-[#020617] p-4">
-                    <p className="whitespace-pre-wrap text-sm leading-7 text-slate-400">
-                      {getDescription(
-                        selectedLesson
-                      ) ||
-                        "No description provided."}
-                    </p>
-                  </div>
-                </section>
-
-                <section className="mt-6">
-                  <h3 className="mb-2 text-sm font-semibold text-slate-200">
-                    Lesson Content
-                  </h3>
-
-                  <div className="rounded-xl border border-slate-800 bg-[#020617] p-4 sm:p-5">
-                    <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-300">
-                      {getLessonContent(
-                        selectedLesson
-                      ) ||
-                        "No lesson content provided."}
-                    </div>
-                  </div>
-                </section>
-
-                <LessonResources
-                  lesson={
-                    selectedLesson
-                  }
-                />
-
-                <section className="mt-6">
-                  <p className="text-xs text-slate-600">
-                    Last updated:{" "}
-                    {formatDateTime(
-                      selectedLesson.updated_at ||
-                        selectedLesson.updatedAt ||
-                        getLessonDate(
-                          selectedLesson
-                        )
-                    )}
-                  </p>
-                </section>
-              </div>
-
-              <div className="flex flex-col gap-3 border-t border-slate-800 p-5 sm:flex-row sm:justify-end sm:p-6">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedLesson(
-                      null
-                    )
-                  }
-                  className="h-11 rounded-xl border border-slate-800 px-5 text-sm font-semibold text-slate-300 hover:bg-slate-800"
-                >
-                  Close
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    openEdit(
-                      selectedLesson
-                    );
-
-                    setSelectedLesson(
-                      null
-                    );
-                  }}
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-cyan-500 px-5 text-sm font-bold text-slate-950 hover:bg-cyan-400"
-                >
-                  <Edit3
-                    size={17}
-                  />
-
-                  Edit Lesson
-                </button>
-              </div>
-            </div>
-          </Modal>
-        )}
-      </AnimatePresence>
-
-      {/* ===================================================
-          EDIT LESSON MODAL
-      =================================================== */}
-
-      <AnimatePresence>
-        {editingLesson && (
-          <Modal
-            closeDisabled={
-              saving
-            }
-            onClose={() =>
-              setEditingLesson(
-                null
-              )
-            }
-          >
-            <form
-              onSubmit={
-                handleSaveEdit
-              }
-              className="w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-800 bg-[#071426] shadow-2xl"
-            >
-              <div className="flex items-start justify-between gap-4 border-b border-slate-800 p-5 sm:p-6">
-                <div>
-                  <h2 className="text-xl font-bold text-white sm:text-2xl">
-                    Edit Lesson
-                  </h2>
-
-                  <p className="mt-1 text-sm text-slate-500">
-                    Update the lesson
-                    information and
-                    content.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={
-                    saving
-                  }
-                  onClick={() =>
-                    setEditingLesson(
-                      null
-                    )
-                  }
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-800 hover:text-white disabled:opacity-50"
-                >
-                  <X size={19} />
-                </button>
-              </div>
-
-              <div className="max-h-[70vh] space-y-5 overflow-y-auto p-5 sm:p-6">
-                <InputField
-                  label="Lesson title"
-                  value={
-                    editingLesson.title ||
-                    ""
-                  }
-                  required
-                  onChange={(
-                    value
-                  ) =>
-                    handleEditChange(
-                      "title",
-                      value
-                    )
-                  }
-                />
-
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  <InputField
-                    label="Subject"
-                    value={
-                      editingLesson.subject ||
-                      ""
-                    }
-                    required
-                    onChange={(
-                      value
-                    ) =>
-                      handleEditChange(
-                        "subject",
-                        value
-                      )
-                    }
-                  />
-
-                  <InputField
-                    label="Class"
-                    value={
-                      editingLesson.class_name ||
-                      editingLesson.className ||
-                      editingLesson.grade ||
-                      ""
-                    }
-                    required
-                    onChange={(
-                      value
-                    ) => {
-                      setEditingLesson(
-                        (
-                          current
-                        ) => ({
-                          ...current,
-
-                          class_name:
-                            value,
-
-                          className:
-                            value,
-
-                          grade:
-                            value,
-                        })
-                      );
-                    }}
-                  />
-                </div>
-
-                <TextAreaField
-                  label="Description"
-                  value={
-                    editingLesson.description ||
-                    ""
-                  }
-                  rows={4}
-                  onChange={(
-                    value
-                  ) =>
-                    handleEditChange(
-                      "description",
-                      value
-                    )
-                  }
-                />
-
-                <TextAreaField
-                  label="Lesson content"
-                  value={
-                    editingLesson.content ||
-                    ""
-                  }
-                  rows={14}
-                  required
-                  onChange={(
-                    value
-                  ) =>
-                    handleEditChange(
-                      "content",
-                      value
-                    )
-                  }
-                />
-              </div>
-
-              <div className="flex flex-col-reverse gap-3 border-t border-slate-800 p-5 sm:flex-row sm:justify-end sm:p-6">
-                <button
-                  type="button"
-                  disabled={
-                    saving
-                  }
-                  onClick={() =>
-                    setEditingLesson(
-                      null
-                    )
-                  }
-                  className="h-11 rounded-xl border border-slate-800 px-5 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={
-                    saving
-                  }
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 text-sm font-bold text-slate-950 hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {saving ? (
-                    <>
-                      <Loader2
-                        size={17}
-                        className="animate-spin"
-                      />
-
-                      Saving Changes...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2
-                        size={17}
-                      />
-
-                      Save Changes
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </Modal>
-        )}
-      </AnimatePresence>
-
-      {/* ===================================================
-          DELETE MODAL
-      =================================================== */}
-
-      <AnimatePresence>
-        {deleteTarget && (
-          <Modal
-            closeDisabled={
-              deleting
-            }
-            onClose={() =>
-              setDeleteTarget(
-                null
-              )
-            }
-          >
-            <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#071426] p-6 shadow-2xl">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-500/10 text-red-400">
-                <Trash2
-                  size={22}
-                />
-              </div>
-
-              <h2 className="mt-5 text-xl font-bold text-white">
-                Delete lesson?
-              </h2>
-
-              <p className="mt-2 text-sm leading-6 text-slate-400">
-                This will permanently
-                delete{" "}
-                <span className="font-semibold text-white">
-                  {getLessonTitle(
-                    deleteTarget
-                  )}
-                </span>{" "}
-                and its lesson
-                resources.
-              </p>
-
-              <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  disabled={
-                    deleting
-                  }
-                  onClick={() =>
-                    setDeleteTarget(
-                      null
-                    )
-                  }
-                  className="h-11 rounded-xl border border-slate-800 px-5 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="button"
-                  disabled={
-                    deleting
-                  }
-                  onClick={
-                    handleDelete
-                  }
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-red-500 px-5 text-sm font-bold text-white hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {deleting ? (
-                    <>
-                      <Loader2
-                        size={17}
-                        className="animate-spin"
-                      />
-
-                      Deleting...
-                    </>
-                  ) : (
-                    <>
-                      <Trash2
-                        size={17}
-                      />
-
-                      Delete Lesson
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </Modal>
-        )}
-      </AnimatePresence>
+      {action}
     </div>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, detail }) {
+  return (
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_3px_15px_rgba(15,23,42,0.035)] transition hover:-translate-y-0.5 hover:shadow-md">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold text-slate-500">
+            {label}
+          </p>
+
+          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+            {value}
+          </p>
+
+          <p className="mt-2 text-xs text-slate-400">
+            {detail}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-blue-700">
+          <Icon size={19} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({
+  icon: Icon = BookOpen,
+  title,
+  description,
+  action,
+}) {
+  return (
+    <div className="flex min-h-[280px] flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white/80 px-6 py-12 text-center shadow-sm">
+      <div className="mb-5 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-blue-700">
+        <Icon size={27} />
+      </div>
+
+      <h3 className="text-lg font-bold text-slate-900">
+        {title}
+      </h3>
+
+      <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
+        {description}
+      </p>
+
+      {action && <div className="mt-6">{action}</div>}
+    </div>
+  );
+}
+
+function StatusBadge({ status }) {
+  const normalized = clean(status).toLowerCase();
+  const published = normalized === "published";
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+        published
+          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+          : "border-amber-200 bg-amber-50 text-amber-700"
+      }`}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${
+          published ? "bg-emerald-500" : "bg-amber-500"
+        }`}
+      />
+      {published ? "Published" : normalized || "Draft"}
+    </span>
   );
 }
 
@@ -2201,509 +594,1876 @@ export default function TutorLessonPlan() {
 
 function LessonCard({
   lesson,
-  index,
-  onView,
+  onOpen,
   onEdit,
   onDelete,
 }) {
-  const description =
-    getDescription(
-      lesson
-    );
-
-  const resources =
-    getResources(
-      lesson
-    );
+  const resourceCount = Number(
+    lesson?.resource_count ||
+    lesson?.resources?.length ||
+    0
+  );
 
   return (
-    <motion.article
-      initial={{
-        opacity: 0,
-        y: 12,
-      }}
-      animate={{
-        opacity: 1,
-        y: 0,
-      }}
-      transition={{
-        duration: 0.25,
-        delay: Math.min(
-          index * 0.035,
-          0.25
-        ),
-      }}
-      className="group overflow-hidden rounded-2xl border border-slate-800 bg-[#071426] transition hover:border-cyan-500/30"
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_3px_16px_rgba(15,23,42,0.035)] transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg"
     >
-      <div className="p-5 sm:p-6">
-        <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10">
-            <BookOpen
-              size={22}
-              className="text-cyan-400"
+      <div className="h-1 bg-gradient-to-r from-blue-600 via-cyan-500 to-violet-500" />
+
+      <div className="p-5">
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700">
+            <BookOpen size={21} />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <StatusBadge status={getLessonStatus(lesson)} />
+
+            <button
+              type="button"
+              title="Edit lesson"
+              onClick={() => onEdit(lesson)}
+              className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+            >
+              <Edit3 size={15} />
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onOpen(lesson)}
+          className="block w-full text-left"
+        >
+          <h3 className="line-clamp-2 min-h-[48px] text-lg font-bold text-slate-900 transition group-hover:text-blue-700">
+            {getLessonTitle(lesson)}
+          </h3>
+
+          <p className="mt-2 line-clamp-2 min-h-[40px] text-sm leading-5 text-slate-500">
+            {getDescription(lesson)}
+          </p>
+        </button>
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          <span className="rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-800">
+            {getLessonSubject(lesson)}
+          </span>
+
+          <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600">
+            {getClassName(lesson)}
+          </span>
+        </div>
+
+        <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-4">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <FileText size={14} />
+            {resourceCount} materials
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs text-slate-400">
+            <CalendarDays size={13} />
+            {getLessonDate(lesson)}
+          </div>
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          <button
+            type="button"
+            onClick={() => onOpen(lesson)}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-800"
+          >
+            <Eye size={15} />
+            Open workspace
+          </button>
+
+          <button
+            type="button"
+            title="Delete lesson"
+            onClick={() => onDelete(lesson)}
+            className="rounded-xl border border-red-100 bg-red-50 px-3 text-red-600 transition hover:bg-red-100"
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+/* =========================================================
+   RESOURCE CARD
+========================================================= */
+
+function ResourceCard({ resource, onOpen, onDelete }) {
+  const category = getResourceCategory(resource);
+  const Icon = category?.icon || File;
+  const url = getResourceUrl(resource);
+
+  return (
+    <div className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-[0_2px_8px_rgba(15,23,42,0.025)] transition hover:border-blue-200 hover:shadow-sm">
+      <div
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+          category?.background || "bg-slate-100"
+        } ${category?.color || "text-slate-600"}`}
+      >
+        <Icon size={19} />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold text-slate-800">
+          {getResourceName(resource)}
+        </p>
+
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
+          <span>{category?.label || "Material"}</span>
+
+          {resource?.file_size && (
+            <>
+              <span>•</span>
+              <span>{formatFileSize(resource.file_size)}</span>
+            </>
+          )}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onOpen(resource)}
+        disabled={!url}
+        title="Open material"
+        className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-30"
+      >
+        {category?.id === "links" ? (
+          <ExternalLink size={15} />
+        ) : (
+          <ArrowUpRight size={16} />
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onDelete(resource)}
+        title="Delete material"
+        className="rounded-lg border border-red-100 p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+      >
+        <Trash2 size={15} />
+      </button>
+    </div>
+  );
+}
+
+/* =========================================================
+   ADD RESOURCE MODAL
+========================================================= */
+
+function AddResourceModal({
+  category,
+  onClose,
+  onSave,
+  saving,
+}) {
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [externalUrl, setExternalUrl] = useState("");
+  const [file, setFile] = useState(null);
+  const [error, setError] = useState("");
+
+  const selectedCategory = RESOURCE_CATEGORIES.find(
+    (item) => item.id === category
+  );
+
+  const Icon = selectedCategory?.icon || File;
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+
+    if (!title.trim()) {
+      setError("Enter a title for this material.");
+      return;
+    }
+
+    if (selectedCategory?.acceptsFile && !file) {
+      setError("Please select a file to upload.");
+      return;
+    }
+
+    if (category === "links") {
+      if (!externalUrl.trim()) {
+        setError("Enter the resource URL.");
+        return;
+      }
+
+      try {
+        const parsed = new URL(externalUrl);
+
+        if (!["http:", "https:"].includes(parsed.protocol)) {
+          throw new Error();
+        }
+      } catch {
+        setError(
+          "Enter a valid URL beginning with https:// or http://."
+        );
+        return;
+      }
+    }
+
+    if (
+      !selectedCategory?.acceptsFile &&
+      category !== "links" &&
+      !content.trim()
+    ) {
+      setError("Add some content before saving.");
+      return;
+    }
+
+    await onSave({
+      title: title.trim(),
+      content: content.trim(),
+      externalUrl: externalUrl.trim(),
+      file,
+      resourceType: category,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm">
+      <motion.div
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20 }}
+        className="my-auto w-full max-w-xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 p-5 sm:p-6">
+          <div className="flex items-center gap-3">
+            <div
+              className={`rounded-xl p-3 ${selectedCategory?.background} ${selectedCategory?.color}`}
+            >
+              <Icon size={21} />
+            </div>
+
+            <div>
+              <h3 className="font-bold text-slate-900">
+                Add {selectedCategory?.label || "Material"}
+              </h3>
+
+              <p className="mt-1 text-xs text-slate-500">
+                Add a new resource to this lesson.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={submit} className="space-y-5 p-5 sm:p-6">
+          <div>
+            <label className={labelClass}>
+              Material title
+            </label>
+
+            <input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="Enter material title"
+              className={inputClass}
             />
           </div>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0">
-                <h2 className="break-words text-lg font-bold text-white">
-                  {getLessonTitle(
-                    lesson
-                  )}
-                </h2>
+          {selectedCategory?.acceptsFile ? (
+            <div>
+              <label className={labelClass}>
+                Select file
+              </label>
 
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-semibold text-cyan-400">
-                    {getLessonSubject(
-                      lesson
-                    )}
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/70 px-5 py-8 text-center transition hover:border-blue-400 hover:bg-blue-50">
+                <Upload size={25} className="mb-3 text-blue-700" />
+
+                <span className="text-sm font-bold text-slate-800">
+                  {file ? file.name : "Choose a file to upload"}
+                </span>
+
+                <span className="mt-2 text-xs text-slate-500">
+                  PDF, PPT, DOC, images and supported video files
+                </span>
+
+                {file && (
+                  <span className="mt-2 text-xs font-semibold text-blue-700">
+                    {formatFileSize(file.size)}
                   </span>
-
-                  <span className="text-slate-700">
-                    •
-                  </span>
-
-                  <span className="text-slate-400">
-                    {getClassName(
-                      lesson
-                    ) ||
-                      "Class not set"}
-                  </span>
-                </div>
-              </div>
-
-              <StatusBadge
-                status={getLessonStatus(
-                  lesson
                 )}
+
+                <input
+                  type="file"
+                  accept={FILE_ACCEPT}
+                  className="hidden"
+                  onChange={(event) =>
+                    setFile(event.target.files?.[0] || null)
+                  }
+                />
+              </label>
+            </div>
+          ) : category === "links" ? (
+            <div>
+              <label className={labelClass}>
+                Resource URL
+              </label>
+
+              <input
+                type="url"
+                value={externalUrl}
+                onChange={(event) =>
+                  setExternalUrl(event.target.value)
+                }
+                placeholder="https://example.com"
+                className={inputClass}
+              />
+            </div>
+          ) : (
+            <div>
+              <label className={labelClass}>
+                Content
+              </label>
+
+              <textarea
+                value={content}
+                onChange={(event) => setContent(event.target.value)}
+                rows={7}
+                placeholder={
+                  category === "questions"
+                    ? "Write your questions here..."
+                    : category === "assignments"
+                      ? "Describe the assignment and instructions..."
+                      : category === "games"
+                        ? "Describe the learning game and how students should play..."
+                        : category === "challenges"
+                          ? "Describe the challenge and its instructions..."
+                          : "Write the learning material here..."
+                }
+                className={`${inputClass} resize-y leading-6`}
+              />
+            </div>
+          )}
+
+          {error && (
+            <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+              <AlertCircle size={15} />
+              {error}
+            </div>
+          )}
+
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className={secondaryButton}
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className={primaryButton}
+            >
+              {saving ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Plus size={16} />
+              )}
+
+              {saving ? "Saving..." : "Save material"}
+            </button>
+          </div>
+        </form>
+      </motion.div>
+    </div>
+  );
+}
+
+/* =========================================================
+   EDIT LESSON MODAL
+========================================================= */
+
+function EditLessonModal({
+  lesson,
+  onClose,
+  onSave,
+  saving,
+}) {
+  const [form, setForm] = useState({
+    title: getLessonTitle(lesson),
+    description: clean(lesson?.description),
+    subject: getLessonSubject(lesson),
+    className: getClassName(lesson),
+    content: clean(lesson?.content),
+    status: getLessonStatus(lesson),
+  });
+
+  const update = (key, value) => {
+    setForm((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
+  };
+
+  const submit = (event) => {
+    event.preventDefault();
+
+    if (!form.title.trim()) return;
+
+    onSave(form);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="my-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 p-6">
+          <div>
+            <h3 className="text-lg font-bold text-slate-900">
+              Edit lesson
+            </h3>
+
+            <p className="mt-1 text-xs text-slate-500">
+              Update your lesson information.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-100"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={submit} className="space-y-4 p-6">
+          <div>
+            <label className={labelClass}>
+              Lesson title
+            </label>
+
+            <input
+              value={form.title}
+              onChange={(event) =>
+                update("title", event.target.value)
+              }
+              className={inputClass}
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className={labelClass}>
+                Subject
+              </label>
+
+              <input
+                value={form.subject}
+                onChange={(event) =>
+                  update("subject", event.target.value)
+                }
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                Class
+              </label>
+
+              <input
+                value={form.className}
+                onChange={(event) =>
+                  update("className", event.target.value)
+                }
+                className={inputClass}
               />
             </div>
           </div>
-        </div>
 
-        <div className="mt-5">
-          <p className="text-sm leading-6 text-slate-400">
-            {description
-              ? description.length >
-                190
-                ? `${description.slice(
-                    0,
-                    190
-                  )}...`
-                : description
-              : "No description added for this lesson."}
-          </p>
-        </div>
+          <div>
+            <label className={labelClass}>
+              Description
+            </label>
 
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
-          <span className="inline-flex items-center gap-1.5">
-            <CalendarDays
-              size={14}
+            <textarea
+              rows={3}
+              value={form.description}
+              onChange={(event) =>
+                update("description", event.target.value)
+              }
+              className={`${inputClass} resize-y`}
             />
+          </div>
 
-            {formatDate(
-              getLessonDate(
-                lesson
-              )
-            )}
-          </span>
+          <div>
+            <label className={labelClass}>
+              Lesson content
+            </label>
 
-          <span className="inline-flex items-center gap-1.5">
-            <FileText
-              size={14}
+            <textarea
+              rows={6}
+              value={form.content}
+              onChange={(event) =>
+                update("content", event.target.value)
+              }
+              placeholder="Add lesson content..."
+              className={`${inputClass} resize-y leading-6`}
             />
+          </div>
 
-            {resources.length}{" "}
-            resource
-            {resources.length ===
-            1
-              ? ""
-              : "s"}
-          </span>
+          <div>
+            <label className={labelClass}>
+              Lesson status
+            </label>
 
-          <span className="inline-flex items-center gap-1.5">
-            <Clock3
-              size={14}
-            />
+            <select
+              value={form.status}
+              onChange={(event) =>
+                update("status", event.target.value)
+              }
+              className={inputClass}
+            >
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+            </select>
+          </div>
 
-            {getLessonStatus(
-              lesson
-            )}
-          </span>
-        </div>
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className={secondaryButton}
+            >
+              Cancel
+            </button>
 
-        <div className="mt-5 flex flex-col gap-2 border-t border-slate-800 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <button
+              type="submit"
+              disabled={saving}
+              className={primaryButton}
+            >
+              {saving && (
+                <Loader2 size={16} className="animate-spin" />
+              )}
+
+              {saving ? "Saving..." : "Save changes"}
+            </button>
+          </div>
+        </form>
+      </motion.div>
+    </div>
+  );
+}
+
+/* =========================================================
+   TEACHING STUDIO WORKSPACE
+========================================================= */
+
+function LessonWorkspace({
+  lesson,
+  onBack,
+  onEdit,
+  onRefreshLessons,
+  notify,
+}) {
+  const navigate = useNavigate();
+
+  const [fullLesson, setFullLesson] = useState(lesson);
+
+  const [resources, setResources] = useState(
+    lesson?.resources || lesson?.files || []
+  );
+
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [showAddResource, setShowAddResource] = useState(false);
+  const [addingCategory, setAddingCategory] = useState("study_notes");
+  const [loading, setLoading] = useState(true);
+  const [savingResource, setSavingResource] = useState(false);
+  const [error, setError] = useState("");
+
+  /* -------------------------------------------------------
+     OPEN EXISTING SLIDES STUDIO
+  ------------------------------------------------------- */
+
+  const openSlidesStudio = () => {
+    setShowAddResource(false);
+    navigate(SLIDES_STUDIO_ROUTE);
+  };
+
+  /* -------------------------------------------------------
+     LOAD LESSON
+  ------------------------------------------------------- */
+
+  const loadLesson = useCallback(async () => {
+    if (!lesson?.id) {
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const data = await requestJson(
+        `${lessonUrl(lesson.id)}?${tutorQuery()}`
+      );
+
+      const currentLesson =
+        data?.lesson ||
+        data?.data?.lesson ||
+        data?.data ||
+        data;
+
+      setFullLesson(currentLesson);
+
+      setResources(getResourcesFromResponse(data));
+    } catch (err) {
+      setError(err.message || "Unable to load lesson materials.");
+
+      setResources(
+        lesson?.resources || lesson?.files || []
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [lesson]);
+
+  useEffect(() => {
+    loadLesson();
+  }, [loadLesson]);
+
+  const filteredResources = useMemo(() => {
+    if (activeCategory === "all") return resources;
+
+    return resources.filter(
+      (resource) =>
+        getResourceCategory(resource)?.id === activeCategory
+    );
+  }, [resources, activeCategory]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = {};
+
+    resources.forEach((resource) => {
+      const category = getResourceCategory(resource)?.id;
+
+      if (category) {
+        counts[category] = (counts[category] || 0) + 1;
+      }
+    });
+
+    return counts;
+  }, [resources]);
+
+  /* -------------------------------------------------------
+     ADD RESOURCE
+  ------------------------------------------------------- */
+
+  const addResource = async (values) => {
+    const reference = getTutorReference();
+
+    if (!reference) {
+      notify(
+        "Tutor reference was not found. Please sign in again.",
+        "error"
+      );
+      return;
+    }
+
+    setSavingResource(true);
+
+    try {
+      let data;
+
+      const url =
+        `${lessonUrl(lesson.id)}/resources?${tutorQuery()}`;
+
+      if (values.file) {
+        const formData = new FormData();
+
+        formData.append("file", values.file);
+        formData.append("title", values.title);
+        formData.append("resource_type", values.resourceType);
+        formData.append("tutorReference", reference);
+
+        data = await requestJson(url, {
+          method: "POST",
+          body: formData,
+        });
+      } else {
+        data = await requestJson(url, {
+          method: "POST",
+          body: JSON.stringify({
+            title: values.title,
+            content: values.content,
+            external_url: values.externalUrl,
+            resource_type: values.resourceType,
+            tutorReference: reference,
+            tutor_reference: reference,
+            reference,
+          }),
+        });
+      }
+
+      const newResource =
+        data?.resource ||
+        data?.data?.resource ||
+        data?.data;
+
+      if (
+        newResource &&
+        typeof newResource === "object" &&
+        !Array.isArray(newResource)
+      ) {
+        setResources((previous) => [
+          newResource,
+          ...previous,
+        ]);
+      } else {
+        await loadLesson();
+      }
+
+      setShowAddResource(false);
+      notify("Material added successfully.", "success");
+      onRefreshLessons();
+    } catch (err) {
+      notify(err.message || "Unable to add material.", "error");
+    } finally {
+      setSavingResource(false);
+    }
+  };
+
+  /* -------------------------------------------------------
+     DELETE RESOURCE
+  ------------------------------------------------------- */
+
+  const deleteResource = async (resource) => {
+    const resourceId =
+      resource?.id || resource?.resource_id;
+
+    if (!resourceId) {
+      notify(
+        "This material does not have a valid resource ID.",
+        "error"
+      );
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Delete "${getResourceName(resource)}"?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await requestJson(
+        `${lessonUrl(lesson.id)}/resources/${encodeURIComponent(resourceId)}?${tutorQuery()}`,
+        {
+          method: "DELETE",
+          body: JSON.stringify({
+            tutorReference: getTutorReference(),
+          }),
+        }
+      );
+
+      setResources((previous) =>
+        previous.filter(
+          (item) =>
+            String(item.id || item.resource_id) !==
+            String(resourceId)
+        )
+      );
+
+      notify("Material deleted.", "success");
+      onRefreshLessons();
+    } catch (err) {
+      notify(err.message || "Unable to delete material.", "error");
+    }
+  };
+
+  /* -------------------------------------------------------
+     OPEN RESOURCE
+  ------------------------------------------------------- */
+
+  const openResource = (resource) => {
+    const url = getResourceUrl(resource);
+
+    if (!url) {
+      notify(
+        "This material does not have an accessible file or link.",
+        "error"
+      );
+      return;
+    }
+
+    const absoluteUrl = /^https?:\/\//i.test(url)
+      ? url
+      : `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`;
+
+    window.open(
+      absoluteUrl,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
+
+  /* -------------------------------------------------------
+     CATEGORY SELECTION
+
+     Slides opens the existing Slides Studio.
+     Other categories open the Add Resource modal.
+  ------------------------------------------------------- */
+
+  const chooseCategory = (category) => {
+    if (category === "slides") {
+      openSlidesStudio();
+      return;
+    }
+
+    setAddingCategory(category);
+    setShowAddResource(true);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#edf3f9] text-slate-800">
+      <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
+
+        {/* TOP NAVIGATION */}
+
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
-            onClick={onView}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-800 px-4 text-sm font-semibold text-slate-300 transition hover:border-cyan-500/30 hover:bg-cyan-500/5 hover:text-cyan-400"
+            onClick={onBack}
+            className="inline-flex items-center gap-2 text-sm font-bold text-slate-500 transition hover:text-blue-700"
           >
-            <Eye size={16} />
-
-            View Lesson
+            <ArrowLeft size={17} />
+            Back to lesson library
           </button>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onEdit}
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-800 px-4 text-sm font-semibold text-slate-300 transition hover:border-cyan-500/30 hover:bg-cyan-500/5 hover:text-cyan-400 sm:flex-none"
+              onClick={loadLesson}
+              className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 shadow-sm transition hover:border-blue-200 hover:text-blue-700"
+              title="Refresh lesson"
             >
-              <Edit3
+              <RefreshCw
                 size={16}
+                className={loading ? "animate-spin" : ""}
               />
-
-              Edit
             </button>
 
             <button
               type="button"
-              onClick={onDelete}
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-red-500/20 px-4 text-sm font-semibold text-red-400 transition hover:bg-red-500/10 sm:flex-none"
+              onClick={() => onEdit(fullLesson)}
+              className={secondaryButton}
             >
-              <Trash2
-                size={16}
-              />
-
-              Delete
+              <Edit3 size={14} />
+              Edit lesson
             </button>
           </div>
         </div>
+
+        {/* LESSON HERO */}
+
+        <div className="relative mb-8 overflow-hidden rounded-3xl border border-blue-100 bg-gradient-to-br from-white via-blue-50 to-cyan-50 p-6 shadow-[0_5px_25px_rgba(30,64,175,0.045)] sm:p-9">
+          <div className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full bg-blue-200/40 blur-3xl" />
+
+          <div className="pointer-events-none absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-cyan-200/40 blur-3xl" />
+
+          <div className="relative z-10">
+            <div className="mb-5 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/80 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">
+                <Sparkles size={12} />
+                Teaching Studio
+              </span>
+
+              <StatusBadge status={getLessonStatus(fullLesson)} />
+            </div>
+
+            <h1 className="max-w-3xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+              {getLessonTitle(fullLesson)}
+            </h1>
+
+            <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-600">
+              {getDescription(fullLesson)}
+            </p>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700">
+                <BookOpen size={14} className="text-blue-700" />
+                {getLessonSubject(fullLesson)}
+              </span>
+
+              <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700">
+                <GraduationCap size={14} className="text-blue-700" />
+                {getClassName(fullLesson)}
+              </span>
+
+              <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700">
+                <FileText size={14} className="text-blue-700" />
+                {resources.length} materials
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* WORKSPACE STATISTICS */}
+
+        <div className="mb-8 grid gap-4 sm:grid-cols-3">
+          <StatCard
+            icon={BookOpen}
+            label="Lesson materials"
+            value={resources.length}
+            detail="Resources in this lesson"
+          />
+
+          <StatCard
+            icon={Presentation}
+            label="Presentation materials"
+            value={categoryCounts.slides || 0}
+            detail="Slides and presentations"
+          />
+
+          <StatCard
+            icon={ClipboardList}
+            label="Learning activities"
+            value={
+              (categoryCounts.assignments || 0) +
+              (categoryCounts.questions || 0) +
+              (categoryCounts.challenges || 0)
+            }
+            detail="Questions, tasks and challenges"
+          />
+        </div>
+
+        {/* RESOURCE WORKSPACE */}
+
+        <div className="grid gap-7 lg:grid-cols-[260px_minmax(0,1fr)]">
+
+          {/* SIDEBAR */}
+
+          <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_3px_15px_rgba(15,23,42,0.035)]">
+            <div className="mb-4 flex items-center justify-between px-2">
+              <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate-500">
+                Material library
+              </p>
+
+              <span className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500">
+                {resources.length}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveCategory("all")}
+              className={`mb-2 flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm transition ${
+                activeCategory === "all"
+                  ? "border border-blue-100 bg-blue-50 font-bold text-blue-800"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-blue-700"
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <Menu size={16} />
+                All materials
+              </span>
+
+              <span className="text-xs">
+                {resources.length}
+              </span>
+            </button>
+
+            <div className="space-y-1">
+              {RESOURCE_CATEGORIES.map((category) => {
+                const Icon = category.icon;
+                const active = activeCategory === category.id;
+
+                return (
+                  <button
+                    type="button"
+                    key={category.id}
+                    onClick={() => {
+                      if (category.id === "slides") {
+                        openSlidesStudio();
+                        return;
+                      }
+
+                      setActiveCategory(category.id);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm transition ${
+                      active
+                        ? "border border-blue-100 bg-blue-50 font-bold text-blue-800"
+                        : "text-slate-600 hover:bg-slate-50 hover:text-blue-700"
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <Icon size={16} />
+                      {category.label}
+                    </span>
+
+                    <span className="text-xs text-slate-400">
+                      {categoryCounts[category.id] || 0}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+
+          {/* MAIN MATERIAL AREA */}
+
+          <main className="min-w-0">
+            <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">
+                  {activeCategory === "all"
+                    ? "All teaching materials"
+                    : RESOURCE_CATEGORIES.find(
+                        (item) => item.id === activeCategory
+                      )?.label}
+                </h2>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  Organise and manage the resources for this lesson.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  chooseCategory(
+                    activeCategory === "all"
+                      ? "study_notes"
+                      : activeCategory
+                  )
+                }
+                className={primaryButton}
+              >
+                <Plus size={16} />
+                Add material
+              </button>
+            </div>
+
+            {/* ALL TEN RESOURCE CATEGORIES */}
+
+            <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+              {RESOURCE_CATEGORIES.map((category) => {
+                const Icon = category.icon;
+                const active = activeCategory === category.id;
+
+                return (
+                  <button
+                    type="button"
+                    key={category.id}
+                    onClick={() => chooseCategory(category.id)}
+                    className={`group flex min-h-[125px] flex-col items-start justify-between rounded-2xl border bg-white p-4 text-left shadow-[0_2px_10px_rgba(15,23,42,0.025)] transition hover:-translate-y-1 hover:shadow-md ${
+                      active
+                        ? "border-blue-300 ring-2 ring-blue-100"
+                        : "border-slate-200 hover:border-blue-200"
+                    }`}
+                  >
+                    <span
+                      className={`rounded-xl border p-2.5 ${category.background} ${category.color} ${category.border}`}
+                    >
+                      <Icon size={19} />
+                    </span>
+
+                    <div>
+                      <span className="block text-xs font-bold text-slate-800 transition group-hover:text-blue-700">
+                        {category.label}
+                      </span>
+
+                      <span className="mt-1 block text-[10px] leading-4 text-slate-400">
+                        {categoryCounts[category.id] || 0} materials
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {error && (
+              <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                <AlertCircle size={15} />
+                {error}
+              </div>
+            )}
+
+            {loading ? (
+              <div className="flex min-h-[250px] items-center justify-center rounded-2xl border border-slate-200 bg-white">
+                <Loader2
+                  size={28}
+                  className="animate-spin text-blue-700"
+                />
+              </div>
+            ) : filteredResources.length === 0 ? (
+              <EmptyState
+                icon={FileText}
+                title="No materials here yet"
+                description="Add slides, PDFs, notes, questions, videos, games, challenges, assignments, documents or links to build your lesson."
+                action={
+                  <button
+                    type="button"
+                    onClick={() =>
+                      chooseCategory(
+                        activeCategory === "all"
+                          ? "study_notes"
+                          : activeCategory
+                      )
+                    }
+                    className={primaryButton}
+                  >
+                    <Plus size={15} />
+                    Add your first material
+                  </button>
+                }
+              />
+            ) : (
+              <div className="space-y-3">
+                {filteredResources.map((resource, index) => (
+                  <motion.div
+                    key={
+                      resource.id ||
+                      resource.resource_id ||
+                      `${getResourceName(resource)}-${index}`
+                    }
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: index * 0.025 }}
+                  >
+                    <ResourceCard
+                      resource={resource}
+                      onOpen={openResource}
+                      onDelete={deleteResource}
+                    />
+                  </motion.div>
+                ))}
+              </div>
+            )}
+
+            {/* INFORMATION PANEL */}
+
+            <div className="mt-8 rounded-2xl border border-blue-100 bg-gradient-to-r from-white via-blue-50 to-cyan-50 p-5 shadow-sm">
+              <div className="flex items-start gap-3">
+                <div className="rounded-xl border border-blue-100 bg-white p-2.5 text-blue-700">
+                  <Sparkles size={19} />
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Build a complete learning experience
+                  </h3>
+
+                  <p className="mt-2 text-xs leading-6 text-slate-600">
+                    Add presentations, study notes, revision questions,
+                    assignments, videos, interactive games and
+                    challenges to give students different ways to
+                    understand this lesson.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
       </div>
-    </motion.article>
+
+      <AnimatePresence>
+        {showAddResource && (
+          <AddResourceModal
+            category={addingCategory}
+            onClose={() => setShowAddResource(false)}
+            onSave={addResource}
+            saving={savingResource}
+          />
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
 /* =========================================================
-   RESOURCES
+   MAIN TUTOR LESSON PLAN COMPONENT
 ========================================================= */
 
-function LessonResources({
-  lesson,
-}) {
-  const resources =
-    getResources(
-      lesson
+export default function TutorLessonPlan() {
+  const navigate = useNavigate();
+
+  const [lessons, setLessons] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("all");
+  const [subjectFilter, setSubjectFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const [selectedLesson, setSelectedLesson] = useState(null);
+  const [editingLesson, setEditingLesson] = useState(null);
+
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [notification, setNotification] = useState(null);
+
+  const notify = useCallback((message, type = "success") => {
+    setNotification({ message, type });
+  }, []);
+
+  useEffect(() => {
+    if (!notification) return;
+
+    const timer = window.setTimeout(() => {
+      setNotification(null);
+    }, 4000);
+
+    return () => window.clearTimeout(timer);
+  }, [notification]);
+
+  /* -------------------------------------------------------
+     LOAD LESSONS
+  ------------------------------------------------------- */
+
+  const loadLessons = useCallback(async (showRefresh = false) => {
+    const reference = getTutorReference();
+
+    if (!reference) {
+      setLoading(false);
+
+      notify(
+        "Your tutor reference could not be found. Please sign in again.",
+        "error"
+      );
+
+      return;
+    }
+
+    if (showRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
+    try {
+      const data = await requestJson(
+        `${API_BASE}/api/academy/tutor/lessons?${tutorQuery()}`
+      );
+
+      const list = getArrayFromResponse(data);
+
+      setLessons(list);
+    } catch (err) {
+      notify(
+        err.message || "Unable to load your lessons.",
+        "error"
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    loadLessons();
+  }, [loadLessons]);
+
+  /* -------------------------------------------------------
+     FILTER OPTIONS
+  ------------------------------------------------------- */
+
+  const classes = useMemo(() => {
+    return [
+      ...new Set(
+        lessons
+          .map((lesson) => getClassName(lesson))
+          .filter(Boolean)
+      ),
+    ].sort();
+  }, [lessons]);
+
+  const subjects = useMemo(() => {
+    return [
+      ...new Set(
+        lessons
+          .map((lesson) => getLessonSubject(lesson))
+          .filter(Boolean)
+      ),
+    ].sort();
+  }, [lessons]);
+
+  const filteredLessons = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return lessons.filter((lesson) => {
+      const matchesSearch =
+        !query ||
+        getLessonTitle(lesson).toLowerCase().includes(query) ||
+        getLessonSubject(lesson).toLowerCase().includes(query) ||
+        getClassName(lesson).toLowerCase().includes(query) ||
+        getDescription(lesson).toLowerCase().includes(query);
+
+      const matchesClass =
+        classFilter === "all" ||
+        getClassName(lesson) === classFilter;
+
+      const matchesSubject =
+        subjectFilter === "all" ||
+        getLessonSubject(lesson) === subjectFilter;
+
+      const matchesStatus =
+        statusFilter === "all" ||
+        getLessonStatus(lesson) === statusFilter;
+
+      return (
+        matchesSearch &&
+        matchesClass &&
+        matchesSubject &&
+        matchesStatus
+      );
+    });
+  }, [
+    lessons,
+    search,
+    classFilter,
+    subjectFilter,
+    statusFilter,
+  ]);
+
+  /* -------------------------------------------------------
+     STATISTICS
+  ------------------------------------------------------- */
+
+  const stats = useMemo(() => {
+    const published = lessons.filter(
+      (lesson) => getLessonStatus(lesson) === "published"
+    ).length;
+
+    const drafts = lessons.filter(
+      (lesson) => getLessonStatus(lesson) !== "published"
+    ).length;
+
+    const materials = lessons.reduce(
+      (total, lesson) =>
+        total +
+        Number(
+          lesson.resource_count ||
+          lesson.resources?.length ||
+          0
+        ),
+      0
     );
 
-  if (!resources.length) {
-    return null;
+    return {
+      total: lessons.length,
+      published,
+      drafts,
+      materials,
+    };
+  }, [lessons]);
+
+  /* -------------------------------------------------------
+     CREATE LESSON
+  ------------------------------------------------------- */
+
+  const createLesson = () => {
+    navigate("/academy/tutor/lessons/create");
+  };
+
+  /* -------------------------------------------------------
+     DELETE LESSON
+  ------------------------------------------------------- */
+
+  const deleteLesson = async (lesson) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${getLessonTitle(lesson)}"? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await requestJson(
+        `${lessonUrl(lesson.id)}?${tutorQuery()}`,
+        {
+          method: "DELETE",
+          body: JSON.stringify({
+            tutorReference: getTutorReference(),
+            tutor_reference: getTutorReference(),
+            reference: getTutorReference(),
+          }),
+        }
+      );
+
+      setLessons((previous) =>
+        previous.filter(
+          (item) => String(item.id) !== String(lesson.id)
+        )
+      );
+
+      if (
+        selectedLesson &&
+        String(selectedLesson.id) === String(lesson.id)
+      ) {
+        setSelectedLesson(null);
+      }
+
+      notify("Lesson deleted successfully.", "success");
+    } catch (err) {
+      notify(err.message || "Unable to delete lesson.", "error");
+    }
+  };
+
+  /* -------------------------------------------------------
+     UPDATE LESSON
+  ------------------------------------------------------- */
+
+  const saveLessonEdit = async (values) => {
+    if (!editingLesson?.id) return;
+
+    setSavingEdit(true);
+
+    const reference = getTutorReference();
+
+    try {
+      const data = await requestJson(
+        `${lessonUrl(editingLesson.id)}?${tutorQuery()}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            reference,
+            tutorReference: reference,
+            tutor_reference: reference,
+            title: values.title,
+            description: values.description,
+            content: values.content,
+            subject: values.subject,
+            class_name: values.className,
+            className: values.className,
+            grade: values.className,
+            status: values.status,
+          }),
+        }
+      );
+
+      const updated =
+        data?.lesson ||
+        data?.data?.lesson ||
+        data?.data ||
+        data;
+
+      setLessons((previous) =>
+        previous.map((item) =>
+          String(item.id) === String(editingLesson.id)
+            ? { ...item, ...updated, ...values }
+            : item
+        )
+      );
+
+      if (
+        selectedLesson &&
+        String(selectedLesson.id) === String(editingLesson.id)
+      ) {
+        setSelectedLesson((previous) => ({
+          ...previous,
+          ...updated,
+          ...values,
+        }));
+      }
+
+      setEditingLesson(null);
+      notify("Lesson updated successfully.", "success");
+    } catch (err) {
+      notify(err.message || "Unable to update lesson.", "error");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  /* -------------------------------------------------------
+     OPEN WORKSPACE
+  ------------------------------------------------------- */
+
+  if (selectedLesson) {
+    return (
+      <>
+        <LessonWorkspace
+          lesson={selectedLesson}
+          onBack={() => setSelectedLesson(null)}
+          onEdit={(lesson) => setEditingLesson(lesson)}
+          onRefreshLessons={() => loadLessons(true)}
+          notify={notify}
+        />
+
+        <AnimatePresence>
+          {editingLesson && (
+            <EditLessonModal
+              lesson={editingLesson}
+              onClose={() => setEditingLesson(null)}
+              onSave={saveLessonEdit}
+              saving={savingEdit}
+            />
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {notification && (
+            <NotificationToast notification={notification} />
+          )}
+        </AnimatePresence>
+      </>
+    );
   }
 
+  /* -------------------------------------------------------
+     LESSON LIBRARY
+  ------------------------------------------------------- */
+
   return (
-    <section className="mt-6">
-      <h3 className="mb-3 text-sm font-semibold text-slate-200">
-        Lesson Resources
-      </h3>
+    <div className="min-h-screen bg-[#edf3f9] text-slate-800">
+      <div className="mx-auto max-w-[1500px] px-4 py-7 sm:px-6 lg:px-8">
 
-      <div className="space-y-2">
-        {resources.map(
-          (
-            resource,
-            index
-          ) => {
-            const Icon =
-              getResourceIcon(
-                resource
-              );
+        {/* PAGE HEADER */}
 
-            const name =
-              getResourceName(
-                resource
-              );
+        <div className="mb-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+          <div>
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-700 shadow-sm">
+              <Sparkles size={12} />
+              Scholiqen Academy
+            </div>
 
-            const url =
-              getResourceUrl(
-                resource
-              );
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+              Teaching Studio
+            </h1>
 
-            return (
-              <div
-                key={
-                  resource?.id ||
-                  `${name}-${index}`
-                }
-                className="flex items-center gap-3 rounded-xl border border-slate-800 bg-[#020617] p-3"
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-400">
-                  <Icon
-                    size={18}
-                  />
-                </div>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">
+              Create, organise and manage your lessons and teaching
+              materials in one workspace.
+            </p>
+          </div>
 
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-200">
-                    {name}
-                  </p>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => loadLessons(true)}
+              disabled={refreshing}
+              className={secondaryButton}
+            >
+              <RefreshCw
+                size={15}
+                className={refreshing ? "animate-spin" : ""}
+              />
+              Refresh
+            </button>
 
-                  {resource?.file_size && (
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      {
-                        resource.file_size
-                      }
-                    </p>
-                  )}
-                </div>
+            <button
+              type="button"
+              onClick={createLesson}
+              className={primaryButton}
+            >
+              <Plus size={16} />
+              Create lesson
+            </button>
+          </div>
+        </div>
 
-                {url && (
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-800 px-3 text-xs font-semibold text-cyan-400 transition hover:border-cyan-500/30 hover:bg-cyan-500/5"
-                  >
-                    <Eye
-                      size={14}
-                    />
+        {/* FEATURE BANNER */}
 
-                    Open
-                  </a>
-                )}
+        <div className="relative mb-8 overflow-hidden rounded-3xl border border-blue-100 bg-gradient-to-br from-white via-blue-50 to-cyan-50 p-6 shadow-[0_5px_25px_rgba(30,64,175,0.045)] sm:p-8">
+          <div className="pointer-events-none absolute -right-20 -top-32 h-96 w-96 rounded-full bg-blue-200/40 blur-3xl" />
+
+          <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
+            <div className="max-w-2xl">
+              <div className="mb-3 flex items-center gap-2 text-blue-700">
+                <GraduationCap size={19} />
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em]">
+                  Your teaching workspace
+                </span>
               </div>
-            );
+
+              <h2 className="text-2xl font-bold leading-tight text-slate-900 sm:text-3xl">
+                Everything you need to prepare a great lesson.
+              </h2>
+
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                Keep your lesson plans, presentations, study notes,
+                questions, videos and student activities organised
+                together.
+              </p>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-blue-100 bg-white/80 p-4 shadow-sm">
+              <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-blue-700">
+                <BookOpen size={25} />
+              </div>
+
+              <div>
+                <p className="text-2xl font-bold text-slate-900">
+                  {stats.total}
+                </p>
+
+                <p className="text-xs font-medium text-slate-500">
+                  Total lessons
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* STATISTICS */}
+
+        <div className="mb-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            icon={BookOpen}
+            label="Total lessons"
+            value={stats.total}
+            detail="Your lesson library"
+          />
+
+          <StatCard
+            icon={CheckCircle2}
+            label="Published lessons"
+            value={stats.published}
+            detail="Available lessons"
+          />
+
+          <StatCard
+            icon={Clock3}
+            label="Draft lessons"
+            value={stats.drafts}
+            detail="Still being prepared"
+          />
+
+          <StatCard
+            icon={FileText}
+            label="Teaching materials"
+            value={stats.materials}
+            detail="Files and learning resources"
+          />
+        </div>
+
+        {/* LESSON LIBRARY */}
+
+        <SectionHeading
+          eyebrow="Your content"
+          title="Lesson library"
+          description="Find a lesson, update its information or open its Teaching Studio workspace."
+          action={
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-500 shadow-sm">
+              {filteredLessons.length} of {lessons.length} lessons
+            </span>
           }
+        />
+
+        {/* SEARCH AND FILTERS */}
+
+        <div className="mb-7 rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_3px_15px_rgba(15,23,42,0.035)]">
+          <div className="grid gap-3 lg:grid-cols-[minmax(220px,1fr)_repeat(3,minmax(140px,180px))]">
+            <div className="relative">
+              <Search
+                size={17}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+
+              <input
+                value={search}
+                onChange={(event) =>
+                  setSearch(event.target.value)
+                }
+                placeholder="Search lessons, subjects or classes..."
+                className={`${inputClass} pl-11`}
+              />
+            </div>
+
+            <select
+              value={classFilter}
+              onChange={(event) =>
+                setClassFilter(event.target.value)
+              }
+              className={inputClass}
+            >
+              <option value="all">All classes</option>
+
+              {classes.map((item) => (
+                <option value={item} key={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={subjectFilter}
+              onChange={(event) =>
+                setSubjectFilter(event.target.value)
+              }
+              className={inputClass}
+            >
+              <option value="all">All subjects</option>
+
+              {subjects.map((item) => (
+                <option value={item} key={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(event) =>
+                setStatusFilter(event.target.value)
+              }
+              className={inputClass}
+            >
+              <option value="all">All statuses</option>
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+            </select>
+          </div>
+        </div>
+
+        {/* LESSON GRID */}
+
+        {loading ? (
+          <div className="flex min-h-[350px] flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white">
+            <Loader2
+              size={32}
+              className="animate-spin text-blue-700"
+            />
+
+            <p className="mt-4 text-sm text-slate-500">
+              Loading your lessons...
+            </p>
+          </div>
+        ) : filteredLessons.length === 0 ? (
+          lessons.length === 0 ? (
+            <EmptyState
+              icon={BookOpen}
+              title="Your lesson library is ready"
+              description="Create your first lesson to start organising presentations, notes, questions, videos and other teaching materials."
+              action={
+                <button
+                  type="button"
+                  onClick={createLesson}
+                  className={primaryButton}
+                >
+                  <Plus size={16} />
+                  Create your first lesson
+                </button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={Search}
+              title="No matching lessons"
+              description="Try changing your search or filters to find the lesson you are looking for."
+              action={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setClassFilter("all");
+                    setSubjectFilter("all");
+                    setStatusFilter("all");
+                  }}
+                  className={secondaryButton}
+                >
+                  Clear filters
+                </button>
+              }
+            />
+          )
+        ) : (
+          <motion.div
+            layout
+            className="grid gap-5 md:grid-cols-2 xl:grid-cols-3"
+          >
+            <AnimatePresence>
+              {filteredLessons.map((lesson) => (
+                <LessonCard
+                  key={lesson.id}
+                  lesson={lesson}
+                  onOpen={setSelectedLesson}
+                  onEdit={setEditingLesson}
+                  onDelete={deleteLesson}
+                />
+              ))}
+            </AnimatePresence>
+          </motion.div>
         )}
-      </div>
-    </section>
-  );
-}
 
-/* =========================================================
-   STATUS
-========================================================= */
+        {/* BOTTOM INFORMATION */}
 
-function StatusBadge({
-  status,
-}) {
-  const normalized =
-    clean(status)
-      .toLowerCase();
+        <div className="mt-10 flex flex-col justify-between gap-3 border-t border-slate-200 pt-6 text-xs text-slate-400 sm:flex-row">
+          <p>Scholiqen Academy · Teaching Studio</p>
 
-  const published =
-    normalized ===
-    "published";
-
-  return (
-    <span
-      className={`inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-        published
-          ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400"
-          : "border-amber-500/20 bg-amber-500/10 text-amber-400"
-      }`}
-    >
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          published
-            ? "bg-emerald-400"
-            : "bg-amber-400"
-        }`}
-      />
-
-      {status ||
-        "published"}
-    </span>
-  );
-}
-
-/* =========================================================
-   STAT CARD
-========================================================= */
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-800 bg-[#071426] p-5">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            {label}
-          </p>
-
-          <p className="mt-2 text-2xl font-bold text-white">
-            {value}
+          <p>
+            Organise your lessons. Prepare your students. Teach better.
           </p>
         </div>
-
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10 text-cyan-400">
-          <Icon size={21} />
-        </div>
       </div>
+
+      {/* EDIT MODAL */}
+
+      <AnimatePresence>
+        {editingLesson && (
+          <EditLessonModal
+            lesson={editingLesson}
+            onClose={() => setEditingLesson(null)}
+            onSave={saveLessonEdit}
+            saving={savingEdit}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* NOTIFICATION */}
+
+      <AnimatePresence>
+        {notification && (
+          <NotificationToast notification={notification} />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
 /* =========================================================
-   INFO CARD
+   NOTIFICATION
 ========================================================= */
 
-function InfoCard({
-  icon: Icon,
-  label,
-  value,
-}) {
-  return (
-    <div className="rounded-xl border border-slate-800 bg-[#020617] p-3.5">
-      <div className="flex items-center gap-2 text-slate-500">
-        <Icon size={14} />
-
-        <span className="text-[11px] font-semibold uppercase tracking-wider">
-          {label}
-        </span>
-      </div>
-
-      <p className="mt-2 truncate text-sm font-semibold text-slate-200">
-        {value}
-      </p>
-    </div>
-  );
-}
-
-/* =========================================================
-   INPUT
-========================================================= */
-
-function InputField({
-  label,
-  value,
-  onChange,
-  required = false,
-}) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-sm font-semibold text-slate-300">
-        {label}
-
-        {required && (
-          <span className="ml-1 text-cyan-400">
-            *
-          </span>
-        )}
-      </span>
-
-      <input
-        type="text"
-        value={value}
-        required={required}
-        onChange={(event) =>
-          onChange(
-            event.target
-              .value
-          )
-        }
-        className="h-11 w-full rounded-xl border border-slate-800 bg-[#020617] px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20"
-      />
-    </label>
-  );
-}
-
-/* =========================================================
-   TEXT AREA
-========================================================= */
-
-function TextAreaField({
-  label,
-  value,
-  onChange,
-  rows = 6,
-  required = false,
-}) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-sm font-semibold text-slate-300">
-        {label}
-
-        {required && (
-          <span className="ml-1 text-cyan-400">
-            *
-          </span>
-        )}
-      </span>
-
-      <textarea
-        value={value}
-        rows={rows}
-        required={required}
-        onChange={(event) =>
-          onChange(
-            event.target
-              .value
-          )
-        }
-        className="w-full resize-y rounded-xl border border-slate-800 bg-[#020617] px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20"
-      />
-    </label>
-  );
-}
-
-/* =========================================================
-   MODAL
-========================================================= */
-
-function Modal({
-  children,
-  onClose,
-  closeDisabled = false,
-}) {
-  const handleClose =
-    () => {
-      if (
-        !closeDisabled &&
-        onClose
-      ) {
-        onClose();
-      }
-    };
+function NotificationToast({ notification }) {
+  const isError = notification.type === "error";
 
   return (
     <motion.div
-      initial={{
-        opacity: 0,
-      }}
-      animate={{
-        opacity: 1,
-      }}
-      exit={{
-        opacity: 0,
-      }}
-      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm"
-      onMouseDown={(
-        event
-      ) => {
-        if (
-          event.target ===
-          event.currentTarget
-        ) {
-          handleClose();
-        }
-      }}
+      initial={{ opacity: 0, y: 20, x: 20 }}
+      animate={{ opacity: 1, y: 0, x: 0 }}
+      exit={{ opacity: 0, y: 15 }}
+      className={`fixed bottom-5 right-5 z-[200] flex max-w-[calc(100vw-40px)] items-center gap-3 rounded-xl border bg-white px-4 py-3 shadow-xl ${
+        isError
+          ? "border-red-200 text-red-700"
+          : "border-emerald-200 text-emerald-700"
+      }`}
     >
-      <motion.div
-        initial={{
-          opacity: 0,
-          y: 15,
-          scale: 0.98,
-        }}
-        animate={{
-          opacity: 1,
-          y: 0,
-          scale: 1,
-        }}
-        exit={{
-          opacity: 0,
-          y: 10,
-          scale: 0.98,
-        }}
-        transition={{
-          duration: 0.18,
-        }}
-        className="my-6 flex w-full justify-center"
-      >
-        {children}
-      </motion.div>
+      {isError ? (
+        <AlertCircle size={17} />
+      ) : (
+        <CheckCircle2 size={17} />
+      )}
+
+      <p className="text-xs font-semibold">
+        {notification.message}
+      </p>
     </motion.div>
   );
 }

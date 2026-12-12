@@ -1,3 +1,4 @@
+
 import React, {
   useEffect,
   useMemo,
@@ -25,14 +26,22 @@ const TutorLayout = ({
   const location = useLocation();
   const navigate = useNavigate();
 
+  // ============================================================
+  // SHARED SIDEBAR STATE
+  // ============================================================
+
   const [sidebarOpen, setSidebarOpen] =
-    useState(false);
+    useState(true);
 
   const [tutor, setTutor] =
     useState(null);
 
   const [loading, setLoading] =
     useState(true);
+
+  // ============================================================
+  // CHECK TUTOR SESSION
+  // ============================================================
 
   useEffect(() => {
     let mounted = true;
@@ -61,14 +70,20 @@ const TutorLayout = ({
         const parsedUser =
           JSON.parse(storedUser);
 
-        const userType =
+        const userType = String(
           parsedUser?.userType ||
-          parsedUser?.user_type;
+          parsedUser?.user_type ||
+          ""
+        )
+          .trim()
+          .toLowerCase();
 
         const reference =
           parsedUser?.reference ||
           parsedUser?.referenceId ||
-          parsedUser?.reference_id;
+          parsedUser?.reference_id ||
+          parsedUser?.tutorReference ||
+          parsedUser?.tutor_reference;
 
         if (
           userType !== "tutor" ||
@@ -127,9 +142,9 @@ const TutorLayout = ({
     };
   }, [navigate]);
 
-  useEffect(() => {
-    setSidebarOpen(false);
-  }, [location.pathname]);
+  // ============================================================
+  // PAGE TITLE
+  // ============================================================
 
   const pageTitle = useMemo(() => {
     if (title) {
@@ -140,24 +155,19 @@ const TutorLayout = ({
       location.pathname;
 
     if (
-      path ===
-      "/academy/tutor"
+      path === "/academy/tutor"
     ) {
       return "Tutor Dashboard";
     }
 
     if (
-      path.includes(
-        "/task-submissions"
-      )
+      path.includes("/task-submissions")
     ) {
       return "Task Submissions";
     }
 
     if (
-      path.includes(
-        "/tasks/create"
-      )
+      path.includes("/tasks/create")
     ) {
       return "Create Task";
     }
@@ -169,9 +179,7 @@ const TutorLayout = ({
     }
 
     if (
-      path.includes(
-        "/classes/details"
-      ) ||
+      path.includes("/classes/details") ||
       path.includes("/classes/")
     ) {
       return "Class Details";
@@ -202,9 +210,7 @@ const TutorLayout = ({
     }
 
     if (
-      path.includes(
-        "/whiteboard"
-      )
+      path.includes("/whiteboard")
     ) {
       return "Whiteboard";
     }
@@ -228,9 +234,7 @@ const TutorLayout = ({
     }
 
     if (
-      path.includes(
-        "/announcements"
-      )
+      path.includes("/announcements")
     ) {
       return "Announcements";
     }
@@ -253,25 +257,80 @@ const TutorLayout = ({
       return "Settings";
     }
 
+    if (
+      path.includes("/teaching-studio/slides")
+    ) {
+      return "Slides Studio";
+    }
+
+    if (
+      path.includes("/teaching-studio")
+    ) {
+      return "Teaching Studio";
+    }
+
     return "Tutor Portal";
   }, [
     location.pathname,
     title,
   ]);
 
+  // ============================================================
+  // SIDEBAR CONTROLS
+  // ============================================================
+
+  const toggleSidebar = () => {
+    setSidebarOpen((previous) => !previous);
+  };
+
+  const closeSidebar = () => {
+    setSidebarOpen(false);
+  };
+
+  // ============================================================
+  // LOADING SCREEN
+  // ============================================================
+
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#050816] text-white">
+      <div className="
+        flex min-h-screen
+        items-center justify-center
+        bg-[#edf2f7]
+        text-slate-900
+      ">
         <div className="text-center">
-          <div className="relative mx-auto h-12 w-12">
-            <div className="absolute inset-0 animate-ping rounded-full bg-cyan-400/10" />
 
-            <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/5">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/10 border-t-cyan-400" />
+          <div className="
+            relative mx-auto
+            h-12 w-12
+          ">
+            <div className="
+              absolute inset-0
+              animate-ping rounded-full
+              bg-blue-500/10
+            " />
+
+            <div className="
+              relative flex h-12 w-12
+              items-center justify-center
+              rounded-2xl
+              border border-blue-200
+              bg-white shadow-sm
+            ">
+              <div className="
+                h-5 w-5 animate-spin
+                rounded-full border-2
+                border-slate-200
+                border-t-blue-600
+              " />
             </div>
           </div>
 
-          <p className="mt-4 text-xs font-bold text-slate-500">
+          <p className="
+            mt-4 text-xs font-bold
+            text-slate-500
+          ">
             Loading Tutor Portal...
           </p>
         </div>
@@ -283,57 +342,79 @@ const TutorLayout = ({
     return null;
   }
 
+  // ============================================================
+  // MAIN LAYOUT
+  // ============================================================
+
   return (
-    <div className="min-h-screen bg-[#050816] text-white">
-      {/* =====================================================
-          BACKGROUND
-      ====================================================== */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute left-[20%] top-[-10%] h-[500px] w-[500px] rounded-full bg-cyan-500/[0.025] blur-[130px]" />
+    <div className="
+      relative min-h-screen
+      w-full overflow-x-hidden
+      bg-[#edf2f7]
+      text-slate-900
+    ">
 
-        <div className="absolute right-[-10%] top-[30%] h-[500px] w-[500px] rounded-full bg-violet-500/[0.025] blur-[130px]" />
-
-        <div
-          className="absolute inset-0 opacity-[0.025]"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
-            backgroundSize:
-              "26px 26px",
-          }}
-        />
-      </div>
-
-      {/* =====================================================
+      {/* ======================================================
           SIDEBAR
+          Shared state controls the sidebar and page width.
       ====================================================== */}
+
       <TutorSidebar
         open={sidebarOpen}
-        onClose={() =>
-          setSidebarOpen(false)
-        }
-        activePath={
-          location.pathname
-        }
+        onToggle={toggleSidebar}
+        onClose={closeSidebar}
+        activePath={location.pathname}
         tutor={tutor}
       />
 
-      {/* =====================================================
-          MAIN AREA
+      {/* ======================================================
+          MAIN CONTENT AREA
       ====================================================== */}
-      <div className="relative min-h-screen lg:pl-[285px]">
-        <TutorTopbar
-          onMenuClick={() =>
-            setSidebarOpen(true)
+
+      <div
+        className={`
+          relative
+          min-h-screen
+          w-full
+          min-w-0
+          bg-[#edf2f7]
+          transition-[padding]
+          duration-300
+          ease-in-out
+          ${
+            sidebarOpen
+              ? "lg:pl-[270px]"
+              : "lg:pl-0"
           }
+        `}
+      >
+
+        {/* TOPBAR */}
+
+        <TutorTopbar
+          onMenuClick={toggleSidebar}
           tutor={tutor}
           title={pageTitle}
         />
 
-        <main className="relative px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <div className="mx-auto max-w-[1500px]">
+        {/* PAGE CONTENT */}
+
+        <main className="
+          relative min-h-[calc(100vh-76px)]
+          w-full min-w-0
+          bg-[#edf2f7]
+          px-3 py-5
+          sm:px-5
+          lg:px-7 lg:py-7
+        ">
+
+          <div className="
+            w-full min-w-0
+            max-w-none
+          ">
             {children}
           </div>
+
         </main>
       </div>
     </div>

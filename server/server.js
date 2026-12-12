@@ -32,6 +32,7 @@ import tutorAssignmentsRouter from "./routes/academyTutorAssignments.js";
 // ACADEMY ROUTES
 // ============================================================
 
+import academySlidePresentationsRoutes from "./routes/academySlidePresentations.js";
 import academyTaskManagementRoutes from "./routes/academyTaskManagementRoutes.js";
 import academyTaskSubmissionRoutes from "./routes/academyTaskSubmissionRoutes.js";
 import academyRoutes from "./routes/academyRoutes.js";
@@ -277,7 +278,7 @@ app.use(
   "/api/academy/tutor",
   academyClassGroupChatRoutes
 );
-
+app.use("/api/academy", academySlidePresentationsRoutes);
 // ============================================================
 // HTTP SERVER
 // ============================================================

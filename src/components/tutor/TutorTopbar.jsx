@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState } from "react";
 import { Menu, UserRound } from "lucide-react";
 
@@ -24,9 +25,7 @@ const TutorTopbar = ({
         localStorage.getItem("tutorReference") ||
         localStorage.getItem("tutor_reference");
 
-      if (directReference) {
-        return directReference;
-      }
+      if (directReference) return directReference;
 
       const possibleKeys = [
         "tutor",
@@ -36,7 +35,6 @@ const TutorTopbar = ({
 
       for (const key of possibleKeys) {
         const raw = localStorage.getItem(key);
-
         if (!raw) continue;
 
         try {
@@ -49,9 +47,7 @@ const TutorTopbar = ({
             parsed?.applicationReference ||
             parsed?.application_reference;
 
-          if (reference) {
-            return reference;
-          }
+          if (reference) return reference;
         } catch {
           // Ignore invalid JSON
         }
@@ -67,9 +63,7 @@ const TutorTopbar = ({
      GET NAME
   ------------------------------------------------------- */
   const getTutorName = () => {
-    if (!tutor) {
-      return "Tutor";
-    }
+    if (!tutor) return "Tutor";
 
     const directName =
       tutor.name ||
@@ -77,9 +71,7 @@ const TutorTopbar = ({
       tutor.full_name ||
       tutor.tutorName;
 
-    if (directName) {
-      return String(directName).trim();
-    }
+    if (directName) return String(directName).trim();
 
     const name = [
       tutor.firstName || tutor.first_name,
@@ -97,20 +89,14 @@ const TutorTopbar = ({
      INITIALS
   ------------------------------------------------------- */
   const getInitials = () => {
-    const name = getTutorName();
-
-    const parts = name
+    const parts = getTutorName()
       .split(" ")
       .filter(Boolean);
 
-    if (!parts.length) {
-      return "TU";
-    }
+    if (!parts.length) return "TU";
 
     if (parts.length === 1) {
-      return parts[0]
-        .substring(0, 2)
-        .toUpperCase();
+      return parts[0].substring(0, 2).toUpperCase();
     }
 
     return (
@@ -123,17 +109,11 @@ const TutorTopbar = ({
      IMAGE URL
   ------------------------------------------------------- */
   const getImageUrl = (image) => {
-    if (!image) {
-      return "";
-    }
+    if (!image) return "";
 
     const value = String(image).trim();
+    if (!value) return "";
 
-    if (!value) {
-      return "";
-    }
-
-    // Already an absolute URL
     if (
       value.startsWith("http://") ||
       value.startsWith("https://") ||
@@ -143,7 +123,6 @@ const TutorTopbar = ({
       return value;
     }
 
-    // Relative uploaded image
     if (value.startsWith("/")) {
       return `${API_URL}${value}`;
     }
@@ -155,9 +134,7 @@ const TutorTopbar = ({
      GET IMAGE FROM TUTOR OBJECT
   ------------------------------------------------------- */
   const tutorImageFromObject = useMemo(() => {
-    if (!tutor) {
-      return "";
-    }
+    if (!tutor) return "";
 
     return (
       tutor.profileImage ||
@@ -179,7 +156,7 @@ const TutorTopbar = ({
   }, [tutor]);
 
   /* -------------------------------------------------------
-     USE IMAGE ALREADY PASSED FROM PARENT
+     USE IMAGE PASSED FROM PARENT
   ------------------------------------------------------- */
   useEffect(() => {
     const image = getImageUrl(tutorImageFromObject);
@@ -190,9 +167,7 @@ const TutorTopbar = ({
   }, [tutorImageFromObject]);
 
   /* -------------------------------------------------------
-     FETCH PROFILE IMAGE DIRECTLY FROM TUTOR PROFILE
-     This makes the topbar stay connected even if the parent
-     only passes basic tutor information.
+     FETCH PROFILE IMAGE
   ------------------------------------------------------- */
   useEffect(() => {
     let cancelled = false;
@@ -200,9 +175,7 @@ const TutorTopbar = ({
     const loadTutorProfileImage = async () => {
       const tutorReference = getTutorReference();
 
-      if (!tutorReference) {
-        return;
-      }
+      if (!tutorReference) return;
 
       try {
         const response = await fetch(
@@ -217,15 +190,11 @@ const TutorTopbar = ({
           }
         );
 
-        if (!response.ok) {
-          return;
-        }
+        if (!response.ok) return;
 
         const data = await response.json();
 
-        if (cancelled) {
-          return;
-        }
+        if (cancelled) return;
 
         const profile =
           data?.profile ||
@@ -253,9 +222,6 @@ const TutorTopbar = ({
       }
     };
 
-    /*
-      Only fetch when the image wasn't already supplied.
-    */
     if (!tutorImageFromObject) {
       loadTutorProfileImage();
     }
@@ -266,7 +232,7 @@ const TutorTopbar = ({
   }, [tutorImageFromObject]);
 
   /* -------------------------------------------------------
-     UPDATE IMAGE IF PARENT TUTOR CHANGES
+     UPDATE IMAGE WHEN TUTOR CHANGES
   ------------------------------------------------------- */
   useEffect(() => {
     if (tutorImageFromObject) {
@@ -276,9 +242,6 @@ const TutorTopbar = ({
     }
   }, [tutorImageFromObject]);
 
-  /* -------------------------------------------------------
-     IMAGE ERROR FALLBACK
-  ------------------------------------------------------- */
   const handleImageError = () => {
     setProfileImage("");
   };
@@ -287,12 +250,21 @@ const TutorTopbar = ({
   const initials = getInitials();
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#050816]/85 backdrop-blur-2xl">
-      <div className="flex h-[76px] items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="
+      sticky top-0 z-50
+      border-b border-slate-200/90
+      bg-[#edf2f7]/95
+      backdrop-blur-2xl
+      shadow-[0_2px_12px_rgba(15,23,42,0.04)]
+    ">
+      <div className="
+        flex h-[76px] items-center justify-between
+        pl-16 pr-4
+        sm:pr-6
+        lg:pl-16 lg:pr-8
+      ">
 
-        {/* =================================================
-            LEFT
-        ================================================== */}
+        {/* LEFT */}
         <div className="flex min-w-0 items-center gap-3">
 
           {/* Mobile Menu */}
@@ -300,44 +272,74 @@ const TutorTopbar = ({
             type="button"
             onClick={onMenuClick}
             aria-label="Open menu"
-            className="rounded-xl border border-white/10 bg-white/5 p-2.5 text-slate-400 transition-all duration-200 hover:bg-white/10 hover:text-white lg:hidden"
+            className="
+              flex h-10 w-10 items-center justify-center
+              rounded-xl border border-slate-200
+              bg-white text-slate-700
+              shadow-sm transition
+              hover:bg-slate-100
+              hover:text-blue-700
+              lg:hidden
+            "
           >
             <Menu size={19} />
           </button>
 
-          {/* Title */}
+          {/* Page Title */}
           <div className="min-w-0">
-            <p className="hidden text-[9px] font-black uppercase tracking-[0.2em] text-cyan-400/60 sm:block">
+            <p className="
+              hidden text-[9px] font-black
+              uppercase tracking-[0.2em]
+              text-blue-700 sm:block
+            ">
               Scholiqen Academy
             </p>
 
-            <h2 className="truncate text-lg font-black text-white sm:text-xl">
+            <h2 className="
+              truncate text-lg font-black
+              tracking-tight text-slate-900
+              sm:text-xl
+            ">
               {title}
             </h2>
           </div>
         </div>
 
-        {/* =================================================
-            RIGHT
-        ================================================== */}
-        <div className="flex items-center">
+        {/* RIGHT */}
+        <div className="flex shrink-0 items-center">
 
           {/* Divider */}
-          <div className="mr-3 hidden h-9 w-px bg-white/10 sm:block" />
+          <div className="
+            mr-3 hidden h-9 w-px
+            bg-slate-300 sm:block
+          " />
 
           {/* Tutor Profile */}
           <div className="flex items-center gap-3">
 
             {/* Name */}
             <div className="hidden text-right sm:block">
-              <p className="max-w-[180px] truncate text-sm font-black text-white">
+              <p className="
+                max-w-[180px] truncate
+                text-sm font-black text-slate-900
+              ">
                 {tutorName}
               </p>
 
-              <div className="mt-0.5 flex items-center justify-end gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]" />
+              <div className="
+                mt-0.5 flex items-center
+                justify-end gap-1.5
+              ">
+                <span className="
+                  h-1.5 w-1.5 rounded-full
+                  bg-emerald-500
+                " />
 
-                <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-cyan-400/70">
+                <p className="
+                  text-[9px] font-bold
+                  uppercase tracking-[0.18em]
+                  text-blue-700
+                ">
                   Tutor
                 </p>
               </div>
@@ -346,11 +348,21 @@ const TutorTopbar = ({
             {/* Profile Image */}
             <div className="relative">
 
-              {/* Glow */}
-              <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-cyan-400/20 via-transparent to-violet-500/20 blur-sm" />
+              <div className="
+                absolute -inset-1 rounded-2xl
+                bg-gradient-to-br
+                from-blue-400/20 via-transparent
+                to-indigo-500/20 blur-sm
+              " />
 
-              <div className="relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-cyan-400/15 to-violet-500/15 shadow-lg shadow-cyan-950/20 sm:h-12 sm:w-12">
-
+              <div className="
+                relative flex h-11 w-11
+                items-center justify-center
+                overflow-hidden rounded-2xl
+                border border-slate-200
+                bg-white shadow-md
+                sm:h-12 sm:w-12
+              ">
                 {profileImage ? (
                   <img
                     src={profileImage}
@@ -360,22 +372,37 @@ const TutorTopbar = ({
                   />
                 ) : (
                   <>
-                    <span className="text-xs font-black text-cyan-200 sm:text-sm">
+                    <span className="
+                      text-xs font-black
+                      text-blue-700 sm:text-sm
+                    ">
                       {initials}
                     </span>
 
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-br from-cyan-400/5 to-violet-500/5">
+                    <div className="
+                      pointer-events-none absolute
+                      inset-0 flex items-center
+                      justify-center
+                    ">
                       <UserRound
                         size={13}
-                        className="absolute bottom-1 right-1 text-cyan-300/30"
+                        className="
+                          absolute bottom-1 right-1
+                          text-blue-400/40
+                        "
                       />
                     </div>
                   </>
                 )}
               </div>
 
-              {/* Online indicator */}
-              <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#050816] bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
+              {/* Online Indicator */}
+              <span className="
+                absolute bottom-0 right-0
+                h-3 w-3 rounded-full
+                border-2 border-[#edf2f7]
+                bg-emerald-500
+              " />
             </div>
           </div>
         </div>

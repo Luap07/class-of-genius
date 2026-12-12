@@ -211,74 +211,79 @@ export default function AcademyEnvironment() {
         }
       `}</style>
 
-      {/* HEADER */}
-      <header className="fixed inset-x-0 top-0 z-[100] border-b border-white/10 bg-[#15365f]/95 shadow-[0_8px_30px_rgba(15,40,75,0.20)] backdrop-blur-xl">
-        <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-6 lg:px-8">
-
-          <Link to="/academy" className="group flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm transition duration-300 group-hover:scale-105">
-              <img
-                src={cogLogo}
-                alt="Scholiqen"
-                loading="eager"
-                decoding="async"
-                width="40"
-                height="40"
-                className="h-full w-full object-contain"
-              />
-            </div>
-
-            <div>
-              <div className="text-sm font-extrabold tracking-wide text-white">
-                SCHOLIQEN
+      {/* HEADER - MATCHES THE RESOURCES PAGE */}
+      <header className="fixed left-0 right-0 top-0 z-50">
+        <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
+          <nav className="flex h-16 items-center justify-between rounded-2xl border border-white/10 bg-[#0B1220] px-4 shadow-xl shadow-black/30 backdrop-blur-2xl sm:px-6">
+            <Link to="/academy" className="group flex items-center gap-3">
+              <div className="relative">
+                <div className="absolute -inset-2 rounded-2xl bg-cyan-400/10 blur-lg transition group-hover:bg-cyan-400/20" />
+                <img
+                  src={cogLogo}
+                  alt="Scholiqen"
+                  loading="eager"
+                  decoding="async"
+                  width="40"
+                  height="40"
+                  className="relative h-10 w-10 rounded-xl object-contain"
+                />
               </div>
-              <div className="text-[10px] font-medium uppercase tracking-[0.22em] text-blue-200/75">
-                Academy
-              </div>
-            </div>
-          </Link>
 
-          <nav className="hidden items-center gap-1 lg:flex">
-            {navItems.map((item, index) => (
+              <div className="hidden sm:block">
+                <div className="text-sm font-black tracking-wide text-slate-100">
+                  SCHOLIQEN
+                </div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-300">
+                  Academy
+                </div>
+              </div>
+            </Link>
+
+            <div className="hidden items-center gap-1 md:flex">
               <Link
-                key={item.label}
-                to={item.href}
-                className={`rounded-lg px-4 py-2.5 text-sm font-medium transition duration-300 ${
-                  index === 0
-                    ? "bg-white/15 text-white shadow-sm"
-                    : "text-blue-100/80 hover:bg-white/10 hover:text-white"
-                }`}
+                to="/academy"
+                className="rounded-xl px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-slate-100"
               >
-                {item.label}
+                Academy
               </Link>
-            ))}
-          </nav>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Search"
-              className="hidden h-10 w-10 items-center justify-center rounded-xl text-blue-100/80 transition hover:bg-white/10 hover:text-white sm:flex"
-            >
-              <Search size={18} />
-            </button>
+              <Link
+                to="/academy/academics"
+                className="rounded-xl px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-slate-100"
+              >
+                Academics
+              </Link>
 
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="hidden h-10 w-10 items-center justify-center rounded-xl text-blue-100/80 transition hover:bg-white/10 hover:text-white sm:flex"
-            >
-              <Bell size={18} />
-            </button>
+              <Link
+                to="/academy/resources"
+                className="rounded-xl px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-slate-100"
+              >
+                Resources
+              </Link>
+
+              <Link
+                to="/academy/community"
+                className="rounded-xl px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-slate-100"
+              >
+                Community
+              </Link>
+
+              <Link
+                to="/our-story"
+                className="rounded-xl px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-slate-100"
+              >
+                Our Story
+              </Link>
+            </div>
 
             <Link
-              to="/academy/sign-in"
-              className="group flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-semibold text-white transition hover:border-white/40 hover:bg-white/20"
+              to="/academy/student-enrollment-login"
+              className="group hidden items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 px-4 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:scale-[1.02] md:flex"
             >
-              <User size={16} />
-              <span className="hidden sm:inline">Enroll now</span>
+              Enroll Now
+              <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
             </Link>
-          </div>
+          </nav>
         </div>
       </header>
 
@@ -300,11 +305,12 @@ export default function AcademyEnvironment() {
     />
   </div>
 
-  {/* VERY LIGHT OVERLAY - IMAGE REMAINS VISIBLE */}
-  <div className="absolute inset-0 bg-[#071b35]/10" />
+  {/* DARKEN THE IMAGE ENOUGH TO KEEP ALL HERO TEXT CLEAR */}
+  <div className="absolute inset-0 bg-[#061326]/35" />
 
-  {/* SUBTLE TEXT READABILITY OVERLAY */}
-  <div className="absolute inset-0 bg-gradient-to-r from-[#071b35]/55 via-[#071b35]/20 to-transparent" />
+  {/* STRONGER LEFT-SIDE CONTRAST, WITH THE IMAGE STILL VISIBLE */}
+  <div className="absolute inset-0 bg-gradient-to-r from-[#061326]/95 via-[#061326]/75 to-[#061326]/15" />
+  <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-[#061326]/65 to-transparent" />
 
   {/* REMOVE THE BOTTOM IMAGE FADE */}
 
@@ -320,14 +326,14 @@ export default function AcademyEnvironment() {
         </span>
       </div>
 
-      <h1 className="academy-fade-up academy-delay-1 mt-7 text-5xl font-black leading-[0.98] tracking-[-0.04em] text-white sm:text-6xl lg:text-7xl">
+      <h1 className="academy-fade-up academy-delay-1 mt-7 max-w-3xl text-5xl font-black leading-[1.04] tracking-[-0.04em] text-white drop-shadow-[0_3px_18px_rgba(0,0,0,0.75)] sm:text-6xl lg:text-7xl">
         A smarter
-        <span className="block bg-gradient-to-r from-cyan-200 via-blue-300 to-indigo-300 bg-clip-text text-transparent">
+        <span className="mt-1 block text-cyan-300 drop-shadow-[0_3px_18px_rgba(0,0,0,0.8)]">
           environment for learning.
         </span>
       </h1>
 
-      <p className="academy-fade-up academy-delay-2 mt-7 max-w-2xl text-base leading-8 text-white sm:text-lg">
+      <p className="academy-fade-up academy-delay-2 mt-7 max-w-2xl text-base font-medium leading-8 text-slate-100 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] sm:text-lg">
         Scholiqen Academy brings academics, technology, resources,
         guidance, and student experiences together in one connected
         learning environment.

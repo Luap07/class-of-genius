@@ -60,6 +60,9 @@ import StudentProgress from "./pages/academy/StudentProgress";
 import StudentAchievements from "./pages/academy/StudentAchievements";
 import StudentProfile from "./pages/academy/StudentProfile";
 
+/* STUDENT PRESENTATION VIEWER */
+import StudentSlideViewer from "./pages/student/StudentSlideViewer";
+
 /* ============================================================
    TUTOR
 ============================================================ */
@@ -67,7 +70,7 @@ import StudentProfile from "./pages/academy/StudentProfile";
 import TutorCreateTask from "./pages/tutor/TutorCreateTask";
 import TutorMyTasks from "./pages/tutor/TutorMyTasks";
 import TutorTaskSubmissions from "./pages/tutor/TutorTaskSubmissions";
-
+import TutorSlides from "./components/tutor/TutorSlides";
 import TutorCreateAssignment from "./pages/tutor/TutorCreateAssignment";
 import TutorAssignments from "./pages/tutor/TutorAssignments";
 import TutorAssignmentDetails from "./pages/tutor/TutorAssignmentDetails";
@@ -278,9 +281,7 @@ const getAcademyUser = () => {
         continue;
       }
 
-      if (!parsed || typeof parsed !== "object") {
-        continue;
-      }
+      if (!parsed || typeof parsed !== "object") continue;
 
       const user =
         parsed.user && typeof parsed.user === "object"
@@ -318,9 +319,7 @@ const getAcademyUser = () => {
 ============================================================ */
 
 const getTutorReference = (user) => {
-  if (!user || typeof user !== "object") {
-    return "";
-  }
+  if (!user || typeof user !== "object") return "";
 
   const candidates = [
     user.reference,
@@ -345,13 +344,31 @@ const getTutorReference = (user) => {
   for (const candidate of candidates) {
     const reference = String(candidate || "").trim();
 
-    if (/^SQA-/i.test(reference)) {
-      return reference;
-    }
+    if (/^SQA-/i.test(reference)) return reference;
   }
 
   return "";
 };
+
+/* ============================================================
+   AUTHENTICATION LOADING
+============================================================ */
+
+const AuthLoading = ({ tutor = false }) => (
+  <div
+    className={`flex min-h-screen items-center justify-center ${
+      tutor ? "bg-[#030712]" : "bg-[#050816]"
+    } text-white`}
+  >
+    <div className="text-center">
+      <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-white/10 border-t-cyan-400" />
+
+      <p className="mt-4 text-sm text-slate-400">
+        {tutor ? "Loading Tutor Workspace..." : "Loading Academy Portal..."}
+      </p>
+    </div>
+  </div>
+);
 
 /* ============================================================
    ACADEMY STUDENT PROTECTED ROUTE
@@ -389,10 +406,7 @@ const AcademyProtectedRoute = ({ children }) => {
           setCheckingAuth(false);
         }
       } catch (error) {
-        console.error(
-          "Academy Student Authentication Error:",
-          error
-        );
+        console.error("Academy Student Authentication Error:", error);
 
         if (mounted) {
           setAuthenticated(false);
@@ -408,19 +422,7 @@ const AcademyProtectedRoute = ({ children }) => {
     };
   }, []);
 
-  if (checkingAuth) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#050816] text-white">
-        <div className="text-center">
-          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-white/10 border-t-cyan-400" />
-
-          <p className="mt-4 text-sm text-slate-400">
-            Loading Academy Portal...
-          </p>
-        </div>
-      </div>
-    );
-  }
+  if (checkingAuth) return <AuthLoading />;
 
   if (!authenticated) {
     return (
@@ -498,27 +500,7 @@ const TutorProtectedRoute = ({ children }) => {
     };
   }, []);
 
-  if (checkingAuth) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#030712] text-white">
-        <div className="text-center">
-          <div className="relative mx-auto h-12 w-12">
-            <div className="absolute inset-0 animate-ping rounded-full bg-cyan-500/20" />
-
-            <div className="relative h-12 w-12 animate-spin rounded-full border-4 border-white/10 border-t-cyan-400" />
-          </div>
-
-          <p className="mt-5 text-sm font-semibold text-slate-300">
-            Loading Tutor Workspace...
-          </p>
-
-          <p className="mt-1 text-xs text-slate-500">
-            Preparing your teaching environment
-          </p>
-        </div>
-      </div>
-    );
-  }
+  if (checkingAuth) return <AuthLoading tutor />;
 
   if (!authenticated) {
     return (
@@ -539,20 +521,10 @@ const TutorProtectedRoute = ({ children }) => {
 const PageWrapper = ({ children }) => (
   <motion.div
     className="w-full"
-    initial={{
-      opacity: 0,
-      y: 10,
-    }}
-    animate={{
-      opacity: 1,
-      y: 0,
-    }}
-    exit={{
-      opacity: 0,
-    }}
-    transition={{
-      duration: 0.25,
-    }}
+    initial={{ opacity: 0, y: 10 }}
+    animate={{ opacity: 1, y: 0 }}
+    exit={{ opacity: 0 }}
+    transition={{ duration: 0.25 }}
   >
     {children}
   </motion.div>
@@ -569,9 +541,7 @@ const TutorFallback = () => (
         🎓
       </div>
 
-      <h1 className="mt-6 text-2xl font-bold">
-        Tutor Workspace
-      </h1>
+      <h1 className="mt-6 text-2xl font-bold">Tutor Workspace</h1>
 
       <p className="mt-3 text-sm leading-6 text-slate-400">
         Your tutor account is authenticated, but this tutor feature
@@ -600,10 +570,7 @@ const AnimatedRoutes = () => {
 
   return (
     <AnimatePresence mode="wait">
-      <Routes
-        location={location}
-        key={location.pathname}
-      >
+      <Routes location={location} key={location.pathname}>
         {/* HOME */}
 
         <Route
@@ -620,10 +587,7 @@ const AnimatedRoutes = () => {
 
         {/* LOGIN */}
 
-        <Route
-          path="/login"
-          element={<Login />}
-        />
+        <Route path="/login" element={<Login />} />
 
         {/* PROFILE */}
 
@@ -669,11 +633,7 @@ const AnimatedRoutes = () => {
           }
         />
 
-        <Route
-          path="/reset-password"
-          element={<ResetPassword />}
-        />
-
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/help" element={<Help />} />
@@ -688,8 +648,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* OUR STORY */}
-
         <Route
           path="/our-story"
           element={
@@ -703,8 +661,6 @@ const AnimatedRoutes = () => {
             SCHOLIQEN ACADEMY — PUBLIC PAGES
         ==================================================== */}
 
-        {/* MAIN ACADEMY LANDING PAGE */}
-
         <Route
           path="/academy"
           element={
@@ -713,8 +669,6 @@ const AnimatedRoutes = () => {
             </PageWrapper>
           }
         />
-
-        {/* ACADEMY SIGN IN */}
 
         <Route
           path="/academy/sign-in"
@@ -725,8 +679,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* ACADEMICS */}
-
         <Route
           path="/academy/academics"
           element={
@@ -736,8 +688,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* RESOURCES */}
-
         <Route
           path="/academy/resources"
           element={
@@ -746,8 +696,6 @@ const AnimatedRoutes = () => {
             </PageWrapper>
           }
         />
-
-        {/* COMMUNITY */}
 
         <Route
           path="/academy/community"
@@ -762,42 +710,22 @@ const AnimatedRoutes = () => {
 
         <Route
           path="/academy/our-story"
-          element={
-            <Navigate
-              to="/our-story"
-              replace
-            />
-          }
+          element={<Navigate to="/our-story" replace />}
         />
 
         <Route
           path="/academics"
-          element={
-            <Navigate
-              to="/academy/academics"
-              replace
-            />
-          }
+          element={<Navigate to="/academy/academics" replace />}
         />
 
         <Route
           path="/resources"
-          element={
-            <Navigate
-              to="/academy/resources"
-              replace
-            />
-          }
+          element={<Navigate to="/academy/resources" replace />}
         />
 
         <Route
           path="/community"
-          element={
-            <Navigate
-              to="/academy/community"
-              replace
-            />
-          }
+          element={<Navigate to="/academy/community" replace />}
         />
 
         {/* STUDENT LOGIN */}
@@ -844,7 +772,9 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* STUDENT LEARNING PORTAL */}
+        {/* ====================================================
+            STUDENT LEARNING PORTAL
+        ==================================================== */}
 
         <Route
           path="/academy/student"
@@ -856,103 +786,64 @@ const AnimatedRoutes = () => {
             </AcademyProtectedRoute>
           }
         >
-          <Route
-            index
-            element={<StudentOverview />}
-          />
+          <Route index element={<StudentOverview />} />
 
-          <Route
-            path="subjects"
-            element={<StudentSubjects />}
-          />
+          <Route path="subjects" element={<StudentSubjects />} />
 
-          <Route
-            path="lessons"
-            element={<StudentLessons />}
-          />
+          <Route path="lessons" element={<StudentLessons />} />
 
-          <Route
-            path="textbooks"
-            element={<StudentTextbooks />}
-          />
-
-          {/* CLASS GROUP */}
+          <Route path="textbooks" element={<StudentTextbooks />} />
 
           <Route
             path="class-group"
             element={<ClassGroupMessages />}
           />
 
-          {/* TASKS */}
+          <Route path="tasks" element={<StudentTasks />} />
 
-          <Route
-            path="tasks"
-            element={<StudentTasks />}
-          />
-
-          {/* ASSIGNMENTS LIST */}
-
-          <Route
-            path="assignments"
-            element={<StudentAssignments />}
-          />
-
-          {/* ASSIGNMENT DETAILS */}
+          <Route path="assignments" element={<StudentAssignments />} />
 
           <Route
             path="assignments/:id"
             element={<StudentAssignmentDetails />}
           />
 
-          {/* ASSIGNMENT RESULT */}
-
           <Route
             path="assignments/:id/result"
             element={<StudentAssignmentDetails />}
           />
 
-          {/* CBT */}
+          <Route path="cbt" element={<StudentCBT />} />
 
-          <Route
-            path="cbt"
-            element={<StudentCBT />}
-          />
+          <Route path="live" element={<StudentLiveClasses />} />
 
-          {/* LIVE CLASSES */}
+          <Route path="messages" element={<StudentMessages />} />
 
-          <Route
-            path="live"
-            element={<StudentLiveClasses />}
-          />
-
-          {/* MESSAGES */}
-
-          <Route
-            path="messages"
-            element={<StudentMessages />}
-          />
-
-          {/* PROGRESS */}
-
-          <Route
-            path="progress"
-            element={<StudentProgress />}
-          />
-
-          {/* ACHIEVEMENTS */}
+          <Route path="progress" element={<StudentProgress />} />
 
           <Route
             path="achievements"
             element={<StudentAchievements />}
           />
 
-          {/* PROFILE */}
-
-          <Route
-            path="profile"
-            element={<StudentProfile />}
-          />
+          <Route path="profile" element={<StudentProfile />} />
         </Route>
+
+        {/* ====================================================
+            STUDENT SLIDE VIEWER
+            IMPORTANT: This is outside the portal layout so that
+            the slide viewer gets the full available screen.
+            It still has student authentication protection.
+        ==================================================== */}
+
+        <Route
+          path="/academy/student/slides/:id"
+          element={
+            <AcademyProtectedRoute>
+              <StudentSlideViewer />
+            </AcademyProtectedRoute>
+          }
+        />
 
         {/* STUDENT LIVE CLASSROOM */}
 
@@ -969,7 +860,27 @@ const AnimatedRoutes = () => {
             TUTOR ROUTES
         ==================================================== */}
 
-        {/* TUTOR LIVE CLASSROOM */}
+        <Route
+          path="/academy/tutor"
+          element={
+            <TutorProtectedRoute>
+              <TutorLayout title="Tutor Dashboard">
+                <TutorDashboard />
+              </TutorLayout>
+            </TutorProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/academy/tutor/dashboard"
+          element={
+            <TutorProtectedRoute>
+              <TutorLayout title="Tutor Dashboard">
+                <TutorDashboard />
+              </TutorLayout>
+            </TutorProtectedRoute>
+          }
+        />
 
         <Route
           path="/academy/tutor/live/:id"
@@ -979,8 +890,6 @@ const AnimatedRoutes = () => {
             </TutorProtectedRoute>
           }
         />
-
-        {/* TUTOR MATERIALS */}
 
         <Route
           path="/academy/tutor/materials"
@@ -993,8 +902,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* TUTOR CLASSES */}
-
         <Route
           path="/academy/tutor/classes"
           element={
@@ -1005,8 +912,6 @@ const AnimatedRoutes = () => {
             </TutorProtectedRoute>
           }
         />
-
-        {/* TUTOR CLASS DETAILS */}
 
         <Route
           path="/academy/tutor/classes/:grade"
@@ -1019,8 +924,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* CREATE TASK */}
-
         <Route
           path="/academy/tutor/tasks/create"
           element={
@@ -1031,8 +934,6 @@ const AnimatedRoutes = () => {
             </TutorProtectedRoute>
           }
         />
-
-        {/* MY TASKS */}
 
         <Route
           path="/academy/tutor/tasks"
@@ -1045,8 +946,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* TASK SUBMISSIONS */}
-
         <Route
           path="/academy/tutor/tasks/submissions"
           element={
@@ -1057,8 +956,6 @@ const AnimatedRoutes = () => {
             </TutorProtectedRoute>
           }
         />
-
-        {/* CREATE ASSIGNMENT */}
 
         <Route
           path="/academy/tutor/assignments/create"
@@ -1071,8 +968,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* ALL ASSIGNMENT SUBMISSIONS */}
-
         <Route
           path="/academy/tutor/assignments/submissions"
           element={
@@ -1084,8 +979,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* LEGACY GRADING URL */}
-
         <Route
           path="/academy/tutor/assignments/grading"
           element={
@@ -1095,8 +988,6 @@ const AnimatedRoutes = () => {
             />
           }
         />
-
-        {/* MY ASSIGNMENTS */}
 
         <Route
           path="/academy/tutor/assignments"
@@ -1109,8 +1000,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* SUBMISSIONS FOR ONE ASSIGNMENT */}
-
         <Route
           path="/academy/tutor/assignments/:id/submissions"
           element={
@@ -1121,8 +1010,6 @@ const AnimatedRoutes = () => {
             </TutorProtectedRoute>
           }
         />
-
-        {/* GRADE ONE STUDENT SUBMISSION */}
 
         <Route
           path="/academy/tutor/assignments/:id/submissions/:submissionId"
@@ -1135,8 +1022,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* ASSIGNMENT DETAILS / EDITOR */}
-
         <Route
           path="/academy/tutor/assignments/:id"
           element={
@@ -1147,8 +1032,6 @@ const AnimatedRoutes = () => {
             </TutorProtectedRoute>
           }
         />
-
-        {/* CREATE LESSON */}
 
         <Route
           path="/academy/tutor/lessons/create"
@@ -1161,8 +1044,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* LESSON PLAN */}
-
         <Route
           path="/academy/tutor/lessons"
           element={
@@ -1173,8 +1054,6 @@ const AnimatedRoutes = () => {
             </TutorProtectedRoute>
           }
         />
-
-        {/* STUDENT MESSAGES */}
 
         <Route
           path="/academy/tutor/messages/students"
@@ -1187,8 +1066,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* TUTOR ANNOUNCEMENTS */}
-
         <Route
           path="/academy/tutor/announcements"
           element={
@@ -1200,8 +1077,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* LEGACY TASK SUBMISSIONS PATH */}
-
         <Route
           path="/academy/tutor/task/submissions"
           element={
@@ -1212,8 +1087,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* TUTOR PROFILE */}
-
         <Route
           path="/academy/tutor/profile"
           element={
@@ -1223,7 +1096,20 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* TUTOR FALLBACK */}
+        {/* TUTOR SLIDES STUDIO */}
+
+        <Route
+          path="/academy/tutor/teaching-studio/slides"
+          element={
+            <TutorProtectedRoute>
+              <TutorLayout title="Slides Studio">
+                <TutorSlides />
+              </TutorLayout>
+            </TutorProtectedRoute>
+          }
+        />
+
+        {/* UNKNOWN TUTOR ROUTES */}
 
         <Route
           path="/academy/tutor/*"
@@ -1236,7 +1122,9 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* ADMIN TEACHERS */}
+        {/* ====================================================
+            ADMIN
+        ==================================================== */}
 
         <Route
           path="/admin/users/teachers"
@@ -1247,12 +1135,20 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* LANGUAGE */}
-
         <Route
-          path="/languages"
-          element={<LanguagesHome />}
+          path="/admin/*"
+          element={
+            <ProtectedAdminRoute>
+              <AdminRoutes />
+            </ProtectedAdminRoute>
+          }
         />
+
+        {/* ====================================================
+            LANGUAGE
+        ==================================================== */}
+
+        <Route path="/languages" element={<LanguagesHome />} />
 
         <Route
           path="/languages/:id"
@@ -1274,24 +1170,17 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* SUPPORT */}
+        {/* ====================================================
+            SUPPORT
+        ==================================================== */}
 
-        <Route
-          path="/support"
-          element={<SupportHome />}
-        />
+        <Route path="/support" element={<SupportHome />} />
+        <Route path="/support/chat" element={<ChatSupport />} />
+        <Route path="/support/faq" element={<FAQ />} />
 
-        <Route
-          path="/support/chat"
-          element={<ChatSupport />}
-        />
-
-        <Route
-          path="/support/faq"
-          element={<FAQ />}
-        />
-
-        {/* AI TUTOR */}
+        {/* ====================================================
+            AI TUTOR
+        ==================================================== */}
 
         <Route
           path="/ai-tutor"
@@ -1311,7 +1200,9 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* NOVELS */}
+        {/* ====================================================
+            NOVELS
+        ==================================================== */}
 
         <Route
           path="/novels"
@@ -1349,7 +1240,9 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* INSTRUCTOR */}
+        {/* ====================================================
+            INSTRUCTOR
+        ==================================================== */}
 
         <Route
           path="/become-instructor"
@@ -1376,18 +1269,9 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* ADMIN */}
-
-        <Route
-          path="/admin/*"
-          element={
-            <ProtectedAdminRoute>
-              <AdminRoutes />
-            </ProtectedAdminRoute>
-          }
-        />
-
-        {/* DASHBOARD */}
+        {/* ====================================================
+            DASHBOARD
+        ==================================================== */}
 
         <Route
           element={
@@ -1396,43 +1280,18 @@ const AnimatedRoutes = () => {
             </ProtectedRoute>
           }
         >
-          <Route
-            path="/dashboard"
-            element={<Dashboard />}
-          />
-
-          <Route
-            path="/libraries"
-            element={<Libraries />}
-          />
-
-          <Route
-            path="/downloads"
-            element={<Downloads />}
-          />
-
-          <Route
-            path="/history"
-            element={<History />}
-          />
-
-          <Route
-            path="/connects"
-            element={<Connects />}
-          />
-
-          <Route
-            path="/requests"
-            element={<Requests />}
-          />
-
-          <Route
-            path="/connections"
-            element={<Connections />}
-          />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/libraries" element={<Libraries />} />
+          <Route path="/downloads" element={<Downloads />} />
+          <Route path="/history" element={<History />} />
+          <Route path="/connects" element={<Connects />} />
+          <Route path="/requests" element={<Requests />} />
+          <Route path="/connections" element={<Connections />} />
         </Route>
 
-        {/* VIRTUAL LAB */}
+        {/* ====================================================
+            VIRTUAL LAB
+        ==================================================== */}
 
         <Route
           path="/lab"
@@ -1522,7 +1381,9 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* PDF */}
+        {/* ====================================================
+            PDF / VIDEO
+        ==================================================== */}
 
         <Route
           path="/pdf/:id"
@@ -1535,8 +1396,6 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* VIDEO */}
-
         <Route
           path="/video/:id"
           element={
@@ -1548,7 +1407,9 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* CBT */}
+        {/* ====================================================
+            CBT
+        ==================================================== */}
 
         <Route
           path="/cbt"
@@ -1603,7 +1464,9 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* LMS */}
+        {/* ====================================================
+            LMS
+        ==================================================== */}
 
         <Route
           path="/lms"
@@ -1615,8 +1478,6 @@ const AnimatedRoutes = () => {
             </ProtectedRoute>
           }
         />
-
-        {/* COURSES */}
 
         <Route
           path="/courses"
@@ -1717,66 +1578,46 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* UNIVERSITIES */}
+        {/* ====================================================
+            UNIVERSITIES
+        ==================================================== */}
 
-        <Route
-          path="/universities"
-          element={<Universities />}
-        />
-
-        <Route
-          path="/universities/:id"
-          element={<UniversityDetails />}
-        />
+        <Route path="/universities" element={<Universities />} />
+        <Route path="/universities/:id" element={<UniversityDetails />} />
 
         {/* COLLEGES */}
 
-        <Route
-          path="/colleges"
-          element={<Colleges />}
-        />
-
-        <Route
-          path="/colleges/:id"
-          element={<CollegeDetails />}
-        />
+        <Route path="/colleges" element={<Colleges />} />
+        <Route path="/colleges/:id" element={<CollegeDetails />} />
 
         {/* POLYTECHNICS */}
 
-        <Route
-          path="/polytechnics"
-          element={<Polytechnics />}
-        />
-
+        <Route path="/polytechnics" element={<Polytechnics />} />
         <Route
           path="/polytechnics/:id"
           element={<PolytechnicDetails />}
         />
 
-        {/* UNKNOWN STUDENT PORTAL ROUTES */}
+        {/* ====================================================
+            UNKNOWN STUDENT ROUTES
+        ==================================================== */}
 
         <Route
           path="/academy/student/*"
           element={
             <AcademyProtectedRoute>
-              <Navigate
-                to="/academy/student"
-                replace
-              />
+              <Navigate to="/academy/student" replace />
             </AcademyProtectedRoute>
           }
         />
 
-        {/* 404 */}
+        {/* ====================================================
+            404
+        ==================================================== */}
 
         <Route
           path="*"
-          element={
-            <Navigate
-              to="/"
-              replace
-            />
-          }
+          element={<Navigate to="/" replace />}
         />
       </Routes>
     </AnimatePresence>

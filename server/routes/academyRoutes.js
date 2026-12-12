@@ -896,33 +896,18 @@ const serializeTask = (row) => {
 /* =========================================================
    JWT AUTH
 ========================================================= */
-
 const getBearerToken = (req) => {
-  const authorization =
-    clean(
-      req.headers.authorization
-    );
+  const authorization = clean(req.headers.authorization);
 
-  if (
-    !authorization
-      .toLowerCase()
-      .startsWith("bearer ")
-  ) {
-    return "";
+  if (authorization.toLowerCase().startsWith("bearer ")) {
+    return clean(authorization.slice(7));
   }
 
   return clean(
-    authorization.slice(7)
+    req.headers["x-academy-token"] ||
+    req.headers["x-student-token"]
   );
 };
-
-const getJwtSecret = () =>
-  clean(
-    process.env.JWT_SECRET ||
-      process.env.ACADEMY_JWT_SECRET ||
-      process.env.AUTH_SECRET
-  );
-
 /* =========================================================
    GET LOGGED-IN STUDENT
 ========================================================= */
@@ -4374,6 +4359,7 @@ export {
   getTutorReferenceFromRequest,
   serializeTutor,
   verifyTutorClassSubject,
+  getStudentFromToken,
 };
 
 export default router;

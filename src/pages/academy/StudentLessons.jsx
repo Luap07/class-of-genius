@@ -1687,95 +1687,84 @@ export default function StudentLessons() {
   /* ==========================================================
      OPEN LEARNING MATERIAL
   ========================================================== */
+const openLesson = useCallback(
+  (lesson) => {
+    const id = getResourceId(lesson);
 
-  const openLesson = useCallback(
-    (lesson) => {
-      const id = getResourceId(lesson);
+    if (!id) {
+      setError(
+        "This learning material does not have a valid resource ID."
+      );
+      return;
+    }
 
-      if (!id) {
-        setError(
-          "This learning material does not have a valid resource ID."
-        );
-        return;
-      }
+    const type = getLessonType(lesson);
+    const url = getLessonUrl(lesson);
 
-      const type = getLessonType(lesson);
-      const url = getLessonUrl(lesson);
+    // Videos retain their existing viewer.
+    if (type === "video") {
+      navigate(`/video/${encodeURIComponent(id)}`);
+      return;
+    }
 
-      /*
-        Video lessons retain the existing video route.
-      */
+    // Teaching Studio presentations open in the student slide viewer.
+    if (type === "presentation") {
+      navigate(
+        `/academy/student/slides/${encodeURIComponent(id)}`,
+        {
+          state: {
+            resource: lesson,
+          },
+        }
+      );
+      return;
+    }
 
-      if (type === "video") {
-        navigate(`/video/${encodeURIComponent(id)}`);
-        return;
-      }
+    // Interactive lessons and activities.
+    const hasLessonContent = Boolean(
+      lesson?.content ||
+      lesson?.description ||
+      lesson?.questions ||
+      lesson?.activities ||
+      lesson?.sections ||
+      lesson?.slides
+    );
 
-      /*
-        Interactive activities and text lessons should open
-        through the student lesson route.
-      */
-
-      const shouldOpenInsideLesson = [
+    if (
+      [
         "questions",
         "game",
         "challenge",
         "assignment",
         "reading",
-      ].includes(type);
-
-      if (
-        shouldOpenInsideLesson &&
-        (
-          lesson?.content ||
-          lesson?.description ||
-          lesson?.questions ||
-          lesson?.activities ||
-          lesson?.sections ||
-          lesson?.slides
-        )
-      ) {
-        navigate(
-          `/academy/student/lessons/${encodeURIComponent(id)}`
-        );
-        return;
-      }
-
-      /*
-        File resources such as PDFs, documents and slides
-        can be opened directly when a file URL exists.
-      */
-
-      if (url) {
-        window.open(url, "_blank", "noopener,noreferrer");
-        return;
-      }
-
-      /*
-        Fall back to the existing student lesson route
-        when the resource has lesson content.
-      */
-
-      if (
-        lesson?.content ||
-        lesson?.description ||
-        lesson?.questions ||
-        lesson?.activities ||
-        lesson?.sections ||
-        lesson?.slides
-      ) {
-        navigate(
-          `/academy/student/lessons/${encodeURIComponent(id)}`
-        );
-        return;
-      }
-
-      setError(
-        "This material has not been given an accessible file or lesson content yet."
+      ].includes(type) &&
+      hasLessonContent
+    ) {
+      navigate(
+        `/academy/student/lessons/${encodeURIComponent(id)}`
       );
-    },
-    [navigate]
-  );
+      return;
+    }
+
+    // Other file resources can still open externally.
+    if (url) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    if (hasLessonContent) {
+      navigate(
+        `/academy/student/lessons/${encodeURIComponent(id)}`
+      );
+      return;
+    }
+
+    setError(
+      "This material has not been given an accessible file or lesson content yet."
+    );
+  },
+  [navigate]
+);
 
   /* ==========================================================
      RESET SEARCH AND FILTERS

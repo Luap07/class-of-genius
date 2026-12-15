@@ -1,4 +1,3 @@
-
 import React, {
   useCallback,
   useEffect,
@@ -44,7 +43,9 @@ import {
   Send,
   Loader2,
   Cloud,
-} from "lucide-react";
+ } from "lucide-react";
+
+import { useLocation } from "react-router-dom";
 
 /* ============================================================
    API CONFIGURATION
@@ -72,6 +73,46 @@ const getAcademyToken = () =>
   localStorage.getItem("access_token") ||
   localStorage.getItem("token") ||
   "";
+
+const getTutorReference = () => {
+  const userKeys = [
+    "scholiqen_academy_user",
+    "tutor",
+    "academyTutor",
+    "scholiqen_user",
+    "currentTutor",
+    "loggedInTutor",
+  ];
+
+  const users = userKeys.map((key) => {
+    try {
+      return JSON.parse(localStorage.getItem(key) || "null");
+    } catch {
+      return null;
+    }
+  }).filter(Boolean);
+
+  const candidates = [
+    ...users.flatMap((user) => [
+      user.reference,
+      user.tutorReference,
+      user.tutor_reference,
+      user.applicationReference,
+      user.application_reference,
+      user.tutor?.reference,
+      user.tutor?.tutorReference,
+      user.tutor?.tutor_reference,
+      user.user?.reference,
+      user.data?.reference,
+    ]),
+    localStorage.getItem("tutorReference"),
+    localStorage.getItem("tutor_reference"),
+  ];
+
+  return candidates.find((value) =>
+    typeof value === "string" && value.trim().startsWith("SQA-")
+  )?.trim() || "";
+};
 
 const getAuthHeaders = (hasBody = false) => {
   const token = getAcademyToken();
@@ -584,6 +625,10 @@ function SlidePreview({
 ============================================================ */
 
 export default function TutorSlides() {
+  const location = useLocation();
+  const lessonContext = location.state?.lessonContext || null;
+  const attachedPresentationRef = useRef("");
+
   const [presentations, setPresentations] = useState(
     readSavedPresentations
   );
@@ -824,6 +869,13 @@ export default function TutorSlides() {
   const openNewPresentation = () => {
     const next = createPresentation();
 
+    if (lessonContext) {
+      next.title = `${lessonContext.title || "Lesson"} - Slides`;
+      next.subject = lessonContext.subject || "";
+      next.className = lessonContext.className || lessonContext.grade || "";
+      next.topic = lessonContext.title || "";
+    }
+
     setPresentation(next);
     setActiveSlideId(next.slides[0].id);
     setSelectedElementId(null);
@@ -837,6 +889,24 @@ export default function TutorSlides() {
     setSelectedElementId(null);
     setShowPreview(false);
   };
+
+  useEffect(() => {
+    if (isLoadingSlides || presentation) return;
+
+    if (location.state?.openPresentationId) {
+      const match = presentations.find(
+        (item) => String(item.id) === String(location.state.openPresentationId)
+      );
+      if (match) openPresentation(match);
+      return;
+    }
+
+    if (!lessonContext?.id) return;
+    if (attachedPresentationRef.current === `new:${lessonContext.id}`) return;
+
+    attachedPresentationRef.current = `new:${lessonContext.id}`;
+    openNewPresentation();
+  }, [lessonContext?.id, isLoadingSlides, presentation, presentations, location.state?.openPresentationId]);
 
   /* ============================================================
      SAVE PRESENTATION TO BACKEND
@@ -1004,7 +1074,34 @@ const saveDraft = async ({ throwOnError = false } = {}) => {
 
     setServerConnected(true);
 
-    setNotice("Presentation successfully saved to your Scholiqen account.");
+    let attachMessage = "";
+    if (lessonContext?.id) {
+      const attachKey = `${lessonContext.id}:${serverId}`;
+      if (attachedPresentationRef.current !== attachKey) {
+        try {
+          await apiRequest(
+            `${SLIDES_API}/tutor/lessons/${encodeURIComponent(lessonContext.id)}/slides?reference=${encodeURIComponent(getTutorReference())}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                presentationId: serverId,
+                tutorReference: getTutorReference(),
+                tutor_reference: getTutorReference(),
+                reference: getTutorReference(),
+              }),
+            }
+          );
+          attachedPresentationRef.current = attachKey;
+          attachMessage = " It has also been attached to the lesson.";
+        } catch (attachError) {
+          console.error("Presentation saved but lesson attachment failed:", attachError);
+          attachMessage = ` The presentation is saved, but lesson attachment failed: ${attachError.message}`;
+        }
+      }
+    }
+
+    setNotice(`Presentation successfully saved to your Scholiqen account.${attachMessage}`);
 
     return saved;
   } catch (error) {

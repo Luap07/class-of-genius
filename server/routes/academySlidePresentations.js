@@ -1,4 +1,6 @@
 
+// server/routes/academySlideRoutes.js
+
 import express from "express";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
@@ -18,16 +20,11 @@ import {
 
 const router = express.Router();
 
-/* =========================================================
-   CONSTANTS
-========================================================= */
-
 const TABLE = "academy_slide_presentations";
+const LESSON_SLIDE_TABLE = "academy_lesson_slide_presentations";
 
 const clean = (value) =>
-  value === undefined || value === null
-    ? ""
-    : String(value).trim();
+  value === undefined || value === null ? "" : String(value).trim();
 
 const getJwtSecret = () =>
   process.env.JWT_SECRET ||
@@ -109,46 +106,91 @@ const getFirstValue = (...values) => {
 ========================================================= */
 
 let tableReady = false;
+let tableReadyPromise = null;
 
 async function ensureTable() {
   if (tableReady) return;
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS ${TABLE} (
-      id TEXT PRIMARY KEY,
-      tutor_reference TEXT NOT NULL,
-      title TEXT NOT NULL,
-      subject TEXT NOT NULL,
-      grade TEXT NOT NULL,
-      topic TEXT DEFAULT '',
-      theme TEXT DEFAULT 'default',
-      slides JSONB NOT NULL DEFAULT '[]'::jsonb,
-      status TEXT NOT NULL DEFAULT 'draft',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      published_at TIMESTAMPTZ
-    )
-  `);
+  if (tableReadyPromise) {
+    await tableReadyPromise;
+    return;
+  }
 
-  await pool.query(`
-    CREATE INDEX IF NOT EXISTS
-    idx_academy_slide_presentations_tutor
-    ON ${TABLE} (tutor_reference)
-  `);
+  tableReadyPromise = (async () => {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS ${TABLE} (
+        id TEXT PRIMARY KEY,
+        tutor_reference TEXT NOT NULL,
+        title TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        grade TEXT NOT NULL,
+        topic TEXT DEFAULT '',
+        theme TEXT DEFAULT 'default',
+        slides JSONB NOT NULL DEFAULT '[]'::jsonb,
+        status TEXT NOT NULL DEFAULT 'draft',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        published_at TIMESTAMPTZ
+      )
+    `);
 
-  await pool.query(`
-    CREATE INDEX IF NOT EXISTS
-    idx_academy_slide_presentations_status
-    ON ${TABLE} (status)
-  `);
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS
+      idx_academy_slide_presentations_tutor
+      ON ${TABLE} (tutor_reference)
+    `);
 
-  await pool.query(`
-    CREATE INDEX IF NOT EXISTS
-    idx_academy_slide_presentations_class_subject
-    ON ${TABLE} (grade, subject)
-  `);
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS
+      idx_academy_slide_presentations_status
+      ON ${TABLE} (status)
+    `);
 
-  tableReady = true;
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS
+      idx_academy_slide_presentations_class_subject
+      ON ${TABLE} (grade, subject)
+    `);
+
+    // Connect saved presentations to lessons.
+    // Deleting a lesson removes its associations,
+    // but removing an association never deletes a presentation.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS ${LESSON_SLIDE_TABLE} (
+        id BIGSERIAL PRIMARY KEY,
+        lesson_id INTEGER NOT NULL
+          REFERENCES academy_lessons(id)
+          ON DELETE CASCADE,
+        presentation_id TEXT NOT NULL,
+        tutor_reference TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (lesson_id, presentation_id)
+      )
+    `);
+
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS
+      idx_academy_lesson_slides_lesson
+      ON ${LESSON_SLIDE_TABLE} (lesson_id)
+    `);
+
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS
+      idx_academy_lesson_slides_tutor
+      ON ${LESSON_SLIDE_TABLE} (tutor_reference)
+    `);
+
+    tableReady = true;
+  })();
+
+  try {
+    await tableReadyPromise;
+  } catch (error) {
+    tableReady = false;
+    throw error;
+  } finally {
+    tableReadyPromise = null;
+  }
 }
 
 /* =========================================================
@@ -160,14 +202,21 @@ function serializePresentation(row) {
 
   return {
     id: row.id,
+    presentationId: row.id,
+    presentation_id: row.id,
+
     title: row.title,
     subject: row.subject,
     grade: row.grade,
     className: row.grade,
+
     topic: row.topic || "",
     theme: row.theme || "default",
+
     slides: parseSlides(row.slides),
+
     status: row.status,
+
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     publishedAt: row.published_at,
@@ -182,17 +231,19 @@ function verifyRequestToken(req) {
   const token = getToken(req);
 
   if (!token) {
-    const error = new Error("Authentication token is missing.");
-    error.status = 401;
-    throw error;
+    throw Object.assign(
+      new Error("Authentication token is missing."),
+      { status: 401 }
+    );
   }
 
   try {
     return jwt.verify(token, getJwtSecret());
   } catch {
-    const error = new Error("Your login session has expired. Please log in again.");
-    error.status = 401;
-    throw error;
+    throw Object.assign(
+      new Error("Your login session has expired. Please log in again."),
+      { status: 401 }
+    );
   }
 }
 
@@ -207,9 +258,10 @@ async function getTutor(req) {
   ).toLowerCase();
 
   if (userType !== "tutor") {
-    const error = new Error("Tutor authentication is required.");
-    error.status = 403;
-    throw error;
+    throw Object.assign(
+      new Error("Tutor authentication is required."),
+      { status: 403 }
+    );
   }
 
   const reference = getFirstValue(
@@ -223,26 +275,29 @@ async function getTutor(req) {
   );
 
   if (!/^SQA-/i.test(clean(reference))) {
-    const error = new Error("A valid tutor reference could not be found.");
-    error.status = 403;
-    throw error;
+    throw Object.assign(
+      new Error("A valid tutor reference could not be found."),
+      { status: 403 }
+    );
   }
 
   const tutor = await findTutorByReference(reference);
 
   if (!tutor) {
-    const error = new Error("Tutor account could not be found.");
-    error.status = 404;
-    throw error;
+    throw Object.assign(
+      new Error("Tutor account could not be found."),
+      { status: 404 }
+    );
   }
 
   if (
     clean(tutor.application_status || tutor.applicationStatus).toLowerCase() !==
     "verified"
   ) {
-    const error = new Error("Your tutor account has not been verified.");
-    error.status = 403;
-    throw error;
+    throw Object.assign(
+      new Error("Your tutor account has not been verified."),
+      { status: 403 }
+    );
   }
 
   return {
@@ -252,26 +307,80 @@ async function getTutor(req) {
   };
 }
 
-/*
- * IMPORTANT:
- * resolveAuthenticatedStudent must accept the Express request object
- * and return the authenticated student's enrollment record.
- *
- * This uses the enrollment resolver rather than trusting a class
- * supplied by the browser.
- */
 async function getStudent(req) {
   verifyRequestToken(req);
 
   const student = await resolveAuthenticatedStudent(req);
 
   if (!student) {
-    const error = new Error("Your student enrollment could not be identified.");
-    error.status = 401;
-    throw error;
+    throw Object.assign(
+      new Error("Your student enrollment could not be identified."),
+      { status: 401 }
+    );
   }
 
   return student;
+}
+
+/* =========================================================
+   LESSON AND PRESENTATION OWNERSHIP
+========================================================= */
+
+function validateLessonId(value) {
+  const id = Number(value);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    throw Object.assign(
+      new Error("A valid lesson ID is required."),
+      { status: 400 }
+    );
+  }
+
+  return id;
+}
+
+async function getTutorLesson(lessonId, reference) {
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM academy_lessons
+    WHERE id = $1
+      AND tutor_reference = $2
+    LIMIT 1
+    `,
+    [lessonId, reference]
+  );
+
+  if (!result.rowCount) {
+    throw Object.assign(
+      new Error("This lesson was not found in your account."),
+      { status: 404 }
+    );
+  }
+
+  return result.rows[0];
+}
+
+async function getTutorPresentation(presentationId, reference) {
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM ${TABLE}
+    WHERE id = $1
+      AND tutor_reference = $2
+    LIMIT 1
+    `,
+    [presentationId, reference]
+  );
+
+  if (!result.rowCount) {
+    throw Object.assign(
+      new Error("This presentation was not found in your account."),
+      { status: 404 }
+    );
+  }
+
+  return result.rows[0];
 }
 
 /* =========================================================
@@ -309,7 +418,10 @@ async function getStudentSubjects(student) {
       subjects = result;
     }
   } catch (error) {
-    console.error("Unable to retrieve student registered subjects:", error);
+    console.error(
+      "Unable to retrieve student registered subjects:",
+      error
+    );
   }
 
   if (!subjects.length) {
@@ -328,31 +440,34 @@ async function getStudentSubjects(student) {
     }
   }
 
-  return [...new Set(
-    subjects
-      .map((item) => {
-        if (typeof item === "string") return clean(item);
+  return [
+    ...new Set(
+      subjects
+        .map((item) => {
+          if (typeof item === "string") return clean(item);
 
-        return clean(
-          item?.name ||
-          item?.subject ||
-          item?.subjectName ||
-          item?.subject_name
-        );
-      })
-      .filter(Boolean)
-  )];
+          return clean(
+            item?.name ||
+            item?.subject ||
+            item?.subjectName ||
+            item?.subject_name
+          );
+        })
+        .filter(Boolean)
+    ),
+  ];
 }
 
 async function studentCanAccessPresentation(student, presentation) {
   const studentClass = getStudentClass(student);
 
   if (!studentClass) {
-    const error = new Error(
-      "Your student class could not be identified from your enrollment record."
+    throw Object.assign(
+      new Error(
+        "Your student class could not be identified from your enrollment record."
+      ),
+      { status: 403 }
     );
-    error.status = 403;
-    throw error;
   }
 
   const classMatches = classesMatch
@@ -365,17 +480,11 @@ async function studentCanAccessPresentation(student, presentation) {
 
   if (!studentSubjects.length) return false;
 
-  const subjectMatches = subjectsMatch
-    ? studentSubjects.some((subject) =>
-        subjectsMatch(subject, presentation.subject)
-      )
-    : studentSubjects.some(
-        (subject) =>
-          normalizeSubject(subject) ===
-          normalizeSubject(presentation.subject)
-      );
-
-  return subjectMatches;
+  return studentSubjects.some((subject) =>
+    subjectsMatch
+      ? subjectsMatch(subject, presentation.subject)
+      : normalizeSubject(subject) === normalizeSubject(presentation.subject)
+  );
 }
 
 /* =========================================================
@@ -385,6 +494,7 @@ async function studentCanAccessPresentation(student, presentation) {
 function validatePresentation(body = {}) {
   const title = clean(body.title);
   const subject = clean(body.subject);
+
   const grade = clean(
     body.grade ||
     body.className ||
@@ -395,27 +505,31 @@ function validatePresentation(body = {}) {
   const slides = parseSlides(body.slides);
 
   if (!title) {
-    throw Object.assign(new Error("Presentation title is required."), {
-      status: 400,
-    });
+    throw Object.assign(
+      new Error("Presentation title is required."),
+      { status: 400 }
+    );
   }
 
   if (!subject) {
-    throw Object.assign(new Error("Presentation subject is required."), {
-      status: 400,
-    });
+    throw Object.assign(
+      new Error("Presentation subject is required."),
+      { status: 400 }
+    );
   }
 
   if (!grade) {
-    throw Object.assign(new Error("Presentation class is required."), {
-      status: 400,
-    });
+    throw Object.assign(
+      new Error("Presentation class is required."),
+      { status: 400 }
+    );
   }
 
   if (!slides.length) {
-    throw Object.assign(new Error("Add at least one slide before saving."), {
-      status: 400,
-    });
+    throw Object.assign(
+      new Error("Add at least one slide before saving."),
+      { status: 400 }
+    );
   }
 
   return {
@@ -430,7 +544,7 @@ function validatePresentation(body = {}) {
 
 /* =========================================================
    TUTOR: CREATE PRESENTATION
-   POST /api/academy/tutor/slides
+   POST /tutor/slides
 ========================================================= */
 
 router.post("/tutor/slides", async (req, res) => {
@@ -492,8 +606,8 @@ router.post("/tutor/slides", async (req, res) => {
 });
 
 /* =========================================================
-   TUTOR: GET PRESENTATIONS
-   GET /api/academy/tutor/slides
+   TUTOR: GET ALL PRESENTATIONS
+   GET /tutor/slides
 ========================================================= */
 
 router.get("/tutor/slides", async (req, res) => {
@@ -528,8 +642,51 @@ router.get("/tutor/slides", async (req, res) => {
 });
 
 /* =========================================================
+   TUTOR: GET ONE PRESENTATION
+   GET /tutor/slides/:id
+========================================================= */
+
+router.get("/tutor/slides/:id", async (req, res) => {
+  try {
+    await ensureTable();
+
+    const { reference } = await getTutor(req);
+
+    const result = await pool.query(
+      `
+      SELECT *
+      FROM ${TABLE}
+      WHERE id = $1
+        AND tutor_reference = $2
+      LIMIT 1
+      `,
+      [req.params.id, reference]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({
+        success: false,
+        message: "Presentation was not found in your account.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      presentation: serializePresentation(result.rows[0]),
+    });
+  } catch (error) {
+    console.error("Get one tutor presentation error:", error);
+
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Unable to load presentation.",
+    });
+  }
+});
+
+/* =========================================================
    TUTOR: UPDATE PRESENTATION
-   PUT /api/academy/tutor/slides/:id
+   PUT /tutor/slides/:id
 ========================================================= */
 
 router.put("/tutor/slides/:id", async (req, res) => {
@@ -596,7 +753,7 @@ router.put("/tutor/slides/:id", async (req, res) => {
 
 /* =========================================================
    TUTOR: PUBLISH PRESENTATION
-   POST /api/academy/tutor/slides/:id/publish
+   POST /tutor/slides/:id/publish
 ========================================================= */
 
 router.post("/tutor/slides/:id/publish", async (req, res) => {
@@ -676,7 +833,7 @@ router.post("/tutor/slides/:id/publish", async (req, res) => {
 
 /* =========================================================
    TUTOR: UNPUBLISH PRESENTATION
-   POST /api/academy/tutor/slides/:id/unpublish
+   POST /tutor/slides/:id/unpublish
 ========================================================= */
 
 router.post("/tutor/slides/:id/unpublish", async (req, res) => {
@@ -722,16 +879,22 @@ router.post("/tutor/slides/:id/unpublish", async (req, res) => {
 
 /* =========================================================
    TUTOR: DELETE PRESENTATION
-   DELETE /api/academy/tutor/slides/:id
+   DELETE /tutor/slides/:id
+
+   Also cleans up its lesson associations.
 ========================================================= */
 
 router.delete("/tutor/slides/:id", async (req, res) => {
+  const client = await pool.connect();
+
   try {
     await ensureTable();
 
     const { reference } = await getTutor(req);
 
-    const result = await pool.query(
+    await client.query("BEGIN");
+
+    const result = await client.query(
       `
       DELETE FROM ${TABLE}
       WHERE id = $1
@@ -742,29 +905,354 @@ router.delete("/tutor/slides/:id", async (req, res) => {
     );
 
     if (!result.rowCount) {
+      await client.query("ROLLBACK");
+
       return res.status(404).json({
         success: false,
         message: "Presentation was not found.",
       });
     }
 
+    await client.query(
+      `
+      DELETE FROM ${LESSON_SLIDE_TABLE}
+      WHERE presentation_id = $1
+        AND tutor_reference = $2
+      `,
+      [req.params.id, reference]
+    );
+
+    await client.query("COMMIT");
+
     return res.json({
       success: true,
       message: "Presentation deleted successfully.",
     });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+
     console.error("Delete presentation error:", error);
 
     return res.status(error.status || 500).json({
       success: false,
       message: error.message || "Unable to delete presentation.",
     });
+  } finally {
+    client.release();
+  }
+});
+
+/* =========================================================
+   TUTOR: ATTACH PRESENTATION TO LESSON
+   POST /tutor/lessons/:id/slides
+
+   Expected body:
+   {
+     "presentationId": "SLIDE-..."
+   }
+========================================================= */
+
+router.post("/tutor/lessons/:id/slides", async (req, res) => {
+  try {
+    await ensureTable();
+
+    const { reference } = await getTutor(req);
+
+    const lessonId = validateLessonId(req.params.id);
+
+    const presentationId = clean(
+      getFirstValue(
+        req.body?.presentationId,
+        req.body?.presentation_id,
+        req.body?.slideId,
+        req.body?.slide_id,
+        req.body?.id
+      )
+    );
+
+    if (!presentationId) {
+      return res.status(400).json({
+        success: false,
+        message: "The presentation ID is required.",
+      });
+    }
+
+    // Confirm the lesson belongs to this tutor.
+    const lesson = await getTutorLesson(lessonId, reference);
+
+    // Confirm the presentation belongs to this tutor.
+    const presentation = await getTutorPresentation(
+      presentationId,
+      reference
+    );
+
+    // Prevent attaching a presentation to an unrelated class or subject.
+    const lessonGrade = clean(
+      getFirstValue(
+        lesson.grade,
+        lesson.className,
+        lesson.class_name,
+        lesson.class,
+        lesson.school_level,
+        lesson.schoolLevel
+      )
+    );
+
+    const lessonSubject = clean(
+      getFirstValue(
+        lesson.subject,
+        lesson.subject_name,
+        lesson.subjectName
+      )
+    );
+
+    if (
+      lessonGrade &&
+      !(
+        classesMatch
+          ? classesMatch(lessonGrade, presentation.grade)
+          : normalizeClass(lessonGrade) === normalizeClass(presentation.grade)
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This presentation belongs to a different class. Choose a presentation for this lesson's class.",
+      });
+    }
+
+    if (
+      lessonSubject &&
+      !(
+        subjectsMatch
+          ? subjectsMatch(lessonSubject, presentation.subject)
+          : normalizeSubject(lessonSubject) ===
+            normalizeSubject(presentation.subject)
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This presentation belongs to a different subject. Choose a presentation for this lesson's subject.",
+      });
+    }
+
+    const result = await pool.query(
+      `
+      INSERT INTO ${LESSON_SLIDE_TABLE} (
+        lesson_id,
+        presentation_id,
+        tutor_reference
+      )
+      VALUES ($1, $2, $3)
+      ON CONFLICT (lesson_id, presentation_id)
+      DO UPDATE SET tutor_reference = EXCLUDED.tutor_reference
+      RETURNING *
+      `,
+      [lessonId, presentationId, reference]
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: "Slide successfully attached to this lesson.",
+      association: result.rows[0],
+      presentation: serializePresentation(presentation),
+    });
+  } catch (error) {
+    console.error("Attach lesson presentation error:", error);
+
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Unable to attach presentation to lesson.",
+    });
+  }
+});
+
+/* =========================================================
+   TUTOR: GET LESSON PRESENTATIONS
+   GET /tutor/lessons/:id/slides
+========================================================= */
+
+router.get("/tutor/lessons/:id/slides", async (req, res) => {
+  try {
+    await ensureTable();
+
+    const { reference } = await getTutor(req);
+
+    const lessonId = validateLessonId(req.params.id);
+
+    await getTutorLesson(lessonId, reference);
+
+    const result = await pool.query(
+      `
+      SELECT
+        p.*,
+        ls.id AS association_id,
+        ls.created_at AS attached_at
+      FROM ${LESSON_SLIDE_TABLE} ls
+      INNER JOIN ${TABLE} p
+        ON p.id = ls.presentation_id
+      WHERE ls.lesson_id = $1
+        AND ls.tutor_reference = $2
+        AND p.tutor_reference = $2
+      ORDER BY ls.created_at DESC
+      `,
+      [lessonId, reference]
+    );
+
+    const presentations = result.rows.map((row) => ({
+      ...serializePresentation(row),
+      associationId: row.association_id,
+      attachedAt: row.attached_at,
+    }));
+
+    return res.json({
+      success: true,
+      lessonId,
+      presentations,
+      slides: presentations,
+      count: presentations.length,
+    });
+  } catch (error) {
+    console.error("Get lesson presentations error:", error);
+
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Unable to load lesson presentations.",
+    });
+  }
+});
+
+/* =========================================================
+   TUTOR: DETACH PRESENTATION FROM LESSON
+   DELETE /tutor/lessons/:id/slides/:presentationId
+
+   This removes ONLY the lesson association.
+   It does not delete the original presentation.
+========================================================= */
+
+router.delete(
+  "/tutor/lessons/:id/slides/:presentationId",
+  async (req, res) => {
+    try {
+      await ensureTable();
+
+      const { reference } = await getTutor(req);
+
+      const lessonId = validateLessonId(req.params.id);
+      const presentationId = clean(req.params.presentationId);
+
+      if (!presentationId) {
+        return res.status(400).json({
+          success: false,
+          message: "The presentation ID is required.",
+        });
+      }
+
+      await getTutorLesson(lessonId, reference);
+
+      const result = await pool.query(
+        `
+        DELETE FROM ${LESSON_SLIDE_TABLE}
+        WHERE lesson_id = $1
+          AND presentation_id = $2
+          AND tutor_reference = $3
+        RETURNING id
+        `,
+        [lessonId, presentationId, reference]
+      );
+
+      if (!result.rowCount) {
+        return res.status(404).json({
+          success: false,
+          message: "This presentation is not attached to the lesson.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        message:
+          "Slide removed from this lesson. The original presentation is still saved.",
+      });
+    } catch (error) {
+      console.error("Detach lesson presentation error:", error);
+
+      return res.status(error.status || 500).json({
+        success: false,
+        message: error.message || "Unable to remove slide from lesson.",
+      });
+    }
+  }
+);
+
+/* =========================================================
+   TUTOR: DETACH PRESENTATION USING REQUEST BODY
+   DELETE /tutor/lessons/:id/slides
+========================================================= */
+
+router.delete("/tutor/lessons/:id/slides", async (req, res) => {
+  try {
+    await ensureTable();
+
+    const { reference } = await getTutor(req);
+
+    const lessonId = validateLessonId(req.params.id);
+
+    const presentationId = clean(
+      getFirstValue(
+        req.body?.presentationId,
+        req.body?.presentation_id,
+        req.body?.slideId,
+        req.body?.slide_id,
+        req.body?.id
+      )
+    );
+
+    if (!presentationId) {
+      return res.status(400).json({
+        success: false,
+        message: "The presentation ID is required.",
+      });
+    }
+
+    await getTutorLesson(lessonId, reference);
+
+    const result = await pool.query(
+      `
+      DELETE FROM ${LESSON_SLIDE_TABLE}
+      WHERE lesson_id = $1
+        AND presentation_id = $2
+        AND tutor_reference = $3
+      RETURNING id
+      `,
+      [lessonId, presentationId, reference]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({
+        success: false,
+        message: "This presentation is not attached to the lesson.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message:
+        "Slide removed from this lesson. The original presentation is still saved.",
+    });
+  } catch (error) {
+    console.error("Detach lesson presentation error:", error);
+
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Unable to remove slide from lesson.",
+    });
   }
 });
 
 /* =========================================================
    STUDENT: GET PUBLISHED PRESENTATIONS
-   GET /api/academy/student/slides
+   GET /student/slides
 ========================================================= */
 
 router.get("/student/slides", async (req, res) => {
@@ -809,7 +1297,7 @@ router.get("/student/slides", async (req, res) => {
 
 /* =========================================================
    STUDENT: GET ONE PUBLISHED PRESENTATION
-   GET /api/academy/student/slides/:id
+   GET /student/slides/:id
 ========================================================= */
 
 router.get("/student/slides/:id", async (req, res) => {

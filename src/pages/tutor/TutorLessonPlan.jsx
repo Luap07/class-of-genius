@@ -893,7 +893,7 @@ function AddResourceModal({
                 </span>
 
                 <span className="mt-2 text-xs text-slate-500">
-                  PDF, PPT, DOC, images and supported video files
+                  {category === "slides" ? "PowerPoint presentations (.ppt, .pptx)" : "PDF, PPT, DOC, images and supported video files"}
                 </span>
 
                 {file && (
@@ -904,7 +904,7 @@ function AddResourceModal({
 
                 <input
                   type="file"
-                  accept={FILE_ACCEPT}
+                  accept={category === "slides" ? ".ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" : FILE_ACCEPT}
                   className="hidden"
                   onChange={(event) =>
                     setFile(event.target.files?.[0] || null)
@@ -1192,6 +1192,7 @@ function LessonWorkspace({
 
   const [activeCategory, setActiveCategory] = useState("all");
   const [showAddResource, setShowAddResource] = useState(false);
+  const [showSlideOptions, setShowSlideOptions] = useState(false);
   const [addingCategory, setAddingCategory] = useState("study_notes");
   const [loading, setLoading] = useState(true);
   const [savingResource, setSavingResource] = useState(false);
@@ -1203,7 +1204,18 @@ function LessonWorkspace({
 
   const openSlidesStudio = () => {
     setShowAddResource(false);
-    navigate(SLIDES_STUDIO_ROUTE);
+    setShowSlideOptions(false);
+    navigate(SLIDES_STUDIO_ROUTE, {
+      state: {
+        lessonContext: {
+          id: lesson.id,
+          title: getLessonTitle(fullLesson || lesson),
+          subject: getLessonSubject(fullLesson || lesson),
+          className: getClassName(fullLesson || lesson),
+          grade: fullLesson?.grade || lesson?.grade || getClassName(lesson),
+        },
+      },
+    });
   };
 
   /* -------------------------------------------------------
@@ -1402,6 +1414,13 @@ function LessonWorkspace({
   ------------------------------------------------------- */
 
   const openResource = (resource) => {
+    if (resource?.presentation_id) {
+      navigate(SLIDES_STUDIO_ROUTE, {
+        state: { openPresentationId: String(resource.presentation_id) },
+      });
+      return;
+    }
+
     const url = getResourceUrl(resource);
 
     if (!url) {
@@ -1432,7 +1451,7 @@ function LessonWorkspace({
 
   const chooseCategory = (category) => {
     if (category === "slides") {
-      openSlidesStudio();
+      setShowSlideOptions(true);
       return;
     }
 
@@ -1600,7 +1619,8 @@ function LessonWorkspace({
                     key={category.id}
                     onClick={() => {
                       if (category.id === "slides") {
-                        openSlidesStudio();
+                        setActiveCategory("slides");
+                        setShowSlideOptions(true);
                         return;
                       }
 
@@ -1782,6 +1802,45 @@ function LessonWorkspace({
           </main>
         </div>
       </div>
+
+      <AnimatePresence>
+        {showSlideOptions && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12 }}
+              className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
+            >
+              <div className="mb-5 flex items-start justify-between gap-4">
+                <div>
+                  <div className="mb-2 inline-flex rounded-xl bg-violet-50 p-3 text-violet-700"><Presentation size={22} /></div>
+                  <h3 className="text-xl font-bold text-slate-900">Add lesson slides</h3>
+                  <p className="mt-1 text-sm text-slate-500">Create a new presentation or upload a PowerPoint file.</p>
+                </div>
+                <button type="button" onClick={() => setShowSlideOptions(false)} className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"><X size={19} /></button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button type="button" onClick={openSlidesStudio} className="rounded-2xl border border-violet-200 bg-violet-50/70 p-5 text-left transition hover:border-violet-400 hover:bg-violet-50">
+                  <Presentation className="mb-4 text-violet-700" size={25} />
+                  <span className="block text-sm font-bold text-slate-900">Create New Slide</span>
+                  <span className="mt-2 block text-xs leading-5 text-slate-500">Open Slides Studio and create a separate presentation for this lesson.</span>
+                </button>
+                <button type="button" onClick={() => { setShowSlideOptions(false); setAddingCategory("slides"); setShowAddResource(true); }} className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5 text-left transition hover:border-blue-400 hover:bg-blue-50">
+                  <Upload className="mb-4 text-blue-700" size={25} />
+                  <span className="block text-sm font-bold text-slate-900">Upload Slides</span>
+                  <span className="mt-2 block text-xs leading-5 text-slate-500">Attach an existing .ppt or .pptx file to this lesson.</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {showAddResource && (

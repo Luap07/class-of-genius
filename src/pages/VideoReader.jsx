@@ -1,3 +1,4 @@
+
 import React, {
   useCallback,
   useEffect,
@@ -36,7 +37,9 @@ import { useNavigate, useParams } from "react-router-dom";
 ========================================================= */
 
 const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000"
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:5000"
 ).replace(/\/+$/, "");
 
 const ACADEMY_TOKEN_KEY = "scholiqen_academy_token";
@@ -47,11 +50,35 @@ const ACADEMY_USER_KEY = "scholiqen_academy_user";
 ========================================================= */
 
 const resolveMediaUrl = (url) => {
-  if (!url) return "";
+  if (!url || typeof url !== "string") return "";
 
-  if (/^https?:\/\//i.test(url)) return url;
+  const cleanUrl = url.trim();
 
-  return `${API_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+  if (/^(https?:)?\/\//i.test(cleanUrl)) {
+    return cleanUrl.startsWith("//")
+      ? `https:${cleanUrl}`
+      : cleanUrl;
+  }
+
+  if (cleanUrl.startsWith("blob:") || cleanUrl.startsWith("data:")) {
+    return cleanUrl;
+  }
+
+  return `${API_URL}${cleanUrl.startsWith("/") ? "" : "/"}${cleanUrl}`;
+};
+
+const getResourceVideoUrl = (resource) => {
+  if (!resource) return "";
+
+  return (
+    resource.file_url ||
+    resource.videoUrl ||
+    resource.video_url ||
+    resource.youtube_url ||
+    resource.youtubeUrl ||
+    resource.url ||
+    ""
+  );
 };
 
 const getYouTubeVideoId = (url = "") => {
@@ -88,6 +115,9 @@ const getYouTubeVideoId = (url = "") => {
 
   return null;
 };
+
+const isYouTubeUrl = (url = "") =>
+  /(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(url);
 
 const getYouTubeEmbedUrl = (url) => {
   const videoId = getYouTubeVideoId(url);
@@ -225,28 +255,34 @@ const VideoReader = () => {
      RESOURCE TYPE
   ========================================================= */
 
+  const resourceSource = useMemo(
+    () => getResourceVideoUrl(resource),
+    [resource]
+  );
+
   const isYouTube = useMemo(() => {
     if (!resource) return false;
 
     return (
       resource.resource_type === "youtube" ||
-      Boolean(resource.youtube_url && !resource.file_url)
+      resource.resource_type === "YouTube" ||
+      isYouTubeUrl(resourceSource)
     );
-  }, [resource]);
+  }, [resource, resourceSource]);
 
   /* =========================================================
      MEDIA URL
   ========================================================= */
 
   const mediaUrl = useMemo(() => {
-    if (!resource) return "";
+    if (!resource || !resourceSource) return "";
 
     if (isYouTube) {
-      return getYouTubeEmbedUrl(resource.youtube_url);
+      return getYouTubeEmbedUrl(resourceSource);
     }
 
-    return resolveMediaUrl(resource.file_url);
-  }, [resource, isYouTube]);
+    return resolveMediaUrl(resourceSource);
+  }, [resource, resourceSource, isYouTube]);
 
   const progressPercent = useMemo(() => {
     if (!duration) return 0;
@@ -258,12 +294,13 @@ const VideoReader = () => {
   }, [currentTime, duration]);
 
   /* =========================================================
-     FETCH RESOURCE
+     FETCH STUDENT RESOURCE
   ========================================================= */
 
   const fetchResource = useCallback(async () => {
     setLoading(true);
     setError("");
+    setResource(null);
 
     try {
       if (!id) {
@@ -279,21 +316,35 @@ const VideoReader = () => {
         );
       }
 
-      console.log("VIDEO READER AUTH", {
+      if (
+        academyUser?.userType &&
+        academyUser.userType.toLowerCase() !== "student"
+      ) {
+        throw new Error(
+          "Please log in with your student account to watch this lesson."
+        );
+      }
+
+      console.log("ACADEMY VIDEO REQUEST", {
         hasToken: Boolean(token),
         userType: academyUser?.userType,
-        studentId: academyUser?.studentId,
-        email: academyUser?.email,
         resourceId: id,
       });
 
+      /*
+       * IMPORTANT:
+       * Use the Academy student endpoint.
+       * Do not use /api/resources/:id here.
+       */
+
       const response = await fetch(
-        `${API_URL}/api/resources/${encodeURIComponent(id)}`,
+        `${API_URL}/api/academy/student/resources/${encodeURIComponent(id)}`,
         {
           method: "GET",
           headers: {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
+            "x-academy-token": token,
           },
         }
       );
@@ -301,11 +352,6 @@ const VideoReader = () => {
       const data = await response.json().catch(() => null);
 
       if (response.status === 401) {
-        console.error("Video resource authentication failed.", {
-          status: response.status,
-          data,
-        });
-
         throw new Error(
           "Your student authentication token is invalid or has expired. Please log in again."
         );
@@ -313,7 +359,14 @@ const VideoReader = () => {
 
       if (response.status === 403) {
         throw new Error(
-          "You are not authorized to access this video."
+          data?.message ||
+            "You are not authorized to access this video. Check that it belongs to your registered class and subject."
+        );
+      }
+
+      if (response.status === 404) {
+        throw new Error(
+          data?.message || "This video could not be found."
         );
       }
 
@@ -327,11 +380,20 @@ const VideoReader = () => {
 
       const item =
         data?.resource ||
+        data?.data?.resource ||
         data?.data ||
         data;
 
       if (!item?.id) {
         throw new Error("Video resource was not found.");
+      }
+
+      const videoSource = getResourceVideoUrl(item);
+
+      if (!videoSource) {
+        throw new Error(
+          "This resource does not have a valid video URL."
+        );
       }
 
       setResource(item);
@@ -349,6 +411,25 @@ const VideoReader = () => {
   useEffect(() => {
     fetchResource();
   }, [fetchResource]);
+
+  /* =========================================================
+     RESET PLAYER WHEN VIDEO CHANGES
+  ========================================================= */
+
+  useEffect(() => {
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setCompleted(false);
+    setSavedProgress(0);
+    setPlaybackRate(1);
+    setShowSettings(false);
+
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.currentTime = 0;
+    }
+  }, [id]);
 
   /* =========================================================
      LOAD SAVED PROGRESS
@@ -388,12 +469,14 @@ const VideoReader = () => {
       if (!resource?.id) return;
 
       try {
+        const progress = Math.floor(time || 0);
+
         localStorage.setItem(
           getStorageKey(resource.id),
-          String(Math.floor(time || 0))
+          String(progress)
         );
 
-        setSavedProgress(Math.floor(time || 0));
+        setSavedProgress(progress);
       } catch (err) {
         console.warn("Unable to save video progress:", err);
       }
@@ -416,7 +499,7 @@ const VideoReader = () => {
       Number.isFinite(videoDuration) ? videoDuration : 0
     );
 
-    if (savedProgress > 0) {
+    if (savedProgress > 0 && Number.isFinite(videoDuration)) {
       try {
         const resumeTime = Math.min(
           savedProgress,
@@ -471,7 +554,7 @@ const VideoReader = () => {
     );
 
     setError(
-      "The video file could not be played. The video URL may be invalid or inaccessible."
+      "The video file could not be played. Check that the uploaded file exists and that the server can serve it."
     );
   };
 
@@ -588,10 +671,8 @@ const VideoReader = () => {
     try {
       if (!document.fullscreenElement) {
         await container.requestFullscreen();
-        setIsFullscreen(true);
       } else {
         await document.exitFullscreen();
-        setIsFullscreen(false);
       }
     } catch (err) {
       console.error("Fullscreen error:", err);
@@ -688,7 +769,9 @@ const VideoReader = () => {
   const isAuthError =
     error?.toLowerCase().includes("authentication") ||
     error?.toLowerCase().includes("token") ||
-    error?.toLowerCase().includes("log in again");
+    error?.toLowerCase().includes("log in again") ||
+    error?.toLowerCase().includes("student account") ||
+    error?.toLowerCase().includes("student session");
 
   /* =========================================================
      LOADING
@@ -773,15 +856,15 @@ const VideoReader = () => {
       </div>
     );
   }
-    /* =========================================================
+
+  /* =========================================================
      MAIN RENDER
   ========================================================= */
 
   return (
     <div className="min-h-screen bg-[#f5f7fb] text-slate-800">
-      {/* =====================================================
-          TOP NAVIGATION
-      ===================================================== */}
+
+      {/* TOP NAVIGATION */}
 
       <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[68px] max-w-[1600px] items-center gap-4 px-4 sm:px-6 lg:px-8">
@@ -800,14 +883,14 @@ const VideoReader = () => {
 
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-slate-900">
-                {resource.course_title || "Learning Centre"}
+                {resource.course_title || resource.subject || "Learning Centre"}
               </p>
 
               <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-400">
                 <span>My Learning</span>
                 <ChevronRight className="h-3 w-3" />
                 <span className="truncate text-slate-500">
-                  {resource.topic_title || "Lesson"}
+                  {resource.topic_title || resource.topic || "Lesson"}
                 </span>
               </div>
             </div>
@@ -822,11 +905,10 @@ const VideoReader = () => {
         </div>
       </header>
 
-      {/* =====================================================
-          PAGE CONTENT
-      ===================================================== */}
+      {/* PAGE CONTENT */}
 
       <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+
         {/* BREADCRUMB */}
 
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -857,14 +939,15 @@ const VideoReader = () => {
         {/* MAIN GRID */}
 
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-          {/* =================================================
-              LEFT: VIDEO AND LESSON INFORMATION
-          ================================================= */}
+
+          {/* LEFT: VIDEO AND LESSON INFORMATION */}
 
           <section className="min-w-0 space-y-5">
+
             {/* VIDEO PLAYER */}
 
             <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#080b12] shadow-[0_18px_55px_rgba(15,23,42,0.16)]">
+
               {/* PLAYER HEADER */}
 
               <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#10141e] px-4 py-3 sm:px-5">
@@ -896,11 +979,12 @@ const VideoReader = () => {
                 className="group relative overflow-hidden bg-black"
               >
                 <div className="relative aspect-video w-full bg-black">
+
                   {isYouTube ? (
                     mediaUrl ? (
                       <iframe
                         src={mediaUrl}
-                        title={resource.title}
+                        title={resource.title || "Video lesson"}
                         className="absolute inset-0 h-full w-full"
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                         allowFullScreen
@@ -912,22 +996,28 @@ const VideoReader = () => {
                     )
                   ) : (
                     <>
-                      <video
-                        ref={videoRef}
-                        src={mediaUrl}
-                        className="h-full w-full object-contain"
-                        playsInline
-                        preload="metadata"
-                        onLoadedMetadata={handleLoadedMetadata}
-                        onTimeUpdate={handleTimeUpdate}
-                        onPlay={handlePlay}
-                        onPause={handlePause}
-                        onEnded={handleEnded}
-                        onError={handleVideoError}
-                        onClick={togglePlay}
-                      />
+                      {mediaUrl ? (
+                        <video
+                          ref={videoRef}
+                          src={mediaUrl}
+                          className="h-full w-full object-contain"
+                          playsInline
+                          preload="metadata"
+                          onLoadedMetadata={handleLoadedMetadata}
+                          onTimeUpdate={handleTimeUpdate}
+                          onPlay={handlePlay}
+                          onPause={handlePause}
+                          onEnded={handleEnded}
+                          onError={handleVideoError}
+                          onClick={togglePlay}
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                          No video file is attached to this resource.
+                        </div>
+                      )}
 
-                      {!isPlaying && (
+                      {!isPlaying && mediaUrl && (
                         <button
                           onClick={togglePlay}
                           aria-label="Play video"
@@ -944,6 +1034,7 @@ const VideoReader = () => {
 
                 {!isYouTube && (
                   <div className="border-t border-white/10 bg-[#10141e] px-3 py-3 sm:px-5">
+
                     {/* TIMELINE */}
 
                     <div className="group/timeline relative mb-3">
@@ -952,10 +1043,7 @@ const VideoReader = () => {
                         min="0"
                         max={duration || 0}
                         step="0.1"
-                        value={Math.min(
-                          currentTime,
-                          duration || 0
-                        )}
+                        value={Math.min(currentTime, duration || 0)}
                         onChange={(event) =>
                           seekTo(Number(event.target.value))
                         }
@@ -968,6 +1056,7 @@ const VideoReader = () => {
                     </div>
 
                     <div className="flex items-center gap-1 sm:gap-2">
+
                       {/* PLAY / PAUSE */}
 
                       <button
@@ -1124,7 +1213,7 @@ const VideoReader = () => {
                     </div>
 
                     <a
-                      href={resource.youtube_url}
+                      href={resourceSource}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-500"
@@ -1137,9 +1226,7 @@ const VideoReader = () => {
               </div>
             </div>
 
-            {/* =================================================
-                LESSON TITLE AND DETAILS
-            ================================================= */}
+            {/* LESSON TITLE AND DETAILS */}
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -1149,9 +1236,9 @@ const VideoReader = () => {
                       {isYouTube ? "YouTube lesson" : "Video lesson"}
                     </span>
 
-                    {resource.topic_title && (
+                    {(resource.topic_title || resource.topic) && (
                       <span className="rounded-full bg-slate-100 px-3 py-1.5 text-[10px] font-semibold text-slate-600">
-                        {resource.topic_title}
+                        {resource.topic_title || resource.topic}
                       </span>
                     )}
                   </div>
@@ -1160,10 +1247,10 @@ const VideoReader = () => {
                     {resource.title}
                   </h2>
 
-                  {resource.course_title && (
+                  {(resource.course_title || resource.subject) && (
                     <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
                       <BookOpen className="h-4 w-4 text-blue-500" />
-                      {resource.course_title}
+                      {resource.course_title || resource.subject}
                     </p>
                   )}
                 </div>
@@ -1184,13 +1271,13 @@ const VideoReader = () => {
                 <InfoItem
                   icon={BookOpen}
                   label="Course"
-                  value={resource.course_title}
+                  value={resource.course_title || resource.subject}
                 />
 
                 <InfoItem
                   icon={GraduationCap}
                   label="Topic"
-                  value={resource.topic_title}
+                  value={resource.topic_title || resource.topic}
                 />
 
                 <InfoItem
@@ -1275,11 +1362,10 @@ const VideoReader = () => {
             </div>
           </section>
 
-          {/* =================================================
-              RIGHT: COURSE SIDEBAR
-          ================================================= */}
+          {/* RIGHT: COURSE SIDEBAR */}
 
           <aside className="space-y-5">
+
             {/* COURSE OVERVIEW */}
 
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -1297,7 +1383,7 @@ const VideoReader = () => {
                   </p>
 
                   <h3 className="mt-2 text-lg font-extrabold leading-snug">
-                    {resource.course_title || "Video lesson"}
+                    {resource.course_title || resource.subject || "Video lesson"}
                   </h3>
 
                   <p className="mt-2 text-xs leading-5 text-blue-100/70">
@@ -1349,13 +1435,9 @@ const VideoReader = () => {
                 <button
                   onClick={() => {
                     if (isYouTube) {
-                      const embed = getYouTubeEmbedUrl(
-                        resource.youtube_url
-                      );
-
-                      if (embed) {
+                      if (resourceSource) {
                         window.open(
-                          embed,
+                          resourceSource,
                           "_blank",
                           "noopener,noreferrer"
                         );
@@ -1400,7 +1482,7 @@ const VideoReader = () => {
                 <InfoItem
                   icon={BookOpen}
                   label="Course"
-                  value={resource.course_title || "Not specified"}
+                  value={resource.course_title || resource.subject || "Not specified"}
                 />
 
                 <div className="border-t border-slate-100" />
@@ -1408,7 +1490,7 @@ const VideoReader = () => {
                 <InfoItem
                   icon={GraduationCap}
                   label="Topic"
-                  value={resource.topic_title || "Not specified"}
+                  value={resource.topic_title || resource.topic || "Not specified"}
                 />
 
                 <div className="border-t border-slate-100" />

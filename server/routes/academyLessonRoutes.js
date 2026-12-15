@@ -1,32 +1,18 @@
-
 import express from "express";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
 import crypto from "crypto";
-
 import pool from "../lib/db.js";
 
 const router = express.Router();
-
-/* =========================================================
-   CONSTANTS
-========================================================= */
 
 const MAX_FILE_SIZE = 250 * 1024 * 1024;
 const MAX_FILES = 10;
 
 const RESOURCE_TYPES = new Set([
-  "slides",
-  "pdf",
-  "study_notes",
-  "questions",
-  "videos",
-  "games",
-  "challenges",
-  "assignments",
-  "documents",
-  "links",
+  "slides", "pdf", "study_notes", "questions", "videos",
+  "games", "challenges", "assignments", "documents", "links",
 ]);
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -48,7 +34,7 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 /* =========================================================
-   UPLOAD DIRECTORY
+   UPLOAD STORAGE
 ========================================================= */
 
 const uploadDirectory = path.resolve(
@@ -57,43 +43,26 @@ const uploadDirectory = path.resolve(
   "academy-lessons"
 );
 
-if (!fs.existsSync(uploadDirectory)) {
-  fs.mkdirSync(uploadDirectory, {
-    recursive: true,
-  });
-}
-
-/* =========================================================
-   MULTER
-========================================================= */
+fs.mkdirSync(uploadDirectory, { recursive: true });
 
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, uploadDirectory);
-  },
+  destination: (_req, _file, cb) => cb(null, uploadDirectory),
 
   filename: (_req, file, cb) => {
     const extension = path.extname(file.originalname);
-
-    const safeName = crypto
-      .randomBytes(16)
-      .toString("hex");
-
     cb(
       null,
-      `${Date.now()}-${safeName}${extension}`
+      `${Date.now()}-${crypto.randomBytes(16).toString("hex")}${extension}`
     );
   },
 });
 
 const upload = multer({
   storage,
-
   limits: {
     fileSize: MAX_FILE_SIZE,
     files: MAX_FILES,
   },
-
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
       return cb(
@@ -111,44 +80,126 @@ const upload = multer({
    HELPERS
 ========================================================= */
 
-const clean = (value) => {
-  if (value === undefined || value === null) {
-    return "";
+const clean = (value) =>
+  value === undefined || value === null ? "" : String(value).trim();
+
+const getTutorReference = (req) =>
+  clean(
+    req.headers["x-tutor-reference"] ||
+    req.query.reference ||
+    req.query.tutorReference ||
+    req.query.tutor_reference ||
+    req.body?.reference ||
+    req.body?.tutorReference ||
+    req.body?.tutor_reference
+  );
+
+const getStudentReference = (req) =>
+  clean(
+    req.headers["x-student-reference"] ||
+    req.query.reference ||
+    req.query.studentReference ||
+    req.query.student_reference ||
+    req.body?.reference ||
+    req.body?.studentReference ||
+    req.body?.student_reference
+  );
+
+const isValidLessonId = (id) => /^\d+$/.test(String(id));
+
+const normalizeResourceType = (value) => {
+  const type = clean(value).toLowerCase();
+  return RESOURCE_TYPES.has(type) ? type : "";
+};
+
+const inferResourceType = (file) => {
+  if (!file) return "documents";
+
+  const extension = path.extname(file.originalname).toLowerCase();
+  const mime = file.mimetype || "";
+
+  if (
+    [".ppt", ".pptx"].includes(extension) ||
+    mime.includes("presentation")
+  ) return "slides";
+
+  if (extension === ".pdf" || mime === "application/pdf") return "pdf";
+
+  if (
+    mime.startsWith("video/") ||
+    [".mp4", ".mov", ".webm"].includes(extension)
+  ) return "videos";
+
+  return "documents";
+};
+
+const getResourceTypeFromFile = (file) => inferResourceType(file);
+
+const serializeLessonResource = (resource) => {
+  if (!resource) return null;
+
+  const type = clean(resource.resource_type).toLowerCase();
+  const title = resource.title || resource.file_name || "Lesson resource";
+
+  return {
+    ...resource,
+    id: resource.id,
+    title,
+    name: title,
+    resourceType: type,
+    resource_type: type,
+    category: type,
+    fileName: resource.file_name || "",
+    file_name: resource.file_name || "",
+    fileUrl: resource.file_url || "",
+    file_url: resource.file_url || "",
+    externalUrl: resource.external_url || "",
+    external_url: resource.external_url || "",
+    content: resource.content || "",
+  };
+};
+
+const serializeSlidePresentation = (presentation) => {
+  let slides = presentation.slides || [];
+
+  if (typeof slides === "string") {
+    try {
+      slides = JSON.parse(slides);
+    } catch {
+      slides = [];
+    }
   }
 
-  return String(value).trim();
-};
+  if (!Array.isArray(slides)) slides = [];
 
-const getTutorReference = (req) => {
-  return clean(
-    req.query.reference ||
-      req.query.tutorReference ||
-      req.query.tutor_reference ||
-      req.body?.reference ||
-      req.body?.tutorReference ||
-      req.body?.tutor_reference
-  );
-};
-
-const getStudentReference = (req) => {
-  return clean(
-    req.query.reference ||
-      req.query.studentReference ||
-      req.query.student_reference ||
-      req.body?.reference ||
-      req.body?.studentReference ||
-      req.body?.student_reference
-  );
-};
-
-const getLessonId = (req) => clean(req.params.id);
-
-const getFileUrl = (req, filename) => {
-  const baseUrl = `${req.protocol}://${req.get("host")}`;
-
-  return `${baseUrl}/uploads/academy-lessons/${encodeURIComponent(
-    filename
-  )}`;
+  return {
+    id: `presentation:${presentation.id}`,
+    presentation_id: presentation.id,
+    presentationId: presentation.id,
+    title: presentation.title || "Untitled presentation",
+    name: presentation.title || "Untitled presentation",
+    file_name: presentation.title || "Untitled presentation",
+    resource_type: "slides",
+    resourceType: "slides",
+    category: "slides",
+    file_url: "",
+    file_type: "application/vnd.scholiqen.presentation",
+    file_size: 0,
+    content: "",
+    external_url: "",
+    subject: presentation.subject || "",
+    grade: presentation.grade || "",
+    topic: presentation.topic || "",
+    theme: presentation.theme || "default",
+    slides,
+    slide_count: slides.length,
+    status: presentation.status || "draft",
+    created_at: presentation.created_at,
+    updated_at: presentation.updated_at,
+    published_at: presentation.published_at,
+    attached_at: presentation.attached_at || null,
+    is_slide_presentation: true,
+  };
 };
 
 const removeUploadedFiles = (files = []) => {
@@ -167,16 +218,12 @@ const removeResourceFile = (fileUrl) => {
   try {
     if (!fileUrl) return;
 
-    const pathname = new URL(fileUrl).pathname;
+    const pathname = fileUrl.startsWith("http")
+      ? new URL(fileUrl).pathname
+      : fileUrl;
 
-    const filename = path.basename(
-      decodeURIComponent(pathname)
-    );
-
-    const filePath = path.resolve(
-      uploadDirectory,
-      filename
-    );
+    const filename = path.basename(decodeURIComponent(pathname));
+    const filePath = path.resolve(uploadDirectory, filename);
 
     if (
       filePath.startsWith(`${uploadDirectory}${path.sep}`) &&
@@ -189,80 +236,13 @@ const removeResourceFile = (fileUrl) => {
   }
 };
 
-const normalizeResourceType = (value) => {
-  const type = clean(value).toLowerCase();
-
-  return RESOURCE_TYPES.has(type) ? type : "";
-};
-
-const inferResourceType = (file) => {
-  if (!file) return "documents";
-
-  const extension = path.extname(file.originalname).toLowerCase();
-  const mime = file.mimetype;
-
-  if (
-    extension === ".ppt" ||
-    extension === ".pptx" ||
-    mime.includes("presentation")
-  ) {
-    return "slides";
-  }
-
-  if (extension === ".pdf" || mime === "application/pdf") {
-    return "pdf";
-  }
-
-  if (
-    mime.startsWith("video/") ||
-    [".mp4", ".mov", ".webm"].includes(extension)
-  ) {
-    return "videos";
-  }
-
-  if (mime.startsWith("image/")) {
-    return "documents";
-  }
-
-  return "documents";
-};
-
 const isValidExternalUrl = (value) => {
   try {
     const parsed = new URL(value);
-
-    return (
-      parsed.protocol === "http:" ||
-      parsed.protocol === "https:"
-    );
+    return ["http:", "https:"].includes(parsed.protocol);
   } catch {
     return false;
   }
-};
-
-const getResourcePayload = (body = {}) => {
-  return {
-    resourceType:
-      normalizeResourceType(
-        body.resource_type ||
-          body.resourceType ||
-          body.category
-      ) || "documents",
-
-    title: clean(body.title || body.name),
-
-    content: clean(
-      body.content ||
-        body.text ||
-        body.instructions
-    ),
-
-    externalUrl: clean(
-      body.external_url ||
-        body.externalUrl ||
-        body.url
-    ),
-  };
 };
 
 /* =========================================================
@@ -274,9 +254,7 @@ let databaseReadyPromise = null;
 const ensureTables = async () => {
   if (!databaseReadyPromise) {
     databaseReadyPromise = (async () => {
-      /* ---------------------------------------------------
-         LESSON TABLE
-      --------------------------------------------------- */
+      /* LESSONS */
 
       await pool.query(`
         CREATE TABLE IF NOT EXISTS academy_lessons (
@@ -287,7 +265,9 @@ const ensureTables = async () => {
           content TEXT DEFAULT '',
           subject TEXT NOT NULL,
           class_name TEXT NOT NULL,
-          grade TEXT NOT NULL,
+          grade TEXT DEFAULT '',
+          topic TEXT DEFAULT '',
+          instructions TEXT DEFAULT '',
           status TEXT NOT NULL DEFAULT 'published',
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -301,75 +281,36 @@ const ensureTables = async () => {
         `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS content TEXT DEFAULT ''`,
         `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS subject TEXT`,
         `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS class_name TEXT`,
-        `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS grade TEXT`,
+        `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS grade TEXT DEFAULT ''`,
+        `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS topic TEXT DEFAULT ''`,
+        `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS instructions TEXT DEFAULT ''`,
         `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'published'`,
         `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
         `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
       ];
 
-      for (const query of lessonColumns) {
-        await pool.query(query);
-      }
-
-      await pool.query(`
-        ALTER TABLE academy_lessons
-        ALTER COLUMN description SET DEFAULT ''
-      `);
-
-      await pool.query(`
-        ALTER TABLE academy_lessons
-        ALTER COLUMN content SET DEFAULT ''
-      `);
-
-      await pool.query(`
-        ALTER TABLE academy_lessons
-        ALTER COLUMN status SET DEFAULT 'published'
-      `);
+      for (const query of lessonColumns) await pool.query(query);
 
       await pool.query(`
         UPDATE academy_lessons
-        SET description = ''
-        WHERE description IS NULL
+        SET
+          description = COALESCE(description, ''),
+          content = COALESCE(content, ''),
+          topic = COALESCE(topic, ''),
+          instructions = COALESCE(instructions, ''),
+          status = COALESCE(NULLIF(TRIM(status), ''), 'published'),
+          grade = COALESCE(NULLIF(TRIM(grade), ''), class_name, ''),
+          class_name = COALESCE(NULLIF(TRIM(class_name), ''), grade, '')
       `);
 
-      await pool.query(`
-        UPDATE academy_lessons
-        SET content = ''
-        WHERE content IS NULL
-      `);
-
-      await pool.query(`
-        UPDATE academy_lessons
-        SET status = 'published'
-        WHERE status IS NULL OR TRIM(status) = ''
-      `);
-
-      await pool.query(`
-        UPDATE academy_lessons
-        SET grade = class_name
-        WHERE (grade IS NULL OR TRIM(grade) = '')
-          AND class_name IS NOT NULL
-          AND TRIM(class_name) <> ''
-      `);
-
-      await pool.query(`
-        UPDATE academy_lessons
-        SET class_name = grade
-        WHERE (class_name IS NULL OR TRIM(class_name) = '')
-          AND grade IS NOT NULL
-          AND TRIM(grade) <> ''
-      `);
-
-      /* ---------------------------------------------------
-         LESSON RESOURCES
-      --------------------------------------------------- */
+      /* LESSON RESOURCES */
 
       await pool.query(`
         CREATE TABLE IF NOT EXISTS academy_lesson_resources (
           id SERIAL PRIMARY KEY,
           lesson_id INTEGER NOT NULL
-            REFERENCES academy_lessons(id)
-            ON DELETE CASCADE,
+            REFERENCES academy_lessons(id) ON DELETE CASCADE,
+          tutor_reference TEXT,
           file_url TEXT,
           file_name TEXT,
           file_type TEXT DEFAULT '',
@@ -378,12 +319,14 @@ const ensureTables = async () => {
           title TEXT DEFAULT '',
           content TEXT DEFAULT '',
           external_url TEXT DEFAULT '',
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
       `);
 
       const resourceColumns = [
         `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS lesson_id INTEGER`,
+        `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS tutor_reference TEXT`,
         `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS file_url TEXT`,
         `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS file_name TEXT`,
         `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS file_type TEXT DEFAULT ''`,
@@ -393,16 +336,10 @@ const ensureTables = async () => {
         `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS content TEXT DEFAULT ''`,
         `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS external_url TEXT DEFAULT ''`,
         `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
+        `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
       ];
 
-      for (const query of resourceColumns) {
-        await pool.query(query);
-      }
-
-      /*
-       * Older resource tables required file_url and file_name.
-       * New written resources and links do not need uploaded files.
-       */
+      for (const query of resourceColumns) await pool.query(query);
 
       await pool.query(`
         ALTER TABLE academy_lesson_resources
@@ -416,33 +353,60 @@ const ensureTables = async () => {
 
       await pool.query(`
         UPDATE academy_lesson_resources
-        SET resource_type = 'documents'
-        WHERE resource_type IS NULL
-           OR TRIM(resource_type) = ''
+        SET
+          resource_type = COALESCE(NULLIF(TRIM(resource_type), ''), 'documents'),
+          title = COALESCE(NULLIF(TRIM(title), ''), file_name, ''),
+          content = COALESCE(content, ''),
+          external_url = COALESCE(external_url, '')
       `);
+
+      /* SLIDE PRESENTATIONS */
 
       await pool.query(`
-        UPDATE academy_lesson_resources
-        SET title = COALESCE(file_name, '')
-        WHERE title IS NULL OR TRIM(title) = ''
+        CREATE TABLE IF NOT EXISTS academy_slide_presentations (
+          id TEXT PRIMARY KEY,
+          tutor_reference TEXT NOT NULL,
+          title TEXT NOT NULL,
+          subject TEXT NOT NULL,
+          grade TEXT NOT NULL,
+          topic TEXT DEFAULT '',
+          theme TEXT DEFAULT 'default',
+          slides JSONB NOT NULL DEFAULT '[]',
+          status TEXT NOT NULL DEFAULT 'draft',
+          created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+          published_at TIMESTAMPTZ
+        )
       `);
 
-      /* ---------------------------------------------------
-         LESSON PROGRESS
-      --------------------------------------------------- */
+      /* LESSON / PRESENTATION CONNECTION */
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS academy_lesson_slide_presentations (
+          id BIGSERIAL PRIMARY KEY,
+          lesson_id INTEGER NOT NULL
+            REFERENCES academy_lessons(id) ON DELETE CASCADE,
+          presentation_id TEXT NOT NULL,
+          tutor_reference TEXT NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE (lesson_id, presentation_id)
+        )
+      `);
+
+      /* PROGRESS: SUPPORT BOTH OLD AND NEW COLUMN NAMES */
 
       await pool.query(`
         CREATE TABLE IF NOT EXISTS academy_lesson_progress (
           id SERIAL PRIMARY KEY,
           lesson_id INTEGER NOT NULL
-            REFERENCES academy_lessons(id)
-            ON DELETE CASCADE,
+            REFERENCES academy_lessons(id) ON DELETE CASCADE,
           student_reference TEXT NOT NULL,
           completed BOOLEAN NOT NULL DEFAULT FALSE,
+          is_completed BOOLEAN NOT NULL DEFAULT FALSE,
           completed_at TIMESTAMP NULL,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          UNIQUE(lesson_id, student_reference)
+          UNIQUE (lesson_id, student_reference)
         )
       `);
 
@@ -450,79 +414,42 @@ const ensureTables = async () => {
         `ALTER TABLE academy_lesson_progress ADD COLUMN IF NOT EXISTS lesson_id INTEGER`,
         `ALTER TABLE academy_lesson_progress ADD COLUMN IF NOT EXISTS student_reference TEXT`,
         `ALTER TABLE academy_lesson_progress ADD COLUMN IF NOT EXISTS completed BOOLEAN DEFAULT FALSE`,
+        `ALTER TABLE academy_lesson_progress ADD COLUMN IF NOT EXISTS is_completed BOOLEAN DEFAULT FALSE`,
         `ALTER TABLE academy_lesson_progress ADD COLUMN IF NOT EXISTS completed_at TIMESTAMP NULL`,
         `ALTER TABLE academy_lesson_progress ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
         `ALTER TABLE academy_lesson_progress ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
       ];
 
-      for (const query of progressColumns) {
-        await pool.query(query);
-      }
+      for (const query of progressColumns) await pool.query(query);
 
       await pool.query(`
         UPDATE academy_lesson_progress
-        SET completed = FALSE
-        WHERE completed IS NULL
+        SET
+          completed = COALESCE(completed, FALSE),
+          is_completed = COALESCE(is_completed, completed, FALSE)
       `);
 
-      /* ---------------------------------------------------
-         INDEXES
-      --------------------------------------------------- */
+      /* INDEXES */
 
-      await pool.query(`
-        CREATE INDEX IF NOT EXISTS academy_lessons_tutor_reference_idx
-        ON academy_lessons(tutor_reference)
-      `);
+      const indexes = [
+        `CREATE INDEX IF NOT EXISTS academy_lessons_tutor_reference_idx ON academy_lessons(tutor_reference)`,
+        `CREATE INDEX IF NOT EXISTS academy_lessons_subject_idx ON academy_lessons(subject)`,
+        `CREATE INDEX IF NOT EXISTS academy_lessons_class_name_idx ON academy_lessons(class_name)`,
+        `CREATE INDEX IF NOT EXISTS academy_lessons_grade_idx ON academy_lessons(grade)`,
+        `CREATE INDEX IF NOT EXISTS academy_lesson_resources_lesson_id_idx ON academy_lesson_resources(lesson_id)`,
+        `CREATE INDEX IF NOT EXISTS academy_lesson_resources_type_idx ON academy_lesson_resources(resource_type)`,
+        `CREATE INDEX IF NOT EXISTS academy_lesson_slide_presentations_lesson_idx ON academy_lesson_slide_presentations(lesson_id)`,
+        `CREATE INDEX IF NOT EXISTS academy_lesson_slide_presentations_presentation_idx ON academy_lesson_slide_presentations(presentation_id)`,
+        `CREATE INDEX IF NOT EXISTS academy_lesson_progress_lesson_id_idx ON academy_lesson_progress(lesson_id)`,
+        `CREATE INDEX IF NOT EXISTS academy_lesson_progress_student_reference_idx ON academy_lesson_progress(student_reference)`,
+      ];
 
-      await pool.query(`
-        CREATE INDEX IF NOT EXISTS academy_lessons_subject_idx
-        ON academy_lessons(subject)
-      `);
-
-      await pool.query(`
-        CREATE INDEX IF NOT EXISTS academy_lessons_class_name_idx
-        ON academy_lessons(class_name)
-      `);
-
-      await pool.query(`
-        CREATE INDEX IF NOT EXISTS academy_lessons_grade_idx
-        ON academy_lessons(grade)
-      `);
-
-      await pool.query(`
-        CREATE INDEX IF NOT EXISTS academy_lesson_resources_lesson_id_idx
-        ON academy_lesson_resources(lesson_id)
-      `);
-
-      await pool.query(`
-        CREATE INDEX IF NOT EXISTS academy_lesson_resources_type_idx
-        ON academy_lesson_resources(resource_type)
-      `);
-
-      await pool.query(`
-        CREATE INDEX IF NOT EXISTS academy_lesson_progress_lesson_id_idx
-        ON academy_lesson_progress(lesson_id)
-      `);
-
-      await pool.query(`
-        CREATE INDEX IF NOT EXISTS academy_lesson_progress_student_reference_idx
-        ON academy_lesson_progress(student_reference)
-      `);
-
-      await pool.query(`
-        CREATE UNIQUE INDEX IF NOT EXISTS academy_lesson_progress_student_lesson_unique
-        ON academy_lesson_progress(lesson_id, student_reference)
-      `);
+      for (const query of indexes) await pool.query(query);
 
       console.log("Academy lesson database is ready.");
     })().catch((error) => {
       databaseReadyPromise = null;
-
-      console.error(
-        "Academy lesson database initialization error:",
-        error
-      );
-
+      console.error("Academy lesson database initialization error:", error);
       throw error;
     });
   }
@@ -531,7 +458,7 @@ const ensureTables = async () => {
 };
 
 /* =========================================================
-   TUTOR — GET ALL LESSONS
+   TUTOR: GET ALL LESSONS
 ========================================================= */
 
 router.get("/tutor/lessons", async (req, res) => {
@@ -551,10 +478,26 @@ router.get("/tutor/lessons", async (req, res) => {
       `
       SELECT
         l.*,
-        COUNT(r.id)::INTEGER AS resource_count
+        (
+          COUNT(DISTINCT r.id) +
+          COUNT(DISTINCT a.presentation_id)
+        )::INTEGER AS resource_count,
+        COUNT(DISTINCT r.id)::INTEGER AS normal_resource_count,
+        COUNT(DISTINCT a.presentation_id)::INTEGER AS slides_count,
+        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'pdf')::INTEGER AS pdf_count,
+        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'study_notes')::INTEGER AS study_notes_count,
+        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'questions')::INTEGER AS questions_count,
+        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'videos')::INTEGER AS videos_count,
+        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'games')::INTEGER AS games_count,
+        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'challenges')::INTEGER AS challenges_count,
+        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'assignments')::INTEGER AS assignments_count,
+        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'documents')::INTEGER AS documents_count,
+        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'links')::INTEGER AS links_count
       FROM academy_lessons l
-      LEFT JOIN academy_lesson_resources r
-        ON r.lesson_id = l.id
+      LEFT JOIN academy_lesson_resources r ON r.lesson_id = l.id
+      LEFT JOIN academy_lesson_slide_presentations a
+        ON a.lesson_id = l.id
+        AND a.tutor_reference = l.tutor_reference
       WHERE l.tutor_reference = $1
       GROUP BY l.id
       ORDER BY l.created_at DESC
@@ -562,13 +505,9 @@ router.get("/tutor/lessons", async (req, res) => {
       [tutorReference]
     );
 
-    return res.json({
-      success: true,
-      lessons: result.rows,
-    });
+    return res.json({ success: true, lessons: result.rows });
   } catch (error) {
-    console.error("GET tutor lessons error:", error);
-
+    console.error("GET TUTOR LESSONS ERROR:", error);
     return res.status(500).json({
       success: false,
       message: "Unable to load lessons.",
@@ -578,7 +517,7 @@ router.get("/tutor/lessons", async (req, res) => {
 });
 
 /* =========================================================
-   TUTOR — GET SINGLE LESSON WITH ALL RESOURCES
+   TUTOR: GET ONE LESSON
 ========================================================= */
 
 router.get("/tutor/lessons/:id", async (req, res) => {
@@ -586,29 +525,20 @@ router.get("/tutor/lessons/:id", async (req, res) => {
     await ensureTables();
 
     const tutorReference = getTutorReference(req);
-    const lessonId = getLessonId(req);
+    const lessonId = req.params.id;
 
-    if (!tutorReference) {
+    if (!tutorReference || !isValidLessonId(lessonId)) {
       return res.status(400).json({
         success: false,
-        message: "Tutor reference is required.",
-      });
-    }
-
-    if (!lessonId) {
-      return res.status(400).json({
-        success: false,
-        message: "Lesson ID is required.",
+        message: !tutorReference
+          ? "Tutor reference is required."
+          : "A valid lesson ID is required.",
       });
     }
 
     const lessonResult = await pool.query(
-      `
-      SELECT *
-      FROM academy_lessons
-      WHERE id = $1 AND tutor_reference = $2
-      LIMIT 1
-      `,
+      `SELECT * FROM academy_lessons
+       WHERE id = $1 AND tutor_reference = $2 LIMIT 1`,
       [lessonId, tutorReference]
     );
 
@@ -620,25 +550,53 @@ router.get("/tutor/lessons/:id", async (req, res) => {
     }
 
     const resourcesResult = await pool.query(
-      `
-      SELECT *
-      FROM academy_lesson_resources
-      WHERE lesson_id = $1
-      ORDER BY created_at ASC, id ASC
-      `,
+      `SELECT * FROM academy_lesson_resources
+       WHERE lesson_id = $1
+       ORDER BY created_at ASC, id ASC`,
       [lessonId]
+    );
+
+    const slidesResult = await pool.query(
+      `
+      SELECT
+        p.*,
+        a.created_at AS attached_at
+      FROM academy_lesson_slide_presentations a
+      INNER JOIN academy_slide_presentations p
+        ON p.id = a.presentation_id
+      WHERE a.lesson_id = $1
+        AND a.tutor_reference = $2
+        AND p.tutor_reference = $2
+      ORDER BY a.created_at ASC, p.created_at ASC
+      `,
+      [lessonId, tutorReference]
+    );
+
+    const slidePresentations = slidesResult.rows.map(
+      serializeSlidePresentation
+    );
+
+    const allResources = [
+      ...resourcesResult.rows.map(serializeLessonResource),
+      ...slidePresentations,
+    ].sort(
+      (a, b) =>
+        new Date(a.created_at || 0).getTime() -
+        new Date(b.created_at || 0).getTime()
     );
 
     return res.json({
       success: true,
       lesson: {
         ...lessonResult.rows[0],
-        resources: resourcesResult.rows,
+        resources: allResources,
+        slidePresentations,
+        slides_count: slidePresentations.length,
+        resource_count: allResources.length,
       },
     });
   } catch (error) {
-    console.error("GET tutor lesson error:", error);
-
+    console.error("GET TUTOR LESSON ERROR:", error);
     return res.status(500).json({
       success: false,
       message: "Unable to load lesson.",
@@ -648,190 +606,164 @@ router.get("/tutor/lessons/:id", async (req, res) => {
 });
 
 /* =========================================================
-   TUTOR — CREATE LESSON
+   TUTOR: CREATE LESSON
 ========================================================= */
 
 router.post(
   "/tutor/lessons",
   upload.array("files", MAX_FILES),
   async (req, res) => {
-    const uploadedFiles = req.files || [];
+    let client;
 
     try {
       await ensureTables();
 
       const tutorReference = getTutorReference(req);
 
-      const title = clean(req.body.title);
-      const description = clean(req.body.description);
-      const content = clean(req.body.content);
-      const subject = clean(req.body.subject);
-
-      const className = clean(
-        req.body.class_name ||
-          req.body.className ||
-          req.body.class ||
-          req.body.grade
-      );
-
-      const grade =
-        clean(
-          req.body.grade ||
-            req.body.class_name ||
-            req.body.className ||
-            req.body.class
-        ) || className;
-
-      const status =
-        clean(req.body.status).toLowerCase() || "published";
-
-      if (
-        !tutorReference ||
-        !title ||
-        !subject ||
-        !className ||
-        !grade
-      ) {
-        removeUploadedFiles(uploadedFiles);
-
-        return res.status(400).json({
+      if (!tutorReference) {
+        removeUploadedFiles(req.files);
+        return res.status(401).json({
           success: false,
-          message:
-            !tutorReference
-              ? "Tutor reference is required."
-              : !title
-                ? "Lesson title is required."
-                : !subject
-                  ? "Subject is required."
-                  : !className
-                    ? "Class is required."
-                    : "Grade is required.",
+          message: "Tutor reference is required.",
         });
       }
 
-      const lessonResult = await pool.query(
+      const title = clean(req.body.title);
+      const subject = clean(req.body.subject);
+      const className = clean(req.body.className || req.body.grade);
+
+      if (!title || !subject || !className) {
+        removeUploadedFiles(req.files);
+        return res.status(400).json({
+          success: false,
+          message: "Title, subject and class are required.",
+        });
+      }
+
+      const status =
+        clean(req.body.status).toLowerCase() === "published"
+          ? "published"
+          : "draft";
+
+      client = await pool.connect();
+      await client.query("BEGIN");
+
+      const lessonResult = await client.query(
         `
         INSERT INTO academy_lessons (
-          tutor_reference,
-          title,
-          description,
-          content,
-          subject,
-          class_name,
-          grade,
-          status
+          tutor_reference, title, subject, class_name, grade,
+          topic, description, content, instructions, status,
+          created_at, updated_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,NOW(),NOW())
         RETURNING *
         `,
         [
           tutorReference,
           title,
-          description,
-          content,
           subject,
           className,
-          grade,
+          clean(req.body.topic),
+          clean(req.body.description),
+          clean(req.body.content),
+          clean(req.body.instructions),
           status,
         ]
       );
 
       const lesson = lessonResult.rows[0];
-      const resources = [];
+      const createdResources = [];
 
-      for (const file of uploadedFiles) {
-        const fileUrl = getFileUrl(req, file.filename);
-        const resourceType = inferResourceType(file);
+      for (const file of req.files || []) {
+        const resourceType = getResourceTypeFromFile(file);
 
-        const resourceResult = await pool.query(
+        const resourceResult = await client.query(
           `
           INSERT INTO academy_lesson_resources (
-            lesson_id,
-            file_url,
-            file_name,
-            file_type,
-            file_size,
-            resource_type,
-            title
+            lesson_id, tutor_reference, resource_type, title,
+            content, file_name, file_url, file_type, file_size,
+            external_url, created_at, updated_at
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          VALUES ($1,$2,$3,$4,'',$4,$5,$6,$7,'',NOW(),NOW())
           RETURNING *
           `,
           [
             lesson.id,
-            fileUrl,
-            file.originalname,
-            file.mimetype,
-            file.size || 0,
+            tutorReference,
             resourceType,
-            path.parse(file.originalname).name,
+            file.originalname,
+            `/uploads/academy-lessons/${file.filename}`,
+            file.mimetype,
+            file.size,
           ]
         );
 
-        resources.push(resourceResult.rows[0]);
+        createdResources.push(
+          serializeLessonResource(resourceResult.rows[0])
+        );
       }
+
+      await client.query("COMMIT");
 
       return res.status(201).json({
         success: true,
         message: "Lesson created successfully.",
-        lesson: {
-          ...lesson,
-          resources,
-        },
+        lesson,
+        resources: createdResources,
       });
     } catch (error) {
-      console.error("CREATE lesson error:", error);
-      removeUploadedFiles(uploadedFiles);
+      if (client) await client.query("ROLLBACK").catch(() => {});
+      removeUploadedFiles(req.files);
+
+      console.error("CREATE LESSON ERROR:", error);
 
       return res.status(500).json({
         success: false,
         message: "Unable to create lesson.",
         error: error.message,
       });
+    } finally {
+      client?.release();
     }
   }
 );
 
 /* =========================================================
-   TUTOR — UPDATE LESSON
+   TUTOR: UPDATE LESSON
 ========================================================= */
 
 router.patch(
   "/tutor/lessons/:id",
   upload.array("files", MAX_FILES),
   async (req, res) => {
-    const uploadedFiles = req.files || [];
+    let client;
 
     try {
       await ensureTables();
 
       const tutorReference = getTutorReference(req);
-      const lessonId = getLessonId(req);
+      const lessonId = req.params.id;
 
-      if (!tutorReference || !lessonId) {
-        removeUploadedFiles(uploadedFiles);
-
+      if (!tutorReference || !isValidLessonId(lessonId)) {
+        removeUploadedFiles(req.files);
         return res.status(400).json({
           success: false,
           message: !tutorReference
             ? "Tutor reference is required."
-            : "Lesson ID is required.",
+            : "Invalid lesson ID.",
         });
       }
 
-      const existingResult = await pool.query(
-        `
-        SELECT *
-        FROM academy_lessons
-        WHERE id = $1 AND tutor_reference = $2
-        LIMIT 1
-        `,
+      client = await pool.connect();
+
+      const existingResult = await client.query(
+        `SELECT * FROM academy_lessons
+         WHERE id = $1 AND tutor_reference = $2 LIMIT 1`,
         [lessonId, tutorReference]
       );
 
       if (!existingResult.rows.length) {
-        removeUploadedFiles(uploadedFiles);
-
+        removeUploadedFiles(req.files);
         return res.status(404).json({
           success: false,
           message: "Lesson not found.",
@@ -840,173 +772,153 @@ router.patch(
 
       const existing = existingResult.rows[0];
 
-      const title =
-        req.body.title !== undefined
-          ? clean(req.body.title)
-          : existing.title;
+      const title = clean(req.body.title) || existing.title;
+      const subject = clean(req.body.subject) || existing.subject;
+      const className =
+        clean(req.body.className || req.body.grade) ||
+        existing.class_name;
+
+      const topic =
+        req.body.topic !== undefined
+          ? clean(req.body.topic)
+          : existing.topic;
 
       const description =
         req.body.description !== undefined
           ? clean(req.body.description)
-          : existing.description || "";
+          : existing.description;
 
       const content =
         req.body.content !== undefined
           ? clean(req.body.content)
-          : existing.content || "";
+          : existing.content;
 
-      const subject =
-        req.body.subject !== undefined
-          ? clean(req.body.subject)
-          : existing.subject;
-
-      const className =
-        clean(
-          req.body.class_name ||
-            req.body.className ||
-            req.body.class ||
-            req.body.grade
-        ) || existing.class_name || existing.grade;
-
-      const grade =
-        clean(
-          req.body.grade ||
-            req.body.class_name ||
-            req.body.className ||
-            req.body.class
-        ) || existing.grade || existing.class_name;
+      const instructions =
+        req.body.instructions !== undefined
+          ? clean(req.body.instructions)
+          : existing.instructions;
 
       const status =
         req.body.status !== undefined
           ? clean(req.body.status).toLowerCase()
-          : existing.status || "published";
+          : existing.status;
 
-      if (!title || !subject || !className || !grade) {
-        removeUploadedFiles(uploadedFiles);
-
+      if (!["draft", "published", "archived"].includes(status)) {
+        removeUploadedFiles(req.files);
         return res.status(400).json({
           success: false,
-          message: "Title, subject, class and grade are required.",
+          message: "Invalid lesson status.",
         });
       }
 
-      const lessonResult = await pool.query(
+      await client.query("BEGIN");
+
+      const updatedResult = await client.query(
         `
         UPDATE academy_lessons
         SET
           title = $1,
-          description = $2,
-          content = $3,
-          subject = $4,
-          class_name = $5,
-          grade = $6,
-          status = $7,
-          updated_at = CURRENT_TIMESTAMP
-        WHERE id = $8 AND tutor_reference = $9
+          subject = $2,
+          class_name = $3,
+          grade = $3,
+          topic = $4,
+          description = $5,
+          content = $6,
+          instructions = $7,
+          status = $8,
+          updated_at = NOW()
+        WHERE id = $9 AND tutor_reference = $10
         RETURNING *
         `,
         [
           title,
-          description,
-          content,
           subject,
           className,
-          grade,
+          topic,
+          description,
+          content,
+          instructions,
           status,
           lessonId,
           tutorReference,
         ]
       );
 
-      for (const file of uploadedFiles) {
-        await pool.query(
+      const uploadedResources = [];
+
+      for (const file of req.files || []) {
+        const resourceResult = await client.query(
           `
           INSERT INTO academy_lesson_resources (
-            lesson_id,
-            file_url,
-            file_name,
-            file_type,
-            file_size,
-            resource_type,
-            title
+            lesson_id, tutor_reference, resource_type, title,
+            content, file_name, file_url, file_type, file_size,
+            external_url, created_at, updated_at
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          VALUES ($1,$2,$3,$4,'',$4,$5,$6,$7,'',NOW(),NOW())
+          RETURNING *
           `,
           [
             lessonId,
-            getFileUrl(req, file.filename),
+            tutorReference,
+            getResourceTypeFromFile(file),
             file.originalname,
+            `/uploads/academy-lessons/${file.filename}`,
             file.mimetype,
-            file.size || 0,
-            inferResourceType(file),
-            path.parse(file.originalname).name,
+            file.size,
           ]
+        );
+
+        uploadedResources.push(
+          serializeLessonResource(resourceResult.rows[0])
         );
       }
 
-      const resourcesResult = await pool.query(
-        `
-        SELECT *
-        FROM academy_lesson_resources
-        WHERE lesson_id = $1
-        ORDER BY created_at ASC, id ASC
-        `,
-        [lessonId]
-      );
+      await client.query("COMMIT");
 
       return res.json({
         success: true,
         message: "Lesson updated successfully.",
-        lesson: {
-          ...lessonResult.rows[0],
-          resources: resourcesResult.rows,
-        },
+        lesson: updatedResult.rows[0],
+        uploadedResources,
       });
     } catch (error) {
-      console.error("UPDATE lesson error:", error);
-      removeUploadedFiles(uploadedFiles);
+      if (client) await client.query("ROLLBACK").catch(() => {});
+      removeUploadedFiles(req.files);
+
+      console.error("UPDATE LESSON ERROR:", error);
 
       return res.status(500).json({
         success: false,
         message: "Unable to update lesson.",
         error: error.message,
       });
+    } finally {
+      client?.release();
     }
   }
 );
-
 /* =========================================================
-   TUTOR — ADD A RESOURCE TO A LESSON
-   Supports:
-   - Written notes
-   - Questions
-   - Assignments
-   - Challenges
-   - Games
-   - External links
-   - Single file upload
+   TUTOR: ADD RESOURCE TO LESSON
 ========================================================= */
 
 router.post(
   "/tutor/lessons/:id/resources",
   upload.single("file"),
   async (req, res) => {
-    const uploadedFile = req.file;
-
     try {
       await ensureTables();
 
       const tutorReference = getTutorReference(req);
-      const lessonId = getLessonId(req);
+      const lessonId = req.params.id;
 
-      if (!tutorReference || !lessonId) {
-        if (uploadedFile) removeUploadedFiles([uploadedFile]);
+      if (!tutorReference || !isValidLessonId(lessonId)) {
+        if (req.file) removeUploadedFiles([req.file]);
 
         return res.status(400).json({
           success: false,
           message: !tutorReference
             ? "Tutor reference is required."
-            : "Lesson ID is required.",
+            : "Invalid lesson ID.",
         });
       }
 
@@ -1021,7 +933,7 @@ router.post(
       );
 
       if (!lessonResult.rows.length) {
-        if (uploadedFile) removeUploadedFiles([uploadedFile]);
+        if (req.file) removeUploadedFiles([req.file]);
 
         return res.status(404).json({
           success: false,
@@ -1029,121 +941,96 @@ router.post(
         });
       }
 
-      const payload = getResourcePayload(req.body);
-
-      if (
-        req.body.resource_type ||
+      const resourceType = normalizeResourceType(
         req.body.resourceType ||
+        req.body.resource_type ||
         req.body.category
-      ) {
-        if (!normalizeResourceType(
-          req.body.resource_type ||
-            req.body.resourceType ||
-            req.body.category
-        )) {
-          if (uploadedFile) removeUploadedFiles([uploadedFile]);
+      );
 
-          return res.status(400).json({
-            success: false,
-            message: "Invalid resource category.",
-          });
-        }
+      if (!resourceType) {
+        if (req.file) removeUploadedFiles([req.file]);
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid resource type.",
+        });
       }
 
-      if (
-        payload.resourceType === "links" &&
-        !isValidExternalUrl(payload.externalUrl)
-      ) {
+      const title =
+        clean(req.body.title) ||
+        req.file?.originalname ||
+        "Untitled resource";
+
+      const content = clean(req.body.content);
+
+      const externalUrl = clean(
+        req.body.externalUrl ||
+        req.body.external_url ||
+        req.body.url
+      );
+
+      if (!req.file && !content && !externalUrl) {
+        return res.status(400).json({
+          success: false,
+          message: "Upload a file or provide resource content or a link.",
+        });
+      }
+
+      if (externalUrl && !isValidExternalUrl(externalUrl)) {
+        if (req.file) removeUploadedFiles([req.file]);
+
         return res.status(400).json({
           success: false,
           message: "Please provide a valid HTTP or HTTPS link.",
         });
       }
 
-      if (
-        !uploadedFile &&
-        payload.resourceType !== "links" &&
-        !payload.content &&
-        !payload.externalUrl
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Add some content, a link, or upload a file.",
-        });
-      }
-
-      if (
-        payload.externalUrl &&
-        !isValidExternalUrl(payload.externalUrl)
-      ) {
-        if (uploadedFile) removeUploadedFiles([uploadedFile]);
-
-        return res.status(400).json({
-          success: false,
-          message: "The external URL is invalid.",
-        });
-      }
-
-      const title =
-        payload.title ||
-        (uploadedFile
-          ? path.parse(uploadedFile.originalname).name
-          : "Untitled resource");
-
-      const fileUrl = uploadedFile
-        ? getFileUrl(req, uploadedFile.filename)
-        : null;
-
-      const fileName = uploadedFile
-        ? uploadedFile.originalname
-        : null;
-
-      const fileType = uploadedFile
-        ? uploadedFile.mimetype
+      const fileUrl = req.file
+        ? `/uploads/academy-lessons/${req.file.filename}`
         : "";
 
-      const fileSize = uploadedFile
-        ? uploadedFile.size || 0
-        : 0;
-
-      const resourceResult = await pool.query(
+      const result = await pool.query(
         `
         INSERT INTO academy_lesson_resources (
           lesson_id,
-          file_url,
-          file_name,
-          file_type,
-          file_size,
+          tutor_reference,
           resource_type,
           title,
           content,
-          external_url
+          file_name,
+          file_url,
+          file_type,
+          file_size,
+          external_url,
+          created_at,
+          updated_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW(),NOW())
         RETURNING *
         `,
         [
           lessonId,
-          fileUrl,
-          fileName,
-          fileType,
-          fileSize,
-          payload.resourceType,
+          tutorReference,
+          resourceType,
           title,
-          payload.content,
-          payload.externalUrl,
+          content,
+          req.file?.originalname || "",
+          fileUrl,
+          req.file?.mimetype || "",
+          req.file?.size || 0,
+          externalUrl,
         ]
       );
 
       return res.status(201).json({
         success: true,
         message: "Lesson resource added successfully.",
-        resource: resourceResult.rows[0],
+        resource: serializeLessonResource(result.rows[0]),
       });
     } catch (error) {
-      console.error("ADD lesson resource error:", error);
+      if (req.file) removeUploadedFiles([req.file]);
 
-      if (uploadedFile) removeUploadedFiles([uploadedFile]);
+      console.error("ADD LESSON RESOURCE ERROR:", error);
 
       return res.status(500).json({
         success: false,
@@ -1155,40 +1042,29 @@ router.post(
 );
 
 /* =========================================================
-   TUTOR — UPDATE A RESOURCE
+   TUTOR: UPDATE LESSON RESOURCE
 ========================================================= */
 
 router.patch(
   "/tutor/lessons/:id/resources/:resourceId",
+  upload.single("file"),
   async (req, res) => {
     try {
       await ensureTables();
 
       const tutorReference = getTutorReference(req);
-      const lessonId = getLessonId(req);
-      const resourceId = clean(req.params.resourceId);
+      const { id: lessonId, resourceId } = req.params;
 
-      if (!tutorReference || !lessonId || !resourceId) {
+      if (
+        !tutorReference ||
+        !isValidLessonId(lessonId) ||
+        !isValidLessonId(resourceId)
+      ) {
+        if (req.file) removeUploadedFiles([req.file]);
+
         return res.status(400).json({
           success: false,
-          message: "Tutor reference, lesson ID and resource ID are required.",
-        });
-      }
-
-      const lessonResult = await pool.query(
-        `
-        SELECT id
-        FROM academy_lessons
-        WHERE id = $1 AND tutor_reference = $2
-        LIMIT 1
-        `,
-        [lessonId, tutorReference]
-      );
-
-      if (!lessonResult.rows.length) {
-        return res.status(404).json({
-          success: false,
-          message: "Lesson not found.",
+          message: "Tutor reference and valid IDs are required.",
         });
       }
 
@@ -1196,13 +1072,17 @@ router.patch(
         `
         SELECT *
         FROM academy_lesson_resources
-        WHERE id = $1 AND lesson_id = $2
+        WHERE id = $1
+          AND lesson_id = $2
+          AND tutor_reference = $3
         LIMIT 1
         `,
-        [resourceId, lessonId]
+        [resourceId, lessonId, tutorReference]
       );
 
       if (!existingResult.rows.length) {
+        if (req.file) removeUploadedFiles([req.file]);
+
         return res.status(404).json({
           success: false,
           message: "Resource not found.",
@@ -1211,56 +1091,66 @@ router.patch(
 
       const existing = existingResult.rows[0];
 
-      const requestedType =
-        req.body.resource_type ||
+      const resourceType = normalizeResourceType(
         req.body.resourceType ||
-        req.body.category;
-
-      const resourceType = requestedType
-        ? normalizeResourceType(requestedType)
-        : existing.resource_type || "documents";
+        req.body.resource_type ||
+        existing.resource_type
+      );
 
       if (!resourceType) {
+        if (req.file) removeUploadedFiles([req.file]);
+
         return res.status(400).json({
           success: false,
-          message: "Invalid resource category.",
+          message: "Invalid resource type.",
         });
       }
 
       const title =
         req.body.title !== undefined
           ? clean(req.body.title)
-          : existing.title || "";
+          : existing.title;
 
       const content =
         req.body.content !== undefined
           ? clean(req.body.content)
-          : existing.content || "";
+          : existing.content;
 
       const externalUrl =
-        req.body.external_url !== undefined ||
         req.body.externalUrl !== undefined ||
+        req.body.external_url !== undefined ||
         req.body.url !== undefined
           ? clean(
+              req.body.externalUrl ||
               req.body.external_url ||
-                req.body.externalUrl ||
-                req.body.url
+              req.body.url
             )
-          : existing.external_url || "";
+          : existing.external_url;
 
       if (externalUrl && !isValidExternalUrl(externalUrl)) {
+        if (req.file) removeUploadedFiles([req.file]);
+
         return res.status(400).json({
           success: false,
-          message: "The external URL is invalid.",
+          message: "Please provide a valid HTTP or HTTPS link.",
         });
       }
 
-      if (resourceType === "links" && !isValidExternalUrl(externalUrl)) {
-        return res.status(400).json({
-          success: false,
-          message: "A valid URL is required for link resources.",
-        });
-      }
+      const fileUrl = req.file
+        ? `/uploads/academy-lessons/${req.file.filename}`
+        : existing.file_url;
+
+      const fileName = req.file
+        ? req.file.originalname
+        : existing.file_name;
+
+      const fileType = req.file
+        ? req.file.mimetype
+        : existing.file_type;
+
+      const fileSize = req.file
+        ? req.file.size
+        : existing.file_size;
 
       const result = await pool.query(
         `
@@ -1269,8 +1159,15 @@ router.patch(
           resource_type = $1,
           title = $2,
           content = $3,
-          external_url = $4
-        WHERE id = $5 AND lesson_id = $6
+          external_url = $4,
+          file_url = $5,
+          file_name = $6,
+          file_type = $7,
+          file_size = $8,
+          updated_at = NOW()
+        WHERE id = $9
+          AND lesson_id = $10
+          AND tutor_reference = $11
         RETURNING *
         `,
         [
@@ -1278,22 +1175,33 @@ router.patch(
           title,
           content,
           externalUrl,
+          fileUrl,
+          fileName,
+          fileType,
+          fileSize,
           resourceId,
           lessonId,
+          tutorReference,
         ]
       );
 
+      if (req.file && existing.file_url) {
+        removeResourceFile(existing.file_url);
+      }
+
       return res.json({
         success: true,
-        message: "Resource updated successfully.",
-        resource: result.rows[0],
+        message: "Lesson resource updated successfully.",
+        resource: serializeLessonResource(result.rows[0]),
       });
     } catch (error) {
-      console.error("UPDATE lesson resource error:", error);
+      if (req.file) removeUploadedFiles([req.file]);
+
+      console.error("UPDATE LESSON RESOURCE ERROR:", error);
 
       return res.status(500).json({
         success: false,
-        message: "Unable to update resource.",
+        message: "Unable to update lesson resource.",
         error: error.message,
       });
     }
@@ -1301,7 +1209,7 @@ router.patch(
 );
 
 /* =========================================================
-   TUTOR — DELETE A SINGLE RESOURCE
+   TUTOR: DELETE LESSON RESOURCE
 ========================================================= */
 
 router.delete(
@@ -1311,62 +1219,49 @@ router.delete(
       await ensureTables();
 
       const tutorReference = getTutorReference(req);
-      const lessonId = getLessonId(req);
-      const resourceId = clean(req.params.resourceId);
+      const { id: lessonId, resourceId } = req.params;
 
-      if (!tutorReference || !lessonId || !resourceId) {
+      if (
+        !tutorReference ||
+        !isValidLessonId(lessonId) ||
+        !isValidLessonId(resourceId)
+      ) {
         return res.status(400).json({
           success: false,
-          message: "Tutor reference, lesson ID and resource ID are required.",
+          message: "Tutor reference and valid IDs are required.",
         });
       }
 
-      const lessonResult = await pool.query(
-        `
-        SELECT id
-        FROM academy_lessons
-        WHERE id = $1 AND tutor_reference = $2
-        LIMIT 1
-        `,
-        [lessonId, tutorReference]
-      );
-
-      if (!lessonResult.rows.length) {
-        return res.status(404).json({
-          success: false,
-          message: "Lesson not found.",
-        });
-      }
-
-      const resourceResult = await pool.query(
+      const result = await pool.query(
         `
         DELETE FROM academy_lesson_resources
-        WHERE id = $1 AND lesson_id = $2
+        WHERE id = $1
+          AND lesson_id = $2
+          AND tutor_reference = $3
         RETURNING *
         `,
-        [resourceId, lessonId]
+        [resourceId, lessonId, tutorReference]
       );
 
-      if (!resourceResult.rows.length) {
+      if (!result.rows.length) {
         return res.status(404).json({
           success: false,
           message: "Resource not found.",
         });
       }
 
-      removeResourceFile(resourceResult.rows[0].file_url);
+      removeResourceFile(result.rows[0].file_url);
 
       return res.json({
         success: true,
-        message: "Resource deleted successfully.",
-        resourceId,
+        message: "Lesson resource deleted successfully.",
       });
     } catch (error) {
-      console.error("DELETE lesson resource error:", error);
+      console.error("DELETE LESSON RESOURCE ERROR:", error);
 
       return res.status(500).json({
         success: false,
-        message: "Unable to delete resource.",
+        message: "Unable to delete lesson resource.",
         error: error.message,
       });
     }
@@ -1374,7 +1269,7 @@ router.delete(
 );
 
 /* =========================================================
-   TUTOR — DELETE LESSON
+   TUTOR: DELETE LESSON
 ========================================================= */
 
 router.delete("/tutor/lessons/:id", async (req, res) => {
@@ -1382,31 +1277,14 @@ router.delete("/tutor/lessons/:id", async (req, res) => {
     await ensureTables();
 
     const tutorReference = getTutorReference(req);
-    const lessonId = getLessonId(req);
+    const lessonId = req.params.id;
 
-    if (!tutorReference || !lessonId) {
+    if (!tutorReference || !isValidLessonId(lessonId)) {
       return res.status(400).json({
         success: false,
         message: !tutorReference
           ? "Tutor reference is required."
-          : "Lesson ID is required.",
-      });
-    }
-
-    const lessonResult = await pool.query(
-      `
-      SELECT id
-      FROM academy_lessons
-      WHERE id = $1 AND tutor_reference = $2
-      LIMIT 1
-      `,
-      [lessonId, tutorReference]
-    );
-
-    if (!lessonResult.rows.length) {
-      return res.status(404).json({
-        success: false,
-        message: "Lesson not found.",
+          : "Invalid lesson ID.",
       });
     }
 
@@ -1415,17 +1293,27 @@ router.delete("/tutor/lessons/:id", async (req, res) => {
       SELECT file_url
       FROM academy_lesson_resources
       WHERE lesson_id = $1
-      `,
-      [lessonId]
-    );
-
-    await pool.query(
-      `
-      DELETE FROM academy_lessons
-      WHERE id = $1 AND tutor_reference = $2
+        AND tutor_reference = $2
       `,
       [lessonId, tutorReference]
     );
+
+    const deleteResult = await pool.query(
+      `
+      DELETE FROM academy_lessons
+      WHERE id = $1
+        AND tutor_reference = $2
+      RETURNING id
+      `,
+      [lessonId, tutorReference]
+    );
+
+    if (!deleteResult.rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Lesson not found.",
+      });
+    }
 
     for (const resource of resourcesResult.rows) {
       removeResourceFile(resource.file_url);
@@ -1433,10 +1321,10 @@ router.delete("/tutor/lessons/:id", async (req, res) => {
 
     return res.json({
       success: true,
-      message: "Lesson deleted successfully.",
+      message: "Lesson and its resources deleted successfully.",
     });
   } catch (error) {
-    console.error("DELETE lesson error:", error);
+    console.error("DELETE LESSON ERROR:", error);
 
     return res.status(500).json({
       success: false,
@@ -1445,9 +1333,8 @@ router.delete("/tutor/lessons/:id", async (req, res) => {
     });
   }
 });
-
 /* =========================================================
-   STUDENT — GET LESSONS
+   STUDENT: GET ALL PUBLISHED LESSONS
 ========================================================= */
 
 router.get("/student/lessons", async (req, res) => {
@@ -1457,85 +1344,197 @@ router.get("/student/lessons", async (req, res) => {
     const studentReference = getStudentReference(req);
     const subject = clean(req.query.subject);
 
+    // Supports the query parameters used by StudentLessons.jsx.
     const className = clean(
-      req.query.class_name ||
-        req.query.className ||
-        req.query.class ||
-        req.query.grade
+      req.query.className ||
+      req.query.class ||
+      req.query.grade
     );
-
-    const values = [];
-    const conditions = [`l.status = 'published'`];
-
-    if (subject) {
-      values.push(subject);
-
-      conditions.push(
-        `LOWER(l.subject) = LOWER($${values.length})`
-      );
-    }
-
-    if (className) {
-      values.push(className);
-
-      conditions.push(`
-        (
-          LOWER(l.class_name) = LOWER($${values.length})
-          OR LOWER(l.grade) = LOWER($${values.length})
-        )
-      `);
-    }
-
-    let progressJoin = "";
-
-    if (studentReference) {
-      values.push(studentReference);
-
-      progressJoin = `
-        LEFT JOIN academy_lesson_progress p
-          ON p.lesson_id = l.id
-         AND p.student_reference = $${values.length}
-      `;
-    }
 
     const result = await pool.query(
       `
       SELECT
         l.*,
-        COUNT(r.id)::INTEGER AS resource_count,
-        ${
-          studentReference
-            ? "COALESCE(p.completed, FALSE)"
-            : "FALSE"
-        } AS completed,
-        ${
-          studentReference
-            ? "p.completed_at"
-            : "NULL"
-        } AS completed_at
+
+        COALESCE(resource_stats.normal_resource_count, 0)::INTEGER
+          AS normal_resource_count,
+
+        COALESCE(slide_stats.slides_count, 0)::INTEGER
+          AS slides_count,
+
+        (
+          COALESCE(resource_stats.normal_resource_count, 0) +
+          COALESCE(slide_stats.slides_count, 0)
+        )::INTEGER AS resource_count,
+
+        COALESCE(resource_stats.pdf_count, 0)::INTEGER
+          AS pdf_count,
+
+        COALESCE(resource_stats.study_notes_count, 0)::INTEGER
+          AS study_notes_count,
+
+        COALESCE(resource_stats.questions_count, 0)::INTEGER
+          AS questions_count,
+
+        COALESCE(resource_stats.videos_count, 0)::INTEGER
+          AS videos_count,
+
+        COALESCE(resource_stats.games_count, 0)::INTEGER
+          AS games_count,
+
+        COALESCE(resource_stats.challenges_count, 0)::INTEGER
+          AS challenges_count,
+
+        COALESCE(resource_stats.assignments_count, 0)::INTEGER
+          AS assignments_count,
+
+        COALESCE(resource_stats.documents_count, 0)::INTEGER
+          AS documents_count,
+
+        COALESCE(resource_stats.links_count, 0)::INTEGER
+          AS links_count,
+
+        CASE
+          WHEN $3 = '' THEN FALSE
+          ELSE COALESCE(
+            progress.is_completed,
+            progress.completed,
+            FALSE
+          )
+        END AS is_completed,
+
+        progress.completed_at
+
       FROM academy_lessons l
-      LEFT JOIN academy_lesson_resources r
-        ON r.lesson_id = l.id
-      ${progressJoin}
-      WHERE ${conditions.join(" AND ")}
-      GROUP BY
-        l.id
-        ${
-          studentReference
-            ? ", p.completed, p.completed_at"
-            : ""
-        }
+
+      LEFT JOIN LATERAL (
+        SELECT
+          COUNT(*) AS normal_resource_count,
+
+          COUNT(*) FILTER (
+            WHERE LOWER(r.resource_type) = 'pdf'
+          ) AS pdf_count,
+
+          COUNT(*) FILTER (
+            WHERE LOWER(r.resource_type) IN (
+              'study_notes',
+              'study-notes',
+              'notes'
+            )
+          ) AS study_notes_count,
+
+          COUNT(*) FILTER (
+            WHERE LOWER(r.resource_type) IN (
+              'questions',
+              'question'
+            )
+          ) AS questions_count,
+
+          COUNT(*) FILTER (
+            WHERE LOWER(r.resource_type) IN (
+              'videos',
+              'video'
+            )
+          ) AS videos_count,
+
+          COUNT(*) FILTER (
+            WHERE LOWER(r.resource_type) IN (
+              'games',
+              'game'
+            )
+          ) AS games_count,
+
+          COUNT(*) FILTER (
+            WHERE LOWER(r.resource_type) IN (
+              'challenges',
+              'challenge'
+            )
+          ) AS challenges_count,
+
+          COUNT(*) FILTER (
+            WHERE LOWER(r.resource_type) IN (
+              'assignments',
+              'assignment'
+            )
+          ) AS assignments_count,
+
+          COUNT(*) FILTER (
+            WHERE LOWER(r.resource_type) IN (
+              'documents',
+              'document'
+            )
+          ) AS documents_count,
+
+          COUNT(*) FILTER (
+            WHERE LOWER(r.resource_type) IN (
+              'links',
+              'link'
+            )
+          ) AS links_count
+
+        FROM academy_lesson_resources r
+        WHERE r.lesson_id = l.id
+      ) resource_stats ON TRUE
+
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*) AS slides_count
+
+        FROM academy_lesson_slide_presentations lp
+
+        INNER JOIN academy_slide_presentations p
+          ON p.id = lp.presentation_id
+
+        WHERE lp.lesson_id = l.id
+          AND p.status = 'published'
+          AND p.tutor_reference = l.tutor_reference
+      ) slide_stats ON TRUE
+
+      LEFT JOIN academy_lesson_progress progress
+        ON progress.lesson_id = l.id
+        AND progress.student_reference = NULLIF($3, '')
+
+      WHERE LOWER(COALESCE(l.status, '')) = 'published'
+
+        AND (
+          $1 = ''
+          OR LOWER(TRIM(l.subject)) = LOWER(TRIM($1))
+        )
+
+        AND (
+          $2 = ''
+          OR LOWER(TRIM(l.class_name)) = LOWER(TRIM($2))
+          OR LOWER(TRIM(l.grade)) = LOWER(TRIM($2))
+        )
+
       ORDER BY l.created_at DESC
       `,
-      values
+      [subject, className, studentReference || ""]
     );
+
+    const lessons = result.rows.map((lesson) => ({
+      ...lesson,
+
+      resource_counts: {
+        pdf: Number(lesson.pdf_count || 0),
+        study_notes: Number(lesson.study_notes_count || 0),
+        questions: Number(lesson.questions_count || 0),
+        videos: Number(lesson.videos_count || 0),
+        games: Number(lesson.games_count || 0),
+        challenges: Number(lesson.challenges_count || 0),
+        assignments: Number(lesson.assignments_count || 0),
+        documents: Number(lesson.documents_count || 0),
+        links: Number(lesson.links_count || 0),
+        slides: Number(lesson.slides_count || 0),
+      },
+    }));
 
     return res.json({
       success: true,
-      lessons: result.rows,
+      lessons,
+      total: lessons.length,
     });
   } catch (error) {
-    console.error("GET student lessons error:", error);
+    console.error("STUDENT LIST LESSONS ERROR:", error);
 
     return res.status(500).json({
       success: false,
@@ -1546,20 +1545,20 @@ router.get("/student/lessons", async (req, res) => {
 });
 
 /* =========================================================
-   STUDENT — GET SINGLE LESSON WITH RESOURCES
+   STUDENT: GET ONE PUBLISHED LESSON WITH RESOURCES
 ========================================================= */
 
 router.get("/student/lessons/:id", async (req, res) => {
   try {
     await ensureTables();
 
+    const lessonId = req.params.id;
     const studentReference = getStudentReference(req);
-    const lessonId = getLessonId(req);
 
-    if (!lessonId) {
+    if (!isValidLessonId(lessonId)) {
       return res.status(400).json({
         success: false,
-        message: "Lesson ID is required.",
+        message: "Invalid lesson ID.",
       });
     }
 
@@ -1567,7 +1566,8 @@ router.get("/student/lessons/:id", async (req, res) => {
       `
       SELECT *
       FROM academy_lessons
-      WHERE id = $1 AND status = 'published'
+      WHERE id = $1
+        AND LOWER(COALESCE(status, '')) = 'published'
       LIMIT 1
       `,
       [lessonId]
@@ -1576,29 +1576,145 @@ router.get("/student/lessons/:id", async (req, res) => {
     if (!lessonResult.rows.length) {
       return res.status(404).json({
         success: false,
-        message: "Lesson not found.",
+        message: "Lesson not found or not published.",
       });
     }
+
+    const lesson = lessonResult.rows[0];
+
+    /* NORMAL UPLOADED RESOURCES */
 
     const resourcesResult = await pool.query(
       `
       SELECT *
       FROM academy_lesson_resources
       WHERE lesson_id = $1
+        AND tutor_reference = $2
       ORDER BY created_at ASC, id ASC
       `,
-      [lessonId]
+      [lessonId, lesson.tutor_reference]
     );
 
-    let progress = {
-      completed: false,
-      completed_at: null,
+    const resources = resourcesResult.rows.map(
+      serializeLessonResource
+    );
+
+    /* PUBLISHED SLIDE PRESENTATIONS */
+
+    const slidesResult = await pool.query(
+      `
+      SELECT
+        p.*,
+        lp.created_at AS attached_at
+
+      FROM academy_lesson_slide_presentations lp
+
+      INNER JOIN academy_slide_presentations p
+        ON p.id = lp.presentation_id
+
+      WHERE lp.lesson_id = $1
+        AND lp.tutor_reference = $2
+        AND p.tutor_reference = $2
+        AND LOWER(COALESCE(p.status, '')) = 'published'
+
+      ORDER BY lp.created_at ASC
+      `,
+      [lessonId, lesson.tutor_reference]
+    );
+
+    const slides = slidesResult.rows.map((presentation) => {
+      const serialized = serializeSlidePresentation(presentation);
+
+      return {
+        ...serialized,
+
+        // Preserve the actual presentation ID for the student UI.
+        id: presentation.id,
+
+        title: presentation.title || "Lesson slides",
+        name: presentation.title || "Lesson slides",
+
+        resourceType: "slides",
+        resource_type: "slides",
+        category: "slides",
+
+        presentationId: presentation.id,
+        presentation_id: presentation.id,
+
+        slides: serialized.slides,
+        status: presentation.status,
+      };
+    });
+
+    /* COMBINE RESOURCES */
+
+    const allResources = [
+      ...resources,
+      ...slides,
+    ].sort((a, b) => {
+      return (
+        new Date(a.created_at || 0).getTime() -
+        new Date(b.created_at || 0).getTime()
+      );
+    });
+
+    /* RESOURCE COUNTS */
+
+    const countByType = {
+      pdf: 0,
+      study_notes: 0,
+      questions: 0,
+      videos: 0,
+      games: 0,
+      challenges: 0,
+      assignments: 0,
+      documents: 0,
+      links: 0,
+      slides: 0,
     };
+
+    for (const resource of allResources) {
+      const type = clean(
+        resource.resourceType ||
+        resource.resource_type ||
+        resource.category
+      ).toLowerCase();
+
+      if (["slide", "slides"].includes(type)) {
+        countByType.slides++;
+      } else if (
+        ["study-notes", "notes", "study_notes"].includes(type)
+      ) {
+        countByType.study_notes++;
+      } else if (["question", "questions"].includes(type)) {
+        countByType.questions++;
+      } else if (["video", "videos"].includes(type)) {
+        countByType.videos++;
+      } else if (["game", "games"].includes(type)) {
+        countByType.games++;
+      } else if (["challenge", "challenges"].includes(type)) {
+        countByType.challenges++;
+      } else if (["assignment", "assignments"].includes(type)) {
+        countByType.assignments++;
+      } else if (["document", "documents"].includes(type)) {
+        countByType.documents++;
+      } else if (["link", "links"].includes(type)) {
+        countByType.links++;
+      } else if (
+        Object.prototype.hasOwnProperty.call(countByType, type)
+      ) {
+        countByType[type]++;
+      }
+    }
+
+    /* STUDENT PROGRESS */
+
+    let progress = null;
 
     if (studentReference) {
       const progressResult = await pool.query(
         `
-        SELECT completed, completed_at
+        SELECT *
         FROM academy_lesson_progress
         WHERE lesson_id = $1
           AND student_reference = $2
@@ -1607,32 +1723,56 @@ router.get("/student/lessons/:id", async (req, res) => {
         [lessonId, studentReference]
       );
 
-      if (progressResult.rows.length) {
-        progress = progressResult.rows[0];
-      }
+      progress = progressResult.rows[0] || null;
     }
+
+    const isCompleted = Boolean(
+      progress?.is_completed ?? progress?.completed ?? false
+    );
 
     return res.json({
       success: true,
+
       lesson: {
-        ...lessonResult.rows[0],
-        resources: resourcesResult.rows,
+        ...lesson,
+
+        resources: allResources,
+
+        normal_resource_count: resources.length,
+        slides_count: slides.length,
+        resource_count: allResources.length,
+
+        resource_counts: countByType,
+
+        is_completed: isCompleted,
+        completed: isCompleted,
+
+        completed_at: progress?.completed_at || null,
         progress,
       },
+
+      resources: allResources,
+      resource_counts: countByType,
+
+      normal_resource_count: resources.length,
+      slides_count: slides.length,
+      resource_count: allResources.length,
+
+      progress,
     });
   } catch (error) {
-    console.error("GET student lesson error:", error);
+    console.error("STUDENT GET LESSON ERROR:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Unable to load lesson.",
+      message: "Unable to load lesson details.",
       error: error.message,
     });
   }
 });
 
 /* =========================================================
-   STUDENT — MARK LESSON COMPLETE
+   STUDENT: MARK LESSON AS COMPLETED
 ========================================================= */
 
 router.patch(
@@ -1642,14 +1782,19 @@ router.patch(
       await ensureTables();
 
       const studentReference = getStudentReference(req);
-      const lessonId = getLessonId(req);
+      const lessonId = req.params.id;
 
-      if (!studentReference || !lessonId) {
+      if (!studentReference) {
+        return res.status(401).json({
+          success: false,
+          message: "Student reference is required.",
+        });
+      }
+
+      if (!isValidLessonId(lessonId)) {
         return res.status(400).json({
           success: false,
-          message: !studentReference
-            ? "Student reference is required."
-            : "Lesson ID is required.",
+          message: "Invalid lesson ID.",
         });
       }
 
@@ -1657,7 +1802,8 @@ router.patch(
         `
         SELECT id
         FROM academy_lessons
-        WHERE id = $1 AND status = 'published'
+        WHERE id = $1
+          AND LOWER(COALESCE(status, '')) = 'published'
         LIMIT 1
         `,
         [lessonId]
@@ -1666,25 +1812,31 @@ router.patch(
       if (!lessonResult.rows.length) {
         return res.status(404).json({
           success: false,
-          message: "Lesson not found.",
+          message: "Published lesson not found.",
         });
       }
 
-      const progressResult = await pool.query(
+      const result = await pool.query(
         `
         INSERT INTO academy_lesson_progress (
           lesson_id,
           student_reference,
+          is_completed,
           completed,
           completed_at,
+          created_at,
           updated_at
         )
-        VALUES ($1, $2, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        VALUES ($1,$2,TRUE,TRUE,NOW(),NOW(),NOW())
+
         ON CONFLICT (lesson_id, student_reference)
+
         DO UPDATE SET
+          is_completed = TRUE,
           completed = TRUE,
-          completed_at = CURRENT_TIMESTAMP,
-          updated_at = CURRENT_TIMESTAMP
+          completed_at = NOW(),
+          updated_at = NOW()
+
         RETURNING *
         `,
         [lessonId, studentReference]
@@ -1693,14 +1845,14 @@ router.patch(
       return res.json({
         success: true,
         message: "Lesson marked as completed.",
-        progress: progressResult.rows[0],
+        progress: result.rows[0],
       });
     } catch (error) {
-      console.error("MARK lesson complete error:", error);
+      console.error("COMPLETE LESSON ERROR:", error);
 
       return res.status(500).json({
         success: false,
-        message: "Unable to mark lesson as completed.",
+        message: "Unable to update lesson progress.",
         error: error.message,
       });
     }
@@ -1708,7 +1860,7 @@ router.patch(
 );
 
 /* =========================================================
-   STUDENT — MARK LESSON INCOMPLETE
+   STUDENT: MARK LESSON AS INCOMPLETE
 ========================================================= */
 
 router.patch(
@@ -1718,26 +1870,61 @@ router.patch(
       await ensureTables();
 
       const studentReference = getStudentReference(req);
-      const lessonId = getLessonId(req);
+      const lessonId = req.params.id;
 
-      if (!studentReference || !lessonId) {
+      if (!studentReference) {
+        return res.status(401).json({
+          success: false,
+          message: "Student reference is required.",
+        });
+      }
+
+      if (!isValidLessonId(lessonId)) {
         return res.status(400).json({
           success: false,
-          message: !studentReference
-            ? "Student reference is required."
-            : "Lesson ID is required.",
+          message: "Invalid lesson ID.",
+        });
+      }
+
+      const lessonResult = await pool.query(
+        `
+        SELECT id
+        FROM academy_lessons
+        WHERE id = $1
+          AND LOWER(COALESCE(status, '')) = 'published'
+        LIMIT 1
+        `,
+        [lessonId]
+      );
+
+      if (!lessonResult.rows.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Published lesson not found.",
         });
       }
 
       const result = await pool.query(
         `
-        UPDATE academy_lesson_progress
-        SET
+        INSERT INTO academy_lesson_progress (
+          lesson_id,
+          student_reference,
+          is_completed,
+          completed,
+          completed_at,
+          created_at,
+          updated_at
+        )
+        VALUES ($1,$2,FALSE,FALSE,NULL,NOW(),NOW())
+
+        ON CONFLICT (lesson_id, student_reference)
+
+        DO UPDATE SET
+          is_completed = FALSE,
           completed = FALSE,
           completed_at = NULL,
-          updated_at = CURRENT_TIMESTAMP
-        WHERE lesson_id = $1
-          AND student_reference = $2
+          updated_at = NOW()
+
         RETURNING *
         `,
         [lessonId, studentReference]
@@ -1746,15 +1933,10 @@ router.patch(
       return res.json({
         success: true,
         message: "Lesson marked as incomplete.",
-        progress: result.rows[0] || {
-          lesson_id: lessonId,
-          student_reference: studentReference,
-          completed: false,
-          completed_at: null,
-        },
+        progress: result.rows[0],
       });
     } catch (error) {
-      console.error("MARK lesson incomplete error:", error);
+      console.error("INCOMPLETE LESSON ERROR:", error);
 
       return res.status(500).json({
         success: false,
@@ -1769,39 +1951,30 @@ router.patch(
    MULTER ERROR HANDLER
 ========================================================= */
 
-router.use((error, _req, res, _next) => {
-  if (error instanceof multer.MulterError) {
-    if (error.code === "LIMIT_FILE_SIZE") {
-      return res.status(400).json({
-        success: false,
-        message: "A file is too large. Maximum size is 250MB.",
-      });
-    }
+router.use((error, req, res, next) => {
+  if (!error) return next();
 
-    if (
-      error.code === "LIMIT_FILE_COUNT" ||
-      error.code === "LIMIT_UNEXPECTED_FILE"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: `You can upload a maximum of ${MAX_FILES} files.`,
-      });
-    }
-
+  if (
+    error instanceof multer.MulterError ||
+    error.code === "LIMIT_FILE_SIZE" ||
+    error.code === "LIMIT_FILE_COUNT"
+  ) {
     return res.status(400).json({
       success: false,
-      message: error.message,
+      message:
+        error.message ||
+        "The uploaded file is too large or too many files were selected.",
     });
   }
 
-  if (error) {
-    console.error("Academy lesson upload error:", error);
+  console.error("ACADEMY LESSON ROUTE ERROR:", error);
 
-    return res.status(400).json({
-      success: false,
-      message: error.message || "File upload failed.",
-    });
-  }
+  return res.status(500).json({
+    success: false,
+    message:
+      error.message ||
+      "An error occurred while processing the lesson request.",
+  });
 });
 
 /* =========================================================

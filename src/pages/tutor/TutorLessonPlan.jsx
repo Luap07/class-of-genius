@@ -1,4 +1,3 @@
-
 import React, {
   useCallback,
   useEffect,
@@ -230,7 +229,7 @@ const getAuthHeaders = (extra = {}) => {
   const reference = getTutorReference();
 
   return {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(reference ? { "x-tutor-reference": reference } : {}),
     ...extra,
   };
@@ -366,10 +365,69 @@ const getResourceName = (resource) =>
 const getResourceUrl = (resource) =>
   clean(
     resource?.external_url ||
+    resource?.externalUrl ||
     resource?.file_url ||
     resource?.fileUrl ||
-    resource?.url
+    resource?.download_url ||
+    resource?.downloadUrl ||
+    resource?.public_url ||
+    resource?.publicUrl ||
+    resource?.storage_url ||
+    resource?.storageUrl ||
+    resource?.file_path ||
+    resource?.filePath ||
+    resource?.path ||
+    resource?.url ||
+    resource?.file?.url ||
+    resource?.file?.file_url ||
+    resource?.attachment?.url
   );
+
+const getResourceContent = (resource) => {
+  const candidates = [
+    resource?.content,
+    resource?.body,
+    resource?.instructions,
+    resource?.description,
+    resource?.text,
+    resource?.question_text,
+    resource?.content_text,
+    resource?.lesson_content,
+    resource?.details,
+  ];
+
+  const value = candidates.find((item) =>
+    typeof item === "string" && item.trim()
+  );
+
+  if (value) return value.trim();
+
+  if (Array.isArray(resource?.questions)) {
+    return resource.questions
+      .map((item, index) => {
+        const question = clean(item?.question || item?.text || item);
+        const answer = clean(item?.answer || item?.correct_answer);
+        return `${index + 1}. ${question}${answer ? `\nAnswer: ${answer}` : ""}`;
+      })
+      .filter(Boolean)
+      .join("\n\n");
+  }
+
+  return "";
+};
+
+const getPresentationId = (resource) => {
+  const value =
+    resource?.presentation_id ||
+    resource?.presentationId ||
+    resource?.slide_presentation_id ||
+    resource?.slidePresentationId ||
+    resource?.presentation?.id ||
+    resource?.slides_presentation?.id ||
+    resource?.metadata?.presentation_id;
+
+  return value === undefined || value === null ? "" : String(value);
+};
 
 const formatFileSize = (bytes) => {
   const value = Number(bytes);
@@ -421,16 +479,50 @@ const getArrayFromResponse = (data) => {
 };
 
 const getResourcesFromResponse = (data) => {
-  const result =
-    data?.resources ||
-    data?.lesson?.resources ||
-    data?.data?.resources ||
-    data?.data?.lesson?.resources ||
-    data?.lesson?.files ||
-    data?.files ||
-    [];
+  const lesson =
+    data?.lesson ||
+    data?.data?.lesson ||
+    data?.data ||
+    data;
 
-  return Array.isArray(result) ? result : [];
+  const resources = [
+    ...(Array.isArray(data?.resources) ? data.resources : []),
+    ...(Array.isArray(lesson?.resources) ? lesson.resources : []),
+    ...(Array.isArray(lesson?.files) ? lesson.files : []),
+    ...(Array.isArray(data?.slide_presentations)
+      ? data.slide_presentations
+      : []),
+    ...(Array.isArray(lesson?.slide_presentations)
+      ? lesson.slide_presentations
+      : []),
+    ...(Array.isArray(lesson?.slidePresentations)
+      ? lesson.slidePresentations
+      : []),
+  ];
+
+  // Avoid showing the same material twice when the backend
+  // already combines uploaded resources and native presentations.
+  const seen = new Set();
+
+  return resources.filter((resource) => {
+    const presentationId = getPresentationId(resource);
+    const id = clean(
+      resource?.id ||
+      resource?.resource_id ||
+      resource?.resourceId
+    );
+
+    const key = presentationId
+      ? `presentation:${presentationId}`
+      : id
+        ? `resource:${id}`
+        : `${getResourceName(resource)}:${getResourceUrl(resource)}`;
+
+    if (seen.has(key)) return false;
+
+    seen.add(key);
+    return true;
+  });
 };
 
 /* =========================================================
@@ -701,6 +793,8 @@ function ResourceCard({ resource, onOpen, onDelete }) {
   const category = getResourceCategory(resource);
   const Icon = category?.icon || File;
   const url = getResourceUrl(resource);
+  const nativeSlide = isNativeSlidePresentation(resource);
+  
 
   return (
     <div className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-[0_2px_8px_rgba(15,23,42,0.025)] transition hover:border-blue-200 hover:shadow-sm">
@@ -732,9 +826,9 @@ function ResourceCard({ resource, onOpen, onDelete }) {
       <button
         type="button"
         onClick={() => onOpen(resource)}
-        disabled={!url}
         title="Open material"
-        className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-30"
+        aria-label={`Open ${getResourceName(resource)}`}
+        className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
       >
         {category?.id === "links" ? (
           <ExternalLink size={15} />
@@ -755,6 +849,51 @@ function ResourceCard({ resource, onOpen, onDelete }) {
   );
 }
 
+/* =========================================================
+   RESOURCE VIEWER
+========================================================= */
+
+function ResourceViewerModal({ resource, onClose }) {
+  if (!resource) return null;
+
+  const category = getResourceCategory(resource);
+  const Icon = category?.icon || FileText;
+  const content = getResourceContent(resource);
+
+  return (
+    <div className="fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm">
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 12 }}
+        className="my-auto flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between gap-4 border-b border-slate-100 p-5 sm:p-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className={`shrink-0 rounded-xl p-3 ${category?.background || "bg-blue-50"} ${category?.color || "text-blue-700"}`}>
+              <Icon size={21} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="truncate text-lg font-bold text-slate-900">{getResourceName(resource)}</h3>
+              <p className="mt-1 text-xs text-slate-500">{category?.label || "Lesson material"}</p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="shrink-0 rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-100" aria-label="Close material">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="overflow-y-auto p-5 sm:p-7">
+          <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
+            {content || "No written content is available for this material."}
+          </div>
+        </div>
+        <div className="flex justify-end border-t border-slate-100 bg-slate-50/70 p-4">
+          <button type="button" onClick={onClose} className={secondaryButton}>Close</button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
 /* =========================================================
    ADD RESOURCE MODAL
 ========================================================= */
@@ -893,7 +1032,9 @@ function AddResourceModal({
                 </span>
 
                 <span className="mt-2 text-xs text-slate-500">
-                  {category === "slides" ? "PowerPoint presentations (.ppt, .pptx)" : "PDF, PPT, DOC, images and supported video files"}
+                  {category === "slides"
+                    ? "PowerPoint presentations (.ppt, .pptx)"
+                    : "PDF, PPT, DOC, images and supported video files"}
                 </span>
 
                 {file && (
@@ -904,7 +1045,11 @@ function AddResourceModal({
 
                 <input
                   type="file"
-                  accept={category === "slides" ? ".ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" : FILE_ACCEPT}
+                  accept={
+                    category === "slides"
+                      ? ".ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                      : FILE_ACCEPT
+                  }
                   className="hidden"
                   onChange={(event) =>
                     setFile(event.target.files?.[0] || null)
@@ -1143,8 +1288,7 @@ function EditLessonModal({
               <option value="published">Published</option>
             </select>
           </div>
-
-          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+                    <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
@@ -1193,6 +1337,7 @@ function LessonWorkspace({
   const [activeCategory, setActiveCategory] = useState("all");
   const [showAddResource, setShowAddResource] = useState(false);
   const [showSlideOptions, setShowSlideOptions] = useState(false);
+  const [viewingResource, setViewingResource] = useState(null);
   const [addingCategory, setAddingCategory] = useState("study_notes");
   const [loading, setLoading] = useState(true);
   const [savingResource, setSavingResource] = useState(false);
@@ -1414,39 +1559,79 @@ function LessonWorkspace({
   ------------------------------------------------------- */
 
   const openResource = (resource) => {
-    if (resource?.presentation_id) {
+    if (!resource) return;
+
+    const presentationId = getPresentationId(resource);
+    const isNativeSlidePresentation = (resource) => {
+  if (!resource) return false;
+
+  const id = clean(resource.id);
+
+  return (
+    resource.is_slide_presentation === true ||
+    resource.isSlidePresentation === true ||
+    Boolean(getPresentationId(resource)) ||
+    id.startsWith("presentation:")
+  );
+};
+    const categoryId = getResourceCategory(resource)?.id;
+
+    if (presentationId) {
       navigate(SLIDES_STUDIO_ROUTE, {
-        state: { openPresentationId: String(resource.presentation_id) },
+        state: {
+          openPresentationId: presentationId,
+          lessonContext: {
+            id: lesson.id,
+            title: getLessonTitle(fullLesson || lesson),
+            subject: getLessonSubject(fullLesson || lesson),
+            className: getClassName(fullLesson || lesson),
+            grade: fullLesson?.grade || lesson?.grade || getClassName(lesson),
+          },
+        },
       });
       return;
     }
 
-    const url = getResourceUrl(resource);
+    const rawUrl = getResourceUrl(resource);
+    if (rawUrl) {
+      const absoluteUrl = /^https?:\/\//i.test(rawUrl)
+        ? rawUrl
+        : `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
 
-    if (!url) {
-      notify(
-        "This material does not have an accessible file or link.",
-        "error"
-      );
+      const opened = window.open(absoluteUrl, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        notify("Your browser blocked the new tab. Allow pop-ups for Scholiqen and try again.", "error");
+      }
       return;
     }
 
-    const absoluteUrl = /^https?:\/\//i.test(url)
-      ? url
-      : `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`;
+    const content = getResourceContent(resource);
+    if (content) {
+      setViewingResource(resource);
+      return;
+    }
 
-    window.open(
-      absoluteUrl,
-      "_blank",
-      "noopener,noreferrer"
+    const nestedId = resource?.presentation?.presentation_id || resource?.presentation?.presentationId;
+    if (nestedId) {
+      navigate(SLIDES_STUDIO_ROUTE, {
+        state: {
+          openPresentationId: String(nestedId),
+          lessonContext: { id: lesson.id, title: getLessonTitle(fullLesson || lesson) },
+        },
+      });
+      return;
+    }
+
+    notify(
+      categoryId === "slides"
+        ? "This slide is attached to the lesson, but its presentation ID or file URL was not returned by the server. Refresh the lesson or check the slide attachment response."
+        : "This material has no opening link or readable content. Check that the lesson API returns its file URL or content field.",
+      "error"
     );
   };
 
   /* -------------------------------------------------------
-     CATEGORY SELECTION
-
-     Slides opens the existing Slides Studio.
-     Other categories open the Add Resource modal.
+     ADD-MATERIAL CATEGORY SELECTION
   ------------------------------------------------------- */
 
   const chooseCategory = (category) => {
@@ -1509,36 +1694,57 @@ function LessonWorkspace({
           <div className="relative z-10">
             <div className="mb-5 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/80 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">
-                <Sparkles size={12} />
-                Teaching Studio
+                <BookOpen size={12} />
+                Lesson workspace
               </span>
 
-              <StatusBadge status={getLessonStatus(fullLesson)} />
+              <StatusBadge status={getLessonStatus(fullLesson || lesson)} />
             </div>
 
-            <h1 className="max-w-3xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-              {getLessonTitle(fullLesson)}
-            </h1>
+            <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+              <div className="max-w-3xl">
+                <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+                  {getLessonTitle(fullLesson || lesson)}
+                </h1>
 
-            <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-600">
-              {getDescription(fullLesson)}
-            </p>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+                  {getDescription(fullLesson || lesson)}
+                </p>
 
-            <div className="mt-6 flex flex-wrap gap-3">
-              <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700">
-                <BookOpen size={14} className="text-blue-700" />
-                {getLessonSubject(fullLesson)}
-              </span>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <span className="rounded-lg border border-blue-100 bg-white/80 px-3 py-2 text-xs font-semibold text-blue-800">
+                    {getLessonSubject(fullLesson || lesson)}
+                  </span>
 
-              <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700">
-                <GraduationCap size={14} className="text-blue-700" />
-                {getClassName(fullLesson)}
-              </span>
+                  <span className="rounded-lg border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600">
+                    {getClassName(fullLesson || lesson)}
+                  </span>
 
-              <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700">
-                <FileText size={14} className="text-blue-700" />
-                {resources.length} materials
-              </span>
+                  <span className="rounded-lg border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-500">
+                    {resources.length} materials
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={openSlidesStudio}
+                  className={secondaryButton}
+                >
+                  <Presentation size={15} />
+                  Open Slides Studio
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => chooseCategory("study_notes")}
+                  className={primaryButton}
+                >
+                  <Plus size={15} />
+                  Add material
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1617,15 +1823,7 @@ function LessonWorkspace({
                   <button
                     type="button"
                     key={category.id}
-                    onClick={() => {
-                      if (category.id === "slides") {
-                        setActiveCategory("slides");
-                        setShowSlideOptions(true);
-                        return;
-                      }
-
-                      setActiveCategory(category.id);
-                    }}
+                    onClick={() => setActiveCategory(category.id)}
                     className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm transition ${
                       active
                         ? "border border-blue-100 bg-blue-50 font-bold text-blue-800"
@@ -1691,7 +1889,7 @@ function LessonWorkspace({
                   <button
                     type="button"
                     key={category.id}
-                    onClick={() => chooseCategory(category.id)}
+                    onClick={() => setActiveCategory(category.id)}
                     className={`group flex min-h-[125px] flex-col items-start justify-between rounded-2xl border bg-white p-4 text-left shadow-[0_2px_10px_rgba(15,23,42,0.025)] transition hover:-translate-y-1 hover:shadow-md ${
                       active
                         ? "border-blue-300 ring-2 ring-blue-100"
@@ -1804,6 +2002,15 @@ function LessonWorkspace({
       </div>
 
       <AnimatePresence>
+        {viewingResource && (
+          <ResourceViewerModal
+            resource={viewingResource}
+            onClose={() => setViewingResource(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {showSlideOptions && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -1819,22 +2026,56 @@ function LessonWorkspace({
             >
               <div className="mb-5 flex items-start justify-between gap-4">
                 <div>
-                  <div className="mb-2 inline-flex rounded-xl bg-violet-50 p-3 text-violet-700"><Presentation size={22} /></div>
-                  <h3 className="text-xl font-bold text-slate-900">Add lesson slides</h3>
-                  <p className="mt-1 text-sm text-slate-500">Create a new presentation or upload a PowerPoint file.</p>
+                  <div className="mb-2 inline-flex rounded-xl bg-violet-50 p-3 text-violet-700">
+                    <Presentation size={22} />
+                  </div>
+                  <h3 className="text-xl font-bold text-slate-900">
+                    Add lesson slides
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Create a new presentation or upload a PowerPoint file.
+                  </p>
                 </div>
-                <button type="button" onClick={() => setShowSlideOptions(false)} className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"><X size={19} /></button>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <button type="button" onClick={openSlidesStudio} className="rounded-2xl border border-violet-200 bg-violet-50/70 p-5 text-left transition hover:border-violet-400 hover:bg-violet-50">
-                  <Presentation className="mb-4 text-violet-700" size={25} />
-                  <span className="block text-sm font-bold text-slate-900">Create New Slide</span>
-                  <span className="mt-2 block text-xs leading-5 text-slate-500">Open Slides Studio and create a separate presentation for this lesson.</span>
+                <button
+                  type="button"
+                  onClick={() => setShowSlideOptions(false)}
+                  className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"
+                >
+                  <X size={19} />
                 </button>
-                <button type="button" onClick={() => { setShowSlideOptions(false); setAddingCategory("slides"); setShowAddResource(true); }} className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5 text-left transition hover:border-blue-400 hover:bg-blue-50">
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={openSlidesStudio}
+                  className="rounded-2xl border border-violet-200 bg-violet-50/70 p-5 text-left transition hover:border-violet-400 hover:bg-violet-50"
+                >
+                  <Presentation className="mb-4 text-violet-700" size={25} />
+                  <span className="block text-sm font-bold text-slate-900">
+                    Create New Slide
+                  </span>
+                  <span className="mt-2 block text-xs leading-5 text-slate-500">
+                    Open Slides Studio and create a separate presentation for this lesson.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSlideOptions(false);
+                    setAddingCategory("slides");
+                    setShowAddResource(true);
+                  }}
+                  className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5 text-left transition hover:border-blue-400 hover:bg-blue-50"
+                >
                   <Upload className="mb-4 text-blue-700" size={25} />
-                  <span className="block text-sm font-bold text-slate-900">Upload Slides</span>
-                  <span className="mt-2 block text-xs leading-5 text-slate-500">Attach an existing .ppt or .pptx file to this lesson.</span>
+                  <span className="block text-sm font-bold text-slate-900">
+                    Upload Slides
+                  </span>
+                  <span className="mt-2 block text-xs leading-5 text-slate-500">
+                    Attach an existing .ppt or .pptx file to this lesson.
+                  </span>
                 </button>
               </div>
             </motion.div>
@@ -1962,8 +2203,7 @@ export default function TutorLessonPlan() {
       ),
     ].sort();
   }, [lessons]);
-
-  const filteredLessons = useMemo(() => {
+          const filteredLessons = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return lessons.filter((lesson) => {

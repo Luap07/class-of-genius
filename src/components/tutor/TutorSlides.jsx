@@ -45,8 +45,7 @@ import {
   Cloud,
  } from "lucide-react";
 
-import { useLocation } from "react-router-dom";
-
+import { useLocation, useNavigate } from "react-router-dom";
 /* ============================================================
    API CONFIGURATION
 ============================================================ */
@@ -626,9 +625,13 @@ function SlidePreview({
 
 export default function TutorSlides() {
   const location = useLocation();
-  const lessonContext = location.state?.lessonContext || null;
-  const attachedPresentationRef = useRef("");
+  const navigate = useNavigate();
 
+  const lessonContext = location.state?.lessonContext || null;
+
+  const attachedPresentationRef = useRef("");
+  const hasHandledInitialOpenRef = useRef(false);
+  
   const [presentations, setPresentations] = useState(
     readSavedPresentations
   );

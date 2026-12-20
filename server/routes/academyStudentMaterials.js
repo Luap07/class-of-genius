@@ -1107,18 +1107,6 @@ router.post(
    SERVE PROTECTED MATERIAL CONTENT
    GET /api/academy/student/materials/:id/content
 ============================================================ */
-
-/*
- * The frontend sends:
- *
- * Authorization: Bearer <academy token>
- *
- * X-Material-Access-Token:
- * <temporary material token>
- *
- * BOTH are required.
- */
-
 router.get(
   "/:id/content",
   async (req, res) => {

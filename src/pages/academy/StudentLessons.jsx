@@ -13,7 +13,6 @@ import {
   ArrowRight,
   BookOpen,
   BookMarked,
-  CheckCircle2,
   ChevronRight,
   ClipboardList,
   Download,
@@ -27,7 +26,6 @@ import {
   Link as LinkIcon,
   Loader2,
   NotebookPen,
-  Play,
   Presentation,
   RefreshCw,
   Search,
@@ -108,12 +106,27 @@ const safeParse = (value) => {
 
 const firstValue = (...values) => {
   for (const value of values) {
-    if (value !== undefined && value !== null && clean(value)) {
+    if (
+      value !== undefined &&
+      value !== null &&
+      clean(value)
+    ) {
       return value;
     }
   }
 
   return "";
+};
+
+const getArray = (value) => {
+  if (Array.isArray(value)) return value;
+
+  if (typeof value === "string") {
+    const parsed = safeParse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  }
+
+  return [];
 };
 
 /* =========================================================
@@ -136,11 +149,7 @@ const getStudentFromStorage = () => {
       const parsed = safeParse(localStorage.getItem(key));
 
       if (parsed && typeof parsed === "object") {
-        return (
-          parsed.user ||
-          parsed.student ||
-          parsed
-        );
+        return parsed.user || parsed.student || parsed;
       }
     } catch {
       // Continue checking storage keys.
@@ -211,15 +220,12 @@ const extractSubjectNames = (student) => {
     student.selected_subjects,
     student.subjectChoices,
     student.subject_choices,
-
     student.student?.subjects,
     student.student?.registeredSubjects,
     student.student?.registered_subjects,
-
     student.enrollment?.subjects,
     student.enrollment?.registeredSubjects,
     student.enrollment?.registered_subjects,
-
     student.application?.subjects,
     student.application?.registered_subjects,
   ];
@@ -250,9 +256,7 @@ const extractSubjectNames = (student) => {
               item?.subject_name
             );
 
-      if (clean(name)) {
-        subjects.push(clean(name));
-      }
+      if (clean(name)) subjects.push(clean(name));
     });
   });
 
@@ -267,7 +271,7 @@ const extractSubjectNames = (student) => {
 };
 
 /* =========================================================
-   RESOURCE NORMALIZATION
+   RESOURCE INFORMATION
 ========================================================= */
 
 const getResourceTitle = (resource = {}) =>
@@ -277,6 +281,10 @@ const getResourceTitle = (resource = {}) =>
       resource.name,
       resource.fileName,
       resource.file_name,
+      resource.originalName,
+      resource.original_name,
+      resource.originalFilename,
+      resource.original_filename,
       resource.presentationTitle,
       resource.presentation_title,
       resource.topic
@@ -292,14 +300,23 @@ const getResourceDescription = (resource = {}) =>
     )
   );
 
+/* =========================================================
+   RESOURCE TYPE DETECTION
+
+   IMPORTANT:
+   Check file extension and MIME type BEFORE generic
+   document classification. This fixes PDFs uploaded with
+   resource_type = "document".
+========================================================= */
+
 const getResourceType = (resource = {}) => {
-  let type = normalizeText(
+  const type = normalizeText(
     firstValue(
       resource.resourceType,
       resource.resource_type,
-      resource.category,
       resource.materialType,
       resource.material_type,
+      resource.category,
       resource.type
     )
   ).replace(/\s+/g, "_");
@@ -308,65 +325,125 @@ const getResourceType = (resource = {}) => {
     firstValue(
       resource.fileName,
       resource.file_name,
+      resource.originalName,
+      resource.original_name,
+      resource.originalFilename,
+      resource.original_filename,
+      resource.filename,
+      resource.file,
       resource.title,
-      resource.name
+      resource.name,
+      resource.path,
+      resource.filePath,
+      resource.file_path,
+      resource.fileUrl,
+      resource.file_url,
+      resource.downloadUrl,
+      resource.download_url
     )
   ).toLowerCase();
 
-  const hasPresentationId = Boolean(
-    resource.presentation_id ||
-    resource.presentationId ||
+  const mime = clean(
+    firstValue(
+      resource.mimeType,
+      resource.mime_type,
+      resource.fileType,
+      resource.file_type,
+      resource.mimetype,
+      resource.mime
+    )
+  ).toLowerCase();
+
+  const presentationId = firstValue(
+    resource.presentation_id,
+    resource.presentationId
+  );
+
+  const isNativePresentation = Boolean(
+    presentationId ||
     resource.is_slide_presentation
   );
 
+  if (isNativePresentation) return "slides";
+
+  // PowerPoint files must be detected before generic documents.
   if (
-    hasPresentationId ||
-    resource.is_slide_presentation
+    /\.(ppt|pptx|pptm|pps|ppsx)(?:[?#].*)?$/i.test(filename) ||
+    mime.includes("powerpoint") ||
+    mime.includes("presentation")
   ) {
     return "slides";
   }
 
+  // PDF detection must come before resource_type=document.
   if (
-    ["slide", "presentation", "presentations", "ppt", "pptx"].includes(type) ||
-    /\.(ppt|pptx)$/i.test(filename)
-  ) {
-    return "slides";
-  }
-
-  if (
-    ["pdf", "portable_document"].includes(type) ||
-    /\.pdf$/i.test(filename)
+    /\.pdf(?:[?#].*)?$/i.test(filename) ||
+    mime.includes("application/pdf") ||
+    mime.includes("/pdf") ||
+    mime === "pdf" ||
+    ["pdf", "portable_document"].includes(type)
   ) {
     return "pdf";
   }
 
   if (
-    ["note", "notes", "study_note", "study_notes"].includes(type)
+    /\.(mp4|mov|webm|m4v|avi|mkv)(?:[?#].*)?$/i.test(filename) ||
+    mime.startsWith("video/") ||
+    ["video", "videos", "movie"].includes(type)
+  ) {
+    return "videos";
+  }
+
+  if (
+    /\.(png|jpe?g|webp|gif|svg)(?:[?#].*)?$/i.test(filename) ||
+    mime.startsWith("image/")
+  ) {
+    return "documents";
+  }
+
+  if (
+    ["study_note", "study_notes", "note", "notes"].includes(type)
   ) {
     return "study_notes";
   }
 
   if (
-    ["question", "quiz", "quizzes", "question_bank"].includes(type)
+    ["question", "questions", "quiz", "quizzes", "question_bank"].includes(type)
   ) {
     return "questions";
   }
 
-  if (
-    ["video", "movie"].includes(type) ||
-    /\.(mp4|mov|webm|m4v|avi)$/i.test(filename)
-  ) {
-    return "videos";
+  if (["game", "games"].includes(type)) return "games";
+
+  if (["challenge", "challenges"].includes(type)) {
+    return "challenges";
   }
 
-  if (["game"].includes(type)) return "games";
-  if (["challenge"].includes(type)) return "challenges";
-  if (["assignment", "homework"].includes(type)) return "assignments";
-  if (["link", "url", "website"].includes(type)) return "links";
+  if (
+    ["assignment", "assignments", "homework"].includes(type)
+  ) {
+    return "assignments";
+  }
 
   if (
-    ["document", "doc", "docx", "word"].includes(type) ||
-    /\.(doc|docx|rtf|odt)$/i.test(filename)
+    ["link", "links", "url", "website"].includes(type)
+  ) {
+    return "links";
+  }
+
+  if (
+    ["slide", "slides", "presentation", "presentations", "ppt", "pptx"].includes(type)
+  ) {
+    return "slides";
+  }
+
+  if (
+    /\.(doc|docx|rtf|odt|xls|xlsx|csv|txt)(?:[?#].*)?$/i.test(filename) ||
+    mime.includes("word") ||
+    mime.includes("officedocument") ||
+    mime.includes("spreadsheet") ||
+    mime.includes("text/plain") ||
+    ["document", "documents", "doc", "docx", "word"].includes(type)
   ) {
     return "documents";
   }
@@ -375,32 +452,12 @@ const getResourceType = (resource = {}) => {
     return type;
   }
 
-  const mime = clean(
-    resource.mimeType ||
-    resource.mime_type ||
-    resource.file_type
-  ).toLowerCase();
-
-  if (mime.includes("pdf")) return "pdf";
-
-  if (
-    mime.includes("presentation") ||
-    mime.includes("powerpoint")
-  ) {
-    return "slides";
-  }
-
-  if (mime.includes("video")) return "videos";
-
-  if (
-    mime.includes("word") ||
-    mime.includes("document")
-  ) {
-    return "documents";
-  }
-
   return "documents";
 };
+
+/* =========================================================
+   FILE URL DETECTION
+========================================================= */
 
 const resolveUrl = (value) => {
   const url = clean(value);
@@ -419,9 +476,18 @@ const getResourceFileUrl = (resource = {}) =>
     firstValue(
       resource.fileUrl,
       resource.file_url,
-      resource.path,
+      resource.downloadUrl,
+      resource.download_url,
+      resource.storageUrl,
+      resource.storage_url,
       resource.filePath,
-      resource.file_path
+      resource.file_path,
+      resource.storagePath,
+      resource.storage_path,
+      resource.file?.url,
+      resource.file?.path,
+      resource.path,
+      resource.url
     )
   );
 
@@ -430,8 +496,8 @@ const getResourceExternalUrl = (resource = {}) =>
     firstValue(
       resource.externalUrl,
       resource.external_url,
-      resource.url,
-      resource.link
+      resource.link,
+      resource.website
     )
   );
 
@@ -448,6 +514,10 @@ const getResourceIdentity = (resource = {}) =>
     getResourceFileUrl(resource),
   ].join("|");
 
+/* =========================================================
+   NORMALIZE RESOURCE
+========================================================= */
+
 const normalizeResource = (resource = {}, lesson = {}) => {
   const type = getResourceType(resource);
 
@@ -455,9 +525,7 @@ const normalizeResource = (resource = {}, lesson = {}) => {
     firstValue(
       resource.presentationId,
       resource.presentation_id,
-      resource.is_slide_presentation
-        ? resource.id
-        : ""
+      resource.is_slide_presentation ? resource.id : ""
     )
   );
 
@@ -469,18 +537,42 @@ const normalizeResource = (resource = {}, lesson = {}) => {
     )
   );
 
+  const fileUrl = getResourceFileUrl(resource);
+
+  const filename = clean(
+    firstValue(
+      resource.fileName,
+      resource.file_name,
+      resource.originalName,
+      resource.original_name,
+      resource.originalFilename,
+      resource.original_filename,
+      resource.filename,
+      resource.file
+    )
+  );
+
   return {
     ...resource,
 
     id: resource.id,
 
     title: getResourceTitle(resource),
-
     name: getResourceTitle(resource),
+
+    fileName: filename,
+    file_name: filename,
 
     resourceType: type,
     resource_type: type,
     category: type,
+
+    mimeType: firstValue(
+      resource.mimeType,
+      resource.mime_type,
+      resource.fileType,
+      resource.file_type
+    ),
 
     subject: clean(
       firstValue(resource.subject, lesson.subject)
@@ -489,6 +581,8 @@ const normalizeResource = (resource = {}, lesson = {}) => {
     topic: clean(
       firstValue(
         resource.topic,
+        resource.lessonTitle,
+        resource.lesson_title,
         lesson.topic,
         lesson.title,
         lesson.name
@@ -519,8 +613,8 @@ const normalizeResource = (resource = {}, lesson = {}) => {
     presentation_id: presentationId,
     presentationId,
 
-    fileUrl: getResourceFileUrl(resource),
-    file_url: getResourceFileUrl(resource),
+    fileUrl,
+    file_url: fileUrl,
 
     externalUrl: getResourceExternalUrl(resource),
 
@@ -581,23 +675,23 @@ const requestJson = async (
   return data;
 };
 
+/* =========================================================
+   RESPONSE EXTRACTION
+========================================================= */
+
 const extractLessons = (data) => {
   if (Array.isArray(data)) return data;
 
-  if (Array.isArray(data?.lessons)) {
-    return data.lessons;
-  }
+  const candidates = [
+    data?.lessons,
+    data?.data?.lessons,
+    data?.data,
+    data?.results,
+    data?.rows,
+  ];
 
-  if (Array.isArray(data?.data?.lessons)) {
-    return data.data.lessons;
-  }
-
-  if (Array.isArray(data?.data)) {
-    return data.data;
-  }
-
-  if (Array.isArray(data?.results)) {
-    return data.results;
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) return candidate;
   }
 
   return [];
@@ -610,35 +704,100 @@ const extractLessonDetails = (data) =>
   data ||
   {};
 
+/*
+ * Collect resources from different possible backend response
+ * structures. Some routes return resources directly while
+ * others put them inside lesson, data or materials.
+ */
+
 const extractResourcesFromLesson = (lesson = {}) => {
-  const collections = [
-    lesson.resources,
-    lesson.materials,
-    lesson.slides,
-    lesson.presentations,
-    lesson.slidePresentations,
-    lesson.slide_presentations,
+  const resources = [];
+  const visited = new Set();
+
+  const collectionKeys = [
+    "resources",
+    "materials",
+    "slides",
+    "presentations",
+    "slidePresentations",
+    "slide_presentations",
+    "lessonResources",
+    "lesson_resources",
+    "uploadedMaterials",
+    "uploaded_materials",
+    "documents",
+    "files",
   ];
 
-  const resources = [];
-
-  collections.forEach((collection) => {
-    let parsed = collection;
-
-    if (typeof parsed === "string") {
-      parsed = safeParse(parsed);
+  const visit = (object, depth = 0) => {
+    if (
+      !object ||
+      typeof object !== "object" ||
+      depth > 4 ||
+      visited.has(object)
+    ) {
+      return;
     }
 
-    if (!Array.isArray(parsed)) return;
+    visited.add(object);
 
-    parsed.forEach((resource) => {
-      if (!resource || typeof resource !== "object") return;
+    if (Array.isArray(object)) {
+      object.forEach((item) => visit(item, depth + 1));
+      return;
+    }
 
-      resources.push(
-        normalizeResource(resource, lesson)
-      );
+    collectionKeys.forEach((key) => {
+      const collection = object[key];
+
+      if (Array.isArray(collection)) {
+        collection.forEach((resource) => {
+          if (!resource || typeof resource !== "object") return;
+
+          resources.push(
+            normalizeResource(resource, lesson)
+          );
+        });
+      } else if (
+        collection &&
+        typeof collection === "object"
+      ) {
+        if (
+          collection.id !== undefined ||
+          collection.file_url ||
+          collection.fileUrl ||
+          collection.path
+        ) {
+          resources.push(
+            normalizeResource(collection, lesson)
+          );
+        } else {
+          visit(collection, depth + 1);
+        }
+      } else if (typeof collection === "string") {
+        const parsed = safeParse(collection);
+
+        if (Array.isArray(parsed)) {
+          parsed.forEach((resource) => {
+            if (resource && typeof resource === "object") {
+              resources.push(
+                normalizeResource(resource, lesson)
+              );
+            }
+          });
+        }
+      }
     });
-  });
+
+    if (object.data && typeof object.data === "object") {
+      visit(object.data, depth + 1);
+    }
+
+    if (object.lesson && typeof object.lesson === "object") {
+      visit(object.lesson, depth + 1);
+    }
+  };
+
+  visit(lesson);
 
   return [
     ...new Map(
@@ -651,7 +810,7 @@ const extractResourcesFromLesson = (lesson = {}) => {
 };
 
 /* =========================================================
-   SIX DESIGNED RESOURCE COVER STYLES
+   COVER DESIGNS
 ========================================================= */
 
 const COVER_DESIGNS = [
@@ -780,29 +939,9 @@ function ResourceArtwork({ resource }) {
           fill={`url(#${gradientId})`}
         />
 
-        <circle
-          cx="510"
-          cy="35"
-          r="145"
-          fill={design.accent}
-          opacity=".12"
-        />
-
-        <circle
-          cx="550"
-          cy="270"
-          r="120"
-          fill={design.accent}
-          opacity=".13"
-        />
-
-        <circle
-          cx="30"
-          cy="280"
-          r="100"
-          fill={design.light}
-          opacity=".07"
-        />
+        <circle cx="510" cy="35" r="145" fill={design.accent} opacity=".12" />
+        <circle cx="550" cy="270" r="120" fill={design.accent} opacity=".13" />
+        <circle cx="30" cy="280" r="100" fill={design.light} opacity=".07" />
 
         {design.symbol === "book" && (
           <g
@@ -1077,11 +1216,7 @@ function SubjectCard({
    TOPIC CARD
 ========================================================= */
 
-function TopicCard({
-  topic,
-  index,
-  onClick,
-}) {
+function TopicCard({ topic, index, onClick }) {
   const count = topic.resources.length;
 
   return (
@@ -1126,11 +1261,7 @@ function TopicCard({
    RESOURCE CARD
 ========================================================= */
 
-function ResourceCard({
-  resource,
-  index,
-  onOpen,
-}) {
+function ResourceCard({ resource, index, onOpen }) {
   const type = getResourceType(resource);
 
   const config =
@@ -1237,10 +1368,7 @@ function EmptyState({
    RESOURCE PREVIEW
 ========================================================= */
 
-function ResourcePreview({
-  resource,
-  onClose,
-}) {
+function ResourcePreview({ resource, onClose }) {
   if (!resource) return null;
 
   const type = getResourceType(resource);
@@ -1250,10 +1378,17 @@ function ResourcePreview({
 
   const isPdf = type === "pdf";
   const isVideo = type === "videos";
-  const isImage = /\.(png|jpe?g|webp|gif)$/i.test(fileUrl);
+
+  const isImage =
+    /\.(png|jpe?g|webp|gif|svg)(?:[?#].*)?$/i.test(fileUrl);
+
   const isWordDocument =
     /\.(doc|docx)$/i.test(
-      clean(resource.fileName || resource.file_name || fileUrl)
+      clean(
+        resource.fileName ||
+        resource.file_name ||
+        fileUrl
+      )
     );
 
   const officeViewerUrl =
@@ -1462,11 +1597,6 @@ const buildTopics = (lessons, materials, selectedSubject) => {
     }
   });
 
-  /*
-   * If a resource has a lesson ID, attach it to that lesson's
-   * topic instead of creating an unrelated topic.
-   */
-
   subjectResources.forEach((resource) => {
     const lessonId = clean(
       resource.lesson_id || resource.lessonId
@@ -1585,12 +1715,36 @@ export default function StudentLessons() {
         setLessons(lessonList);
 
         /*
-         * The lesson list endpoint does not necessarily contain
-         * the uploaded resources. Load each lesson's detail.
+         * Also collect resources already included in the list
+         * response. This prevents losing resources when the
+         * backend includes them without a separate detail call.
+         */
+
+        const loadedMaterials = [];
+
+        const listResources = extractResourcesFromLesson(listData);
+
+        listResources.forEach((resource) => {
+          loadedMaterials.push(resource);
+        });
+
+        lessonList.forEach((lesson) => {
+          extractResourcesFromLesson(lesson).forEach((resource) => {
+            loadedMaterials.push(resource);
+          });
+        });
+
+        /*
+         * Load each lesson detail because some backend routes
+         * return uploaded materials only from the detail route.
          */
 
         const detailResults = await Promise.allSettled(
           lessonList.map(async (lesson) => {
+            if (lesson.id === undefined || lesson.id === null) {
+              return null;
+            }
+
             const detailParams = new URLSearchParams();
 
             if (studentReference) {
@@ -1615,7 +1769,6 @@ export default function StudentLessons() {
 
         if (signal?.aborted) return;
 
-        const loadedMaterials = [];
         let failedDetails = 0;
 
         detailResults.forEach((result, index) => {
@@ -1664,27 +1817,38 @@ export default function StudentLessons() {
             extractResourcesFromLesson(lessonForResources);
 
           lessonResources.forEach((resource) => {
-            const resourceClass = normalizeClass(
-              resource.class_name || resource.grade
-            );
+            loadedMaterials.push(resource);
+          });
+        });
 
-            const currentClass = normalizeClass(studentClass);
+        /*
+         * Filter by class only when both values exist.
+         * Resources without a class are not discarded.
+         */
+
+        const currentClass = normalizeClass(studentClass);
+
+        const classFilteredMaterials = loadedMaterials.filter(
+          (resource) => {
+            const resourceClass = normalizeClass(
+              resource.class_name || resource.className || resource.grade
+            );
 
             if (
               currentClass &&
               resourceClass &&
               resourceClass !== currentClass
             ) {
-              return;
+              return false;
             }
 
-            loadedMaterials.push(resource);
-          });
-        });
+            return true;
+          }
+        );
 
         const uniqueMaterials = [
           ...new Map(
-            loadedMaterials.map((resource) => [
+            classFilteredMaterials.map((resource) => [
               getResourceIdentity(resource),
               resource,
             ])
@@ -1692,6 +1856,23 @@ export default function StudentLessons() {
         ];
 
         if (signal?.aborted) return;
+
+        console.log(
+          "SCHOLIQEN STUDENT LESSONS:",
+          lessonList
+        );
+
+        console.log(
+          "SCHOLIQEN STUDENT MATERIALS:",
+          uniqueMaterials.map((resource) => ({
+            id: resource.id,
+            title: resource.title,
+            type: getResourceType(resource),
+            fileUrl: getResourceFileUrl(resource),
+            subject: resource.subject,
+            topic: resource.topic,
+          }))
+        );
 
         setMaterials(uniqueMaterials);
 
@@ -1776,11 +1957,7 @@ export default function StudentLessons() {
 
     subjects.forEach((subject) => {
       counts[normalizeSubject(subject)] =
-        buildTopics(
-          lessons,
-          materials,
-          subject
-        ).length;
+        buildTopics(lessons, materials, subject).length;
     });
 
     return counts;
@@ -1812,6 +1989,8 @@ export default function StudentLessons() {
           resource.subject,
           getResourceDescription(resource),
           getResourceType(resource),
+          resource.fileName,
+          resource.file_name,
         ].join(" ");
 
         return normalizeText(searchable).includes(query);
@@ -1866,7 +2045,7 @@ export default function StudentLessons() {
     }
   };
 
-  /* =======================================================
+   /* =======================================================
      OPEN RESOURCE
   ======================================================= */
 
@@ -1884,29 +2063,75 @@ export default function StudentLessons() {
         )
       );
 
+      const fileName = clean(
+        firstValue(
+          resource.fileName,
+          resource.file_name,
+          resource.originalName,
+          resource.original_name,
+          resource.title,
+          resource.name,
+          resource.fileUrl,
+          resource.file_url
+        )
+      );
+
+      const isPowerPoint =
+        /\.(ppt|pptx|pptm|pps|ppsx)(?:[?#].*)?$/i.test(fileName);
+
+      // 1. Open Scholiqen slide presentations.
       if (type === "slides" && presentationId) {
         navigate(
           `/academy/student/slides/${encodeURIComponent(presentationId)}`
         );
-
         return;
       }
 
-      if (resource.externalUrl) {
+      // 2. Open uploaded PowerPoint files.
+      if (
+        type === "slides" &&
+        isPowerPoint &&
+        resource.id !== undefined &&
+        resource.id !== null
+      ) {
+        navigate(
+          `/academy/student/slides/resource-${encodeURIComponent(resource.id)}`
+        );
+        return;
+      }
+
+      // 3. Open external resources.
+      const externalUrl = getResourceExternalUrl(resource);
+
+      if (externalUrl) {
         window.open(
-          resource.externalUrl,
+          externalUrl,
           "_blank",
           "noopener,noreferrer"
         );
-
         return;
       }
 
+      // 4. Open uploaded lesson PDFs using PDFReader.
+      // IMPORTANT: resource.id is the ID from academy_lesson_resources.
+      if (
+        type === "pdf" &&
+        resource.id !== undefined &&
+        resource.id !== null &&
+        clean(resource.id)
+      ) {
+        navigate(
+          `/academy/student/pdf/${encodeURIComponent(resource.id)}?source=lesson`
+        );
+        return;
+      }
+
+      // 5. Other resource types use the existing preview.
       setPreviewResource(resource);
     },
     [navigate]
   );
-
+  
   /* =======================================================
      REFRESH
   ======================================================= */
@@ -1934,8 +2159,6 @@ export default function StudentLessons() {
                 : "Back to subjects"
             }
           />
-
-          {/* LOADING */}
 
           {loading ? (
             <div className="flex min-h-[300px] w-full flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white">
@@ -1966,9 +2189,7 @@ export default function StudentLessons() {
                 </div>
               )}
 
-              {/* ============================================
-                  LEVEL 1: REGISTERED SUBJECTS
-              ============================================ */}
+              {/* LEVEL 1: REGISTERED SUBJECTS */}
 
               {!selectedSubject ? (
                 <section className="w-full min-w-0 space-y-6">
@@ -2045,9 +2266,7 @@ export default function StudentLessons() {
                   )}
                 </section>
               ) : !selectedTopic ? (
-                /* ============================================
-                   LEVEL 2: SUBJECT TOPICS
-                ============================================ */
+                /* LEVEL 2: SUBJECT TOPICS */
 
                 <section className="w-full min-w-0 space-y-6">
 
@@ -2118,9 +2337,7 @@ export default function StudentLessons() {
                   )}
                 </section>
               ) : (
-                /* ============================================
-                   LEVEL 3: TOPIC WORKSPACE
-                ============================================ */
+                /* LEVEL 3: TOPIC WORKSPACE */
 
                 <section className="w-full min-w-0 space-y-6">
 
@@ -2149,8 +2366,6 @@ export default function StudentLessons() {
                       value={topicTypeCounts.videos || 0}
                     />
                   </div>
-
-                  {/* TOPIC WORKSPACE HEADER */}
 
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
@@ -2209,7 +2424,7 @@ export default function StudentLessons() {
                     )}
                   </div>
 
-                  {/* MATERIAL CATEGORY GRID - NO HORIZONTAL SCROLL */}
+                  {/* MATERIAL FILTERS */}
 
                   <div className="space-y-3">
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-700">

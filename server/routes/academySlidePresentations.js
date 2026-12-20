@@ -23,6 +23,10 @@ const router = express.Router();
 const TABLE = "academy_slide_presentations";
 const LESSON_SLIDE_TABLE = "academy_lesson_slide_presentations";
 
+/* =========================================================
+   HELPERS
+========================================================= */
+
 const clean = (value) =>
   value === undefined || value === null ? "" : String(value).trim();
 
@@ -74,8 +78,14 @@ const parseSlides = (value) => {
 
   if (value && typeof value === "object") {
     if (Array.isArray(value.slides)) return value.slides;
-    if (value.slides !== undefined) return parseSlides(value.slides);
-    if (value.content !== undefined) return parseSlides(value.content);
+
+    if (value.slides !== undefined) {
+      return parseSlides(value.slides);
+    }
+
+    if (value.content !== undefined) {
+      return parseSlides(value.content);
+    }
   }
 
   return [];
@@ -152,9 +162,9 @@ async function ensureTable() {
       ON ${TABLE} (grade, subject)
     `);
 
-    // Connect saved presentations to lessons.
-    // Deleting a lesson removes its associations,
-    // but removing an association never deletes a presentation.
+    // Connect presentations to lessons.
+    // Deleting a lesson removes its associations.
+    // Removing an association does not delete the presentation.
     await pool.query(`
       CREATE TABLE IF NOT EXISTS ${LESSON_SLIDE_TABLE} (
         id BIGSERIAL PRIMARY KEY,
@@ -307,19 +317,31 @@ async function getTutor(req) {
   };
 }
 
+/*
+  IMPORTANT:
+
+  resolveAuthenticatedStudent() returns an authentication wrapper.
+
+  The actual enrollment record is inside auth.student.
+  The database column information is inside auth.columns.
+
+  Keep the complete wrapper so the subject resolver receives
+  the correct enrollment record and its column information.
+*/
+
 async function getStudent(req) {
   verifyRequestToken(req);
 
-  const student = await resolveAuthenticatedStudent(req);
+  const auth = await resolveAuthenticatedStudent(req);
 
-  if (!student) {
+  if (!auth || !auth.student) {
     throw Object.assign(
       new Error("Your student enrollment could not be identified."),
       { status: 401 }
     );
   }
 
-  return student;
+  return auth;
 }
 
 /* =========================================================
@@ -387,32 +409,60 @@ async function getTutorPresentation(presentationId, reference) {
    STUDENT CLASS AND SUBJECTS
 ========================================================= */
 
-function getStudentClass(student) {
+function getStudentClass(auth) {
+  const student = auth?.student || auth?.serialized || auth;
+
   return clean(
     getFirstValue(
-      student.grade,
-      student.class,
-      student.className,
-      student.current_class,
-      student.currentClass,
-      student.student_class,
-      student.studentClass,
-      student.school_class,
-      student.schoolClass,
-      student.schoolLevel,
-      student.school_level,
-      student.gradeLevel,
-      student.grade_level,
-      student.level
+      auth?.studentClass,
+
+      student?.class_name,
+      student?.className,
+      student?.class,
+      student?.grade,
+
+      student?.current_class,
+      student?.currentClass,
+
+      student?.student_class,
+      student?.studentClass,
+
+      student?.school_class,
+      student?.schoolClass,
+
+      student?.schoolLevel,
+      student?.school_level,
+
+      student?.gradeLevel,
+      student?.grade_level,
+
+      student?.class_level,
+      student?.classLevel,
+
+      student?.academic_level,
+      student?.academicLevel,
+
+      student?.level
     )
   );
 }
 
-async function getStudentSubjects(student) {
+async function getStudentSubjects(auth) {
+  const student = auth?.student || auth?.serialized || auth;
+  const columns = auth?.columns || [];
+
   let subjects = [];
 
+  /*
+    Use the enrollment subject resolver with the actual
+    enrollment record and its discovered database columns.
+  */
+
   try {
-    const result = await getStudentSubjectsFromEnrollment(student);
+    const result = await getStudentSubjectsFromEnrollment(
+      student,
+      columns
+    );
 
     if (Array.isArray(result)) {
       subjects = result;
@@ -424,18 +474,23 @@ async function getStudentSubjects(student) {
     );
   }
 
+  /*
+    Fallback to subject fields already present on the
+    enrollment record.
+  */
+
   if (!subjects.length) {
     subjects = [
-      ...parseArray(student.subjects),
-      ...parseArray(student.registeredSubjects),
-      ...parseArray(student.registered_subjects),
-      ...parseArray(student.studentSubjects),
-      ...parseArray(student.student_subjects),
-      ...parseArray(student.courseSubjects),
-      ...parseArray(student.course_subjects),
+      ...parseArray(student?.subjects),
+      ...parseArray(student?.registeredSubjects),
+      ...parseArray(student?.registered_subjects),
+      ...parseArray(student?.studentSubjects),
+      ...parseArray(student?.student_subjects),
+      ...parseArray(student?.courseSubjects),
+      ...parseArray(student?.course_subjects),
     ];
 
-    if (student.subject) {
+    if (student?.subject) {
       subjects.push(student.subject);
     }
   }
@@ -444,7 +499,9 @@ async function getStudentSubjects(student) {
     ...new Set(
       subjects
         .map((item) => {
-          if (typeof item === "string") return clean(item);
+          if (typeof item === "string") {
+            return clean(item);
+          }
 
           return clean(
             item?.name ||
@@ -458,10 +515,22 @@ async function getStudentSubjects(student) {
   ];
 }
 
-async function studentCanAccessPresentation(student, presentation) {
-  const studentClass = getStudentClass(student);
+/* =========================================================
+   STUDENT PRESENTATION ACCESS
+========================================================= */
+
+async function studentCanAccessPresentation(auth, presentation) {
+  const studentClass = getStudentClass(auth);
 
   if (!studentClass) {
+    console.error(
+      "Student slide access denied: enrollment class is missing.",
+      {
+        student: auth?.serialized,
+        enrollment: auth?.student,
+      }
+    );
+
     throw Object.assign(
       new Error(
         "Your student class could not be identified from your enrollment record."
@@ -472,19 +541,47 @@ async function studentCanAccessPresentation(student, presentation) {
 
   const classMatches = classesMatch
     ? classesMatch(studentClass, presentation.grade)
-    : normalizeClass(studentClass) === normalizeClass(presentation.grade);
+    : normalizeClass(studentClass) ===
+      normalizeClass(presentation.grade);
 
-  if (!classMatches) return false;
+  if (!classMatches) {
+    console.log("Student slide class mismatch:", {
+      studentClass,
+      presentationClass: presentation.grade,
+    });
 
-  const studentSubjects = await getStudentSubjects(student);
+    return false;
+  }
 
-  if (!studentSubjects.length) return false;
+  const studentSubjects = await getStudentSubjects(auth);
 
-  return studentSubjects.some((subject) =>
+  if (!studentSubjects.length) {
+    console.error(
+      "Student slide access denied: no registered subjects found.",
+      {
+        studentClass,
+        enrollment: auth?.serialized,
+      }
+    );
+
+    return false;
+  }
+
+  const subjectMatches = studentSubjects.some((subject) =>
     subjectsMatch
       ? subjectsMatch(subject, presentation.subject)
-      : normalizeSubject(subject) === normalizeSubject(presentation.subject)
+      : normalizeSubject(subject) ===
+        normalizeSubject(presentation.subject)
   );
+
+  if (!subjectMatches) {
+    console.log("Student slide subject mismatch:", {
+      studentSubjects,
+      presentationSubject: presentation.subject,
+    });
+  }
+
+  return subjectMatches;
 }
 
 /* =========================================================
@@ -880,8 +977,6 @@ router.post("/tutor/slides/:id/unpublish", async (req, res) => {
 /* =========================================================
    TUTOR: DELETE PRESENTATION
    DELETE /tutor/slides/:id
-
-   Also cleans up its lesson associations.
 ========================================================= */
 
 router.delete("/tutor/slides/:id", async (req, res) => {
@@ -945,11 +1040,6 @@ router.delete("/tutor/slides/:id", async (req, res) => {
 /* =========================================================
    TUTOR: ATTACH PRESENTATION TO LESSON
    POST /tutor/lessons/:id/slides
-
-   Expected body:
-   {
-     "presentationId": "SLIDE-..."
-   }
 ========================================================= */
 
 router.post("/tutor/lessons/:id/slides", async (req, res) => {
@@ -977,16 +1067,13 @@ router.post("/tutor/lessons/:id/slides", async (req, res) => {
       });
     }
 
-    // Confirm the lesson belongs to this tutor.
     const lesson = await getTutorLesson(lessonId, reference);
 
-    // Confirm the presentation belongs to this tutor.
     const presentation = await getTutorPresentation(
       presentationId,
       reference
     );
 
-    // Prevent attaching a presentation to an unrelated class or subject.
     const lessonGrade = clean(
       getFirstValue(
         lesson.grade,
@@ -1011,7 +1098,8 @@ router.post("/tutor/lessons/:id/slides", async (req, res) => {
       !(
         classesMatch
           ? classesMatch(lessonGrade, presentation.grade)
-          : normalizeClass(lessonGrade) === normalizeClass(presentation.grade)
+          : normalizeClass(lessonGrade) ===
+            normalizeClass(presentation.grade)
       )
     ) {
       return res.status(400).json({
@@ -1127,8 +1215,8 @@ router.get("/tutor/lessons/:id/slides", async (req, res) => {
    TUTOR: DETACH PRESENTATION FROM LESSON
    DELETE /tutor/lessons/:id/slides/:presentationId
 
-   This removes ONLY the lesson association.
-   It does not delete the original presentation.
+   Removes only the lesson association.
+   The original presentation remains saved.
 ========================================================= */
 
 router.delete(
@@ -1273,7 +1361,10 @@ router.get("/student/slides", async (req, res) => {
     const accessible = [];
 
     for (const row of result.rows) {
-      const allowed = await studentCanAccessPresentation(student, row);
+      const allowed = await studentCanAccessPresentation(
+        student,
+        row
+      );
 
       if (allowed) {
         accessible.push(serializePresentation(row));
@@ -1334,7 +1425,8 @@ router.get("/student/slides/:id", async (req, res) => {
     if (!allowed) {
       return res.status(403).json({
         success: false,
-        message: "You do not have access to this presentation.",
+        message:
+          "You do not have access to this presentation. Check that its class and subject match your student enrollment.",
       });
     }
 
@@ -1359,7 +1451,9 @@ router.get("/student/slides/:id", async (req, res) => {
 router.use((error, req, res, next) => {
   console.error("Academy slide route error:", error);
 
-  if (res.headersSent) return next(error);
+  if (res.headersSent) {
+    return next(error);
+  }
 
   return res.status(error.status || 500).json({
     success: false,

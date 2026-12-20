@@ -908,6 +908,13 @@ const getBearerToken = (req) => {
     req.headers["x-student-token"]
   );
 };
+
+const getJwtSecret = () => {
+  return (
+    process.env.JWT_SECRET?.trim() ||
+    "scholiqen-development-secret"
+  );
+};
 /* =========================================================
    GET LOGGED-IN STUDENT
 ========================================================= */

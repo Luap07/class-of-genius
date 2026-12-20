@@ -1,4 +1,3 @@
-
 import React from "react";
 import {
   BrowserRouter as Router,
@@ -76,6 +75,7 @@ import TutorAssignments from "./pages/tutor/TutorAssignments";
 import TutorAssignmentDetails from "./pages/tutor/TutorAssignmentDetails";
 import TutorAssignmentSubmissions from "./pages/tutor/TutorAssignmentSubmissions";
 import TutorAssignmentSubmissionGrade from "./pages/tutor/TutorAssignmentSubmissionGrade";
+import TutorChallenges from "./pages/tutor/TutorChallenges";
 
 import TutorAttendance from "./pages/tutor/TutorAttendance";
 import TutorLiveClasses from "./pages/tutor/TutorLiveClasses";
@@ -830,20 +830,34 @@ const AnimatedRoutes = () => {
         </Route>
 
         {/* ====================================================
-            STUDENT SLIDE VIEWER
-            IMPORTANT: This is outside the portal layout so that
-            the slide viewer gets the full available screen.
-            It still has student authentication protection.
+            STUDENT LESSON PDF READER
+            Outside portal layout; uses Academy student auth.
         ==================================================== */}
 
-      <Route
-  path="/academy/student/slides/:id"
-  element={
-    <AcademyProtectedRoute>
-      <StudentSlideViewer />
-    </AcademyProtectedRoute>
-  }
-/>
+        <Route
+          path="/academy/student/pdf/:id"
+          element={
+            <AcademyProtectedRoute>
+              <PageWrapper>
+                <PDFReader />
+              </PageWrapper>
+            </AcademyProtectedRoute>
+          }
+        />
+
+        {/* ====================================================
+            STUDENT SLIDE VIEWER
+            Outside portal layout for full available screen.
+        ==================================================== */}
+
+        <Route
+          path="/academy/student/slides/:id"
+          element={
+            <AcademyProtectedRoute>
+              <StudentSlideViewer />
+            </AcademyProtectedRoute>
+          }
+        />
 
         {/* STUDENT LIVE CLASSROOM */}
 
@@ -856,271 +870,297 @@ const AnimatedRoutes = () => {
           }
         />
 
-        {/* ====================================================
-            TUTOR ROUTES
-        ==================================================== */}
+       
+{/* ====================================================
+    TUTOR ROUTES
+==================================================== */}
 
-        <Route
-          path="/academy/tutor"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Tutor Dashboard">
-                <TutorDashboard />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Tutor Dashboard">
+        <TutorDashboard />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/dashboard"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Tutor Dashboard">
-                <TutorDashboard />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/dashboard"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Tutor Dashboard">
+        <TutorDashboard />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/live/:id"
-          element={
-            <TutorProtectedRoute>
-              <TutorLiveClassroom />
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/live/:id"
+  element={
+    <TutorProtectedRoute>
+      <TutorLiveClassroom />
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/materials"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="My Materials">
-                <TutorMaterials />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/materials"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="My Materials">
+        <TutorMaterials />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/classes"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="My Classes">
-                <TutorClasses />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/classes"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="My Classes">
+        <TutorClasses />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/classes/:grade"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout>
-                <TutorClassDetails />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/classes/:grade"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout>
+        <TutorClassDetails />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/tasks/create"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Create Task">
-                <TutorCreateTask />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/tasks/create"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Create Task">
+        <TutorCreateTask />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/tasks"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="My Tasks">
-                <TutorMyTasks />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/tasks"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="My Tasks">
+        <TutorMyTasks />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/tasks/submissions"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Task Submissions">
-                <TutorTaskSubmissions />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/tasks/submissions"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Task Submissions">
+        <TutorTaskSubmissions />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/assignments/create"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Create Assignment">
-                <TutorCreateAssignment />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/assignments/create"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Create Assignment">
+        <TutorCreateAssignment />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/assignments/submissions"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Assignment Submissions">
-                <TutorAssignmentSubmissions />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/assignments/submissions"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Assignment Submissions">
+        <TutorAssignmentSubmissions />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/assignments/grading"
-          element={
-            <Navigate
-              to="/academy/tutor/assignments/submissions"
-              replace
-            />
-          }
-        />
+<Route
+  path="/academy/tutor/assignments/grading"
+  element={
+    <Navigate
+      to="/academy/tutor/assignments/submissions"
+      replace
+    />
+  }
+/>
 
-        <Route
-          path="/academy/tutor/assignments"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="My Assignments">
-                <TutorAssignments />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/assignments"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="My Assignments">
+        <TutorAssignments />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/assignments/:id/submissions"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Assignment Submissions">
-                <TutorAssignmentSubmissions />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/assignments/:id/submissions"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Assignment Submissions">
+        <TutorAssignmentSubmissions />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/assignments/:id/submissions/:submissionId"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Grade Submission">
-                <TutorAssignmentSubmissionGrade />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/assignments/:id/submissions/:submissionId"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Grade Submission">
+        <TutorAssignmentSubmissionGrade />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/assignments/:id"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Assignment">
-                <TutorAssignmentDetails />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/assignments/:id"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Assignment">
+        <TutorAssignmentDetails />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/lessons/create"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Create Lesson">
-                <TutorCreateLesson />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/lessons/create"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Create Lesson">
+        <TutorCreateLesson />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/lessons"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Lesson Plan">
-                <TutorLessonPlan />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/lessons"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Lesson Plan">
+        <TutorLessonPlan />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/messages/students"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Student Messages">
-                <TutorStudentMessages />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/messages/students"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Student Messages">
+        <TutorStudentMessages />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/announcements"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Tutor Announcements">
-                <TutorAnnouncements />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/announcements"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Tutor Announcements">
+        <TutorAnnouncements />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        <Route
-          path="/academy/tutor/task/submissions"
-          element={
-            <Navigate
-              to="/academy/tutor/tasks/submissions"
-              replace
-            />
-          }
-        />
+<Route
+  path="/academy/tutor/task/submissions"
+  element={
+    <Navigate
+      to="/academy/tutor/tasks/submissions"
+      replace
+    />
+  }
+/>
 
-        <Route
-          path="/academy/tutor/profile"
-          element={
-            <TutorProtectedRoute>
-              <TutorProfile />
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/profile"
+  element={
+    <TutorProtectedRoute>
+      <TutorProfile />
+    </TutorProtectedRoute>
+  }
+/>
 
-        {/* TUTOR SLIDES STUDIO */}
+{/* TUTOR SLIDES STUDIO */}
 
-        <Route
-          path="/academy/tutor/teaching-studio/slides"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Slides Studio">
-                <TutorSlides />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/teaching-studio/slides"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Slides Studio">
+        <TutorSlides />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
-        {/* UNKNOWN TUTOR ROUTES */}
+{/* TUTOR CHALLENGES STUDIO */}
 
-        <Route
-          path="/academy/tutor/*"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout>
-                <TutorFallback />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+<Route
+  path="/academy/tutor/teaching-studio/challenges"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Challenge Studio">
+        <TutorChallenges />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
+
+{/* OLD CHALLENGES URL — REDIRECT TO NEW STUDIO */}
+
+<Route
+  path="/academy/tutor/challenges"
+  element={
+    <Navigate
+      to="/academy/tutor/teaching-studio/challenges"
+      replace
+    />
+  }
+/>
+
+{/* UNKNOWN TUTOR ROUTES */}
+
+<Route
+  path="/academy/tutor/*"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout>
+        <TutorFallback />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
 
         {/* ====================================================
             ADMIN
@@ -1369,6 +1409,10 @@ const AnimatedRoutes = () => {
             </ProtectedRoute>
           }
         />
+        <Route
+  path="/academy/tutor/challenges"
+  element={<TutorChallenges />}
+/>
 
         <Route
           path="/lab/about"
@@ -1382,7 +1426,7 @@ const AnimatedRoutes = () => {
         />
 
         {/* ====================================================
-            PDF / VIDEO
+            GENERAL PDF / VIDEO
         ==================================================== */}
 
         <Route

@@ -631,7 +631,7 @@ export default function TutorSlides() {
 
   const attachedPresentationRef = useRef("");
   const hasHandledInitialOpenRef = useRef(false);
-  
+
   const [presentations, setPresentations] = useState(
     readSavedPresentations
   );
@@ -894,22 +894,38 @@ export default function TutorSlides() {
   };
 
   useEffect(() => {
-    if (isLoadingSlides || presentation) return;
+  if (isLoadingSlides || presentation) return;
 
-    if (location.state?.openPresentationId) {
-      const match = presentations.find(
-        (item) => String(item.id) === String(location.state.openPresentationId)
-      );
-      if (match) openPresentation(match);
-      return;
+  // Only process the initial navigation request once.
+  if (hasHandledInitialOpenRef.current) return;
+
+  hasHandledInitialOpenRef.current = true;
+
+  if (location.state?.openPresentationId) {
+    const match = presentations.find(
+      (item) =>
+        String(item.id) ===
+        String(location.state.openPresentationId)
+    );
+
+    if (match) {
+      openPresentation(match);
     }
 
-    if (!lessonContext?.id) return;
-    if (attachedPresentationRef.current === `new:${lessonContext.id}`) return;
+    return;
+  }
 
+  if (lessonContext?.id) {
     attachedPresentationRef.current = `new:${lessonContext.id}`;
     openNewPresentation();
-  }, [lessonContext?.id, isLoadingSlides, presentation, presentations, location.state?.openPresentationId]);
+  }
+}, [
+  isLoadingSlides,
+  presentation,
+  presentations,
+  location.state?.openPresentationId,
+  lessonContext?.id,
+]);
 
   /* ============================================================
      SAVE PRESENTATION TO BACKEND

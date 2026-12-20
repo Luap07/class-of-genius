@@ -32,6 +32,7 @@ import tutorAssignmentsRouter from "./routes/academyTutorAssignments.js";
 // ACADEMY ROUTES
 // ============================================================
 
+import academyChallengeRoutes from "./routes/academyChallengeRoutes.js";
 import academySlidePresentationsRoutes from "./routes/academySlidePresentations.js";
 import academyTaskManagementRoutes from "./routes/academyTaskManagementRoutes.js";
 import academyTaskSubmissionRoutes from "./routes/academyTaskSubmissionRoutes.js";
@@ -1634,6 +1635,11 @@ app.use(
     extended: true,
     limit: "25mb",
   })
+);
+
+app.use(
+  "/api/academy",
+  academyChallengeRoutes
 );
 
 // ============================================================

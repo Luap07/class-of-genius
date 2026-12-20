@@ -7,7 +7,12 @@ import React, {
   useState,
 } from "react";
 
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  useNavigate,
+  useParams,
+  useLocation,
+} from "react-router-dom";
+
 import { motion } from "framer-motion";
 
 import {
@@ -18,9 +23,18 @@ import {
   AlertCircle,
 } from "lucide-react";
 
+import * as pdfjsLib from "pdfjs-dist";
+import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
 import SlideCanvas from "../../components/student/slides/SlideCanvas";
 import SlideThumbnails from "../../components/student/slides/SlideThumbnails";
 import SlideControls from "../../components/student/slides/SlideControls";
+
+/* =========================================================
+   PDF.JS WORKER
+========================================================= */
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
 /* =========================================================
    API CONFIGURATION
@@ -40,6 +54,14 @@ const clean = (value) =>
     ? ""
     : String(value).trim();
 
+const firstValue = (...values) =>
+  values.find(
+    (value) =>
+      value !== undefined &&
+      value !== null &&
+      String(value).trim() !== ""
+  ) || "";
+
 /* =========================================================
    STUDENT INFORMATION
 ========================================================= */
@@ -53,20 +75,15 @@ const readStudent = () => {
   }
 };
 
-const getStudentClass = () => {
-  const student = readStudent();
+/* =========================================================
+   RESOURCE IDENTIFICATION
+========================================================= */
 
-  return clean(
-    student.class ||
-      student.grade ||
-      student.currentClass ||
-      student.current_class ||
-      student.studentClass ||
-      student.student_class ||
-      student.gradeLevel ||
-      student.grade_level
-  );
-};
+const isPowerPointResource = (id) =>
+  /^resource-/i.test(clean(id));
+
+const getPowerPointResourceId = (id) =>
+  clean(id).replace(/^resource-/i, "");
 
 /* =========================================================
    PRESENTATION HELPERS
@@ -74,36 +91,55 @@ const getStudentClass = () => {
 
 const getResourceId = (resource) =>
   clean(
-    resource?.id ||
-      resource?.presentationId ||
-      resource?.presentation_id ||
-      resource?.resourceId ||
-      resource?.resource_id ||
-      resource?.lessonId ||
+    firstValue(
+      resource?.id,
+      resource?.presentationId,
+      resource?.presentation_id,
+      resource?.resourceId,
+      resource?.resource_id,
+      resource?.lessonId,
       resource?.lesson_id
+    )
   );
 
 const getResourceTitle = (resource) =>
   clean(
-    resource?.title ||
-      resource?.name ||
-      resource?.presentationTitle ||
-      resource?.presentation_title ||
-      resource?.lessonTitle ||
-      resource?.lesson_title ||
-      resource?.topic ||
-      "Presentation"
+    firstValue(
+      resource?.topic,
+      resource?.lessonTitle,
+      resource?.lesson_title,
+      resource?.presentationTitle,
+      resource?.presentation_title,
+      resource?.title,
+      resource?.name,
+      resource?.file_name,
+      resource?.fileName,
+      "Lesson"
+    )
   );
 
-/*
-  Handles different response structures from the backend.
+const getResourceSubject = (resource) =>
+  clean(
+    firstValue(
+      resource?.subject,
+      resource?.subjectName,
+      resource?.subject_name,
+      resource?.lessonSubject,
+      resource?.lesson_subject
+    )
+  );
 
-  Supported examples:
-  { presentation: {...} }
-  { data: { presentation: {...} } }
-  { success: true, data: {...} }
-  { id: 1, title: "...", slides: [...] }
-*/
+const getResourceGrade = (resource) =>
+  clean(
+    firstValue(
+      resource?.grade,
+      resource?.className,
+      resource?.class_name,
+      resource?.class,
+      resource?.schoolLevel,
+      resource?.school_level
+    )
+  );
 
 const unwrapPresentation = (payload) => {
   if (!payload || typeof payload !== "object") {
@@ -216,6 +252,7 @@ const getSlides = (resource) => {
 
   return [];
 };
+
 /* =========================================================
    IMAGE AND ASSET URL RESOLUTION
 ========================================================= */
@@ -306,11 +343,12 @@ const getStudentHeaders = () => {
   };
 };
 
-const requestJson = async (url) => {
+const requestJson = async (url, signal) => {
   const response = await fetch(url, {
     method: "GET",
     credentials: "include",
     headers: getStudentHeaders(),
+    signal,
   });
 
   const data = await response.json().catch(() => ({}));
@@ -322,48 +360,439 @@ const requestJson = async (url) => {
 };
 
 /* =========================================================
+   POWERPOINT PDF ERROR HANDLING
+========================================================= */
+
+const getPdfResponseError = async (response) => {
+  try {
+    const contentType =
+      response.headers.get("content-type") || "";
+
+    if (contentType.includes("application/json")) {
+      const data = await response.json();
+
+      return (
+        data?.message ||
+        data?.error ||
+        "The PowerPoint could not be converted."
+      );
+    }
+
+    const text = await response.text();
+
+    if (text) {
+      try {
+        const data = JSON.parse(text);
+
+        return (
+          data?.message ||
+          data?.error ||
+          "The PowerPoint could not be converted."
+        );
+      } catch {
+        return text.slice(0, 500);
+      }
+    }
+  } catch {
+    // Use default error.
+  }
+
+  return `Unable to prepare this PowerPoint (${response.status}).`;
+};
+
+/* =========================================================
+   POWERPOINT PDF TO IMAGE SLIDES
+========================================================= */
+
+const convertPdfToSlides = async (
+  pdfBuffer,
+  onProgress,
+  isCancelled
+) => {
+  let loadingTask = null;
+
+  try {
+    loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(pdfBuffer),
+    });
+
+    const pdfDocument = await loadingTask.promise;
+
+    if (isCancelled()) {
+      return [];
+    }
+
+    const totalPages = pdfDocument.numPages;
+
+    if (!totalPages) {
+      throw new Error(
+        "This PowerPoint does not contain any readable slides."
+      );
+    }
+
+    const renderedSlides = [];
+
+    for (
+      let pageNumber = 1;
+      pageNumber <= totalPages;
+      pageNumber += 1
+    ) {
+      if (isCancelled()) {
+        return [];
+      }
+
+      const page = await pdfDocument.getPage(pageNumber);
+
+      const viewport = page.getViewport({
+        scale: 1.6,
+      });
+
+      const canvas = document.createElement("canvas");
+
+      const context = canvas.getContext("2d", {
+        alpha: false,
+      });
+
+      if (!context) {
+        throw new Error(
+          "Your browser could not prepare the presentation canvas."
+        );
+      }
+
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+
+      const renderTask = page.render({
+        canvasContext: context,
+        viewport,
+        background: "#ffffff",
+      });
+
+      await renderTask.promise;
+
+      if (isCancelled()) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return [];
+      }
+
+      const imageUrl = canvas.toDataURL("image/png");
+
+      renderedSlides.push({
+        id: `powerpoint-slide-${pageNumber}`,
+        imageUrl,
+        background: "#ffffff",
+        isPowerPointPage: true,
+      });
+
+      canvas.width = 0;
+      canvas.height = 0;
+
+      page.cleanup?.();
+
+      if (onProgress) {
+        onProgress({
+          current: pageNumber,
+          total: totalPages,
+        });
+      }
+    }
+
+    return renderedSlides;
+  } finally {
+    // PDF.js versions differ; destroy the loading task safely.
+    try {
+      if (
+        loadingTask &&
+        typeof loadingTask.destroy === "function"
+      ) {
+        await loadingTask.destroy();
+      }
+    } catch (cleanupError) {
+      console.warn(
+        "PDF.js cleanup warning:",
+        cleanupError
+      );
+    }
+  }
+};
+
+/* =========================================================
    MAIN STUDENT SLIDE VIEWER
 ========================================================= */
 
 export default function StudentSlideViewer() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+
   const viewerRef = useRef(null);
 
-  const [resource, setResource] = useState(null);
+  // Resource passed from StudentLessons when opening a file.
+  const routeResource = location.state?.resource || null;
+
+  const [resource, setResource] = useState(
+    routeResource
+  );
+
   const [slides, setSlides] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [conversionProgress, setConversionProgress] =
+    useState(null);
 
-  const [showThumbnails, setShowThumbnails] = useState(true);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showThumbnails, setShowThumbnails] =
+    useState(false);
+
+  const [isFullscreen, setIsFullscreen] =
+    useState(false);
 
   const currentSlide = slides[currentIndex];
+
+  const isPowerPoint = isPowerPointResource(id);
 
   const title = useMemo(
     () => getResourceTitle(resource),
     [resource]
   );
 
+  const subject = useMemo(
+    () => getResourceSubject(resource),
+    [resource]
+  );
+
+  const grade = useMemo(
+    () => getResourceGrade(resource),
+    [resource]
+  );
+
+  const slideCount = slides.length;
+
   /* =====================================================
-     LOAD PUBLISHED PRESENTATION FROM TUTOR SLIDES
+     LOAD NATIVE PRESENTATION OR POWERPOINT RESOURCE
   ===================================================== */
 
   useEffect(() => {
+    const controller = new AbortController();
+
     let cancelled = false;
+
+    const isCancelled = () =>
+      cancelled || controller.signal.aborted;
+
+    /* ===================================================
+       LOAD POWERPOINT
+    =================================================== */
+
+    const loadPowerPoint = async () => {
+      const resourceId = getPowerPointResourceId(id);
+
+      if (!resourceId) {
+        throw new Error(
+          "The PowerPoint resource ID is missing."
+        );
+      }
+
+      setConversionProgress({
+        current: 0,
+        total: 0,
+      });
+
+      const url =
+        `${API_URL}/api/academy/student/lesson-resources/` +
+        `${encodeURIComponent(resourceId)}/powerpoint-pdf`;
+
+      const response = await fetch(url, {
+        method: "GET",
+        credentials: "include",
+        headers: {
+          ...getStudentHeaders(),
+          Accept: "application/pdf, application/json",
+        },
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await getPdfResponseError(response)
+        );
+      }
+
+      const contentType =
+        response.headers.get("content-type") || "";
+
+      if (
+        !contentType.includes("application/pdf") &&
+        !contentType.includes("application/octet-stream")
+      ) {
+        throw new Error(
+          "The server did not return a valid PowerPoint preview. Please check the backend conversion endpoint."
+        );
+      }
+
+      const pdfBuffer = await response.arrayBuffer();
+
+      if (isCancelled()) return;
+
+      if (!pdfBuffer.byteLength) {
+        throw new Error(
+          "The converted PowerPoint file is empty."
+        );
+      }
+
+      const renderedSlides = await convertPdfToSlides(
+        pdfBuffer,
+        (progress) => {
+          if (!isCancelled()) {
+            setConversionProgress(progress);
+          }
+        },
+        isCancelled
+      );
+
+      if (isCancelled()) return;
+
+      if (!renderedSlides.length) {
+        throw new Error(
+          "No slides could be extracted from this PowerPoint."
+        );
+      }
+
+      // Preserve the real lesson details passed from StudentLessons.
+      const actualResource = {
+        ...(routeResource || {}),
+        id: resourceId,
+
+        title: firstValue(
+          routeResource?.topic,
+          routeResource?.lesson_title,
+          routeResource?.lessonTitle,
+          routeResource?.title,
+          routeResource?.file_name,
+          routeResource?.fileName,
+          "Lesson"
+        ),
+
+        topic: firstValue(
+          routeResource?.topic,
+          routeResource?.lesson_title,
+          routeResource?.lessonTitle
+        ),
+
+        subject: getResourceSubject(routeResource),
+        grade: getResourceGrade(routeResource),
+
+        resource_type: "slides",
+        theme: routeResource?.theme || "blue",
+      };
+
+      setResource(actualResource);
+      setSlides(renderedSlides);
+      setCurrentIndex(0);
+    };
+
+    /* ===================================================
+       LOAD NATIVE SCHOLIQEN PRESENTATION
+    =================================================== */
+
+    const loadNativePresentation = async () => {
+      const presentationUrl =
+        `${API_URL}/api/academy/student/slides/` +
+        encodeURIComponent(id);
+
+      let selectedResource = null;
+      let detailError = "";
+
+      const detailResult = await requestJson(
+        presentationUrl,
+        controller.signal
+      );
+
+      if (detailResult.response.ok) {
+        selectedResource = unwrapPresentation(
+          detailResult.data
+        );
+      } else {
+        detailError =
+          detailResult.data?.message ||
+          detailResult.data?.error ||
+          `Unable to load presentation (${detailResult.response.status}).`;
+      }
+
+      if (isCancelled()) return;
+
+      if (!selectedResource) {
+        const listResult = await requestJson(
+          `${API_URL}/api/academy/student/slides`,
+          controller.signal
+        );
+
+        if (!listResult.response.ok) {
+          throw new Error(
+            detailError ||
+              listResult.data?.message ||
+              listResult.data?.error ||
+              "Unable to load your published presentations."
+          );
+        }
+
+        const presentations = getPresentationList(
+          listResult.data
+        );
+
+        selectedResource = presentations.find(
+          (item) => getResourceId(item) === clean(id)
+        );
+      }
+
+      if (isCancelled()) return;
+
+      if (!selectedResource) {
+        throw new Error(
+          detailError ||
+            "This presentation could not be found. Make sure your tutor has published it and that it belongs to your class."
+        );
+      }
+
+      const presentationSlides = getSlides(
+        selectedResource
+      );
+
+      if (!presentationSlides.length) {
+        throw new Error(
+          "The presentation was found, but it does not contain any slides. Please ask your tutor to check the presentation."
+        );
+      }
+
+      setResource(selectedResource);
+
+      setSlides(
+        presentationSlides.map(resolveSlideAssets)
+      );
+
+      setCurrentIndex(0);
+    };
+
+    /* ===================================================
+       MAIN LOADER
+    =================================================== */
 
     const loadPresentation = async () => {
       setLoading(true);
       setError("");
-
-      setResource(null);
       setSlides([]);
       setCurrentIndex(0);
+      setConversionProgress(null);
 
       try {
-        const token = localStorage.getItem(AUTH_TOKEN_KEY);
+        const token = localStorage.getItem(
+          AUTH_TOKEN_KEY
+        );
 
         if (!token) {
           throw new Error(
@@ -377,108 +806,30 @@ export default function StudentSlideViewer() {
           );
         }
 
-        /*
-          IMPORTANT:
-
-          This endpoint loads the actual presentation
-          created and published by the tutor.
-
-          It does not depend on the general resources table.
-        */
-
-        const presentationUrl =
-          `${API_URL}/api/academy/student/slides/${encodeURIComponent(id)}`;
-
-        let selectedResource = null;
-        let detailError = "";
-
-        const detailResult = await requestJson(presentationUrl);
-
-        if (detailResult.response.ok) {
-          selectedResource = unwrapPresentation(
-            detailResult.data
-          );
+        if (isPowerPointResource(id)) {
+          await loadPowerPoint();
         } else {
-          detailError =
-            detailResult.data?.message ||
-            detailResult.data?.error ||
-            `Unable to load presentation (${detailResult.response.status}).`;
+          await loadNativePresentation();
         }
-
-        /*
-          Fallback:
-
-          If the individual presentation endpoint does not
-          return a presentation, check the published list.
-        */
-
-        if (!selectedResource) {
-          const listResult = await requestJson(
-            `${API_URL}/api/academy/student/slides`
-          );
-
-          if (!listResult.response.ok) {
-            throw new Error(
-              detailError ||
-                listResult.data?.message ||
-                listResult.data?.error ||
-                "Unable to load your published presentations."
-            );
-          }
-
-          const presentations = getPresentationList(
-            listResult.data
-          );
-
-          selectedResource = presentations.find(
-            (item) => getResourceId(item) === clean(id)
-          );
-        }
-
-        if (!selectedResource) {
-          throw new Error(
-            "This presentation could not be found. Make sure your tutor has published it and that it belongs to your class."
-          );
-        }
-
-        /*
-          Confirm that the returned presentation contains
-          actual slide data.
-        */
-
-        const presentationSlides = getSlides(
-          selectedResource
-        );
-
-        if (!presentationSlides.length) {
-          throw new Error(
-            "The presentation was found, but it does not contain any slides. Please ask your tutor to check and publish the presentation again."
-          );
-        }
-
-        if (cancelled) return;
-
-        setResource(selectedResource);
-
-        setSlides(
-          presentationSlides.map(resolveSlideAssets)
-        );
-
-        setCurrentIndex(0);
       } catch (err) {
+        if (
+          err?.name === "AbortError" ||
+          isCancelled()
+        ) {
+          return;
+        }
+
         console.error(
           "Student presentation loading error:",
           err
         );
 
-        if (!cancelled) {
-          setError(
-            err?.message ||
-              "Something went wrong while opening the presentation."
-          );
-        }
+        setError(
+          err?.message ||
+            "Something went wrong while opening the presentation."
+        );
       } finally {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setLoading(false);
         }
       }
@@ -488,6 +839,7 @@ export default function StudentSlideViewer() {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [id]);
 
@@ -503,34 +855,45 @@ export default function StudentSlideViewer() {
 
   const goNext = useCallback(() => {
     setCurrentIndex((index) =>
-      Math.min(slides.length - 1, index + 1)
+      Math.min(slideCount - 1, index + 1)
     );
-  }, [slides.length]);
+  }, [slideCount]);
 
   /* =====================================================
      FULLSCREEN
   ===================================================== */
 
-  const toggleFullscreen = async () => {
+  const toggleFullscreen = useCallback(async () => {
     try {
       if (!document.fullscreenElement) {
-        await viewerRef.current?.requestFullscreen?.();
+        const viewer = viewerRef.current;
+
+        if (!viewer) return;
+
+        if (viewer.requestFullscreen) {
+          await viewer.requestFullscreen();
+        } else if (viewer.webkitRequestFullscreen) {
+          viewer.webkitRequestFullscreen();
+        }
       } else {
-        await document.exitFullscreen?.();
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
       }
     } catch (err) {
-      console.error(
-        "Fullscreen could not be changed:",
-        err
-      );
+      console.error("Fullscreen error:", err);
     }
-  };
+  }, []);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(
-        Boolean(document.fullscreenElement)
-      );
+      const active =
+        document.fullscreenElement === viewerRef.current ||
+        document.webkitFullscreenElement === viewerRef.current;
+
+      setIsFullscreen(Boolean(active));
     };
 
     document.addEventListener(
@@ -538,9 +901,19 @@ export default function StudentSlideViewer() {
       handleFullscreenChange
     );
 
+    document.addEventListener(
+      "webkitfullscreenchange",
+      handleFullscreenChange
+    );
+
     return () => {
       document.removeEventListener(
         "fullscreenchange",
+        handleFullscreenChange
+      );
+
+      document.removeEventListener(
+        "webkitfullscreenchange",
         handleFullscreenChange
       );
     };
@@ -554,7 +927,8 @@ export default function StudentSlideViewer() {
     const handleKeyDown = (event) => {
       if (
         event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement
+        event.target instanceof HTMLTextAreaElement ||
+        event.target?.isContentEditable
       ) {
         return;
       }
@@ -577,16 +951,17 @@ export default function StudentSlideViewer() {
 
       if (
         event.key === "Escape" &&
-        document.fullscreenElement
+        (
+          document.fullscreenElement ||
+          document.webkitFullscreenElement
+        )
       ) {
         document.exitFullscreen?.();
+        document.webkitExitFullscreen?.();
       }
     };
 
-    window.addEventListener(
-      "keydown",
-      handleKeyDown
-    );
+    window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.removeEventListener(
@@ -597,18 +972,33 @@ export default function StudentSlideViewer() {
   }, [goNext, goPrevious]);
 
   /* =====================================================
+     PRESENTATION HEADER
+  ===================================================== */
+
+  const displayTitle =
+    title && title !== "Lesson"
+      ? title
+      : "Lesson";
+
+  /* =====================================================
      USER INTERFACE
   ===================================================== */
 
   return (
-    <div className="min-h-screen bg-[#eef3f9] px-4 py-5 md:px-7 md:py-7">
-      <div className="mx-auto max-w-[1500px]">
+    <div
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-[99999] h-[100dvh] w-screen overflow-hidden bg-[#142238]"
+          : "min-h-screen bg-[#eef3f9] px-4 py-5 md:px-7 md:py-7"
+      }
+    >
+      {/* =================================================
+          NORMAL HEADER
+      ================================================= */}
 
-        {/* HEADER */}
-
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      {!isFullscreen && (
+        <header className="mx-auto mb-6 flex max-w-[1500px] flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
-
             <button
               type="button"
               onClick={() => navigate(-1)}
@@ -624,14 +1014,20 @@ export default function StudentSlideViewer() {
 
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-700">
-                Student Learning
+                {subject || "Student Learning"}
               </p>
 
               <h1 className="truncate text-lg font-extrabold text-slate-900 md:text-xl">
                 {loading
-                  ? "Opening presentation..."
-                  : title}
+                  ? "Preparing lesson..."
+                  : displayTitle}
               </h1>
+
+              {grade && (
+                <p className="mt-0.5 text-xs font-medium text-slate-500">
+                  {grade}
+                </p>
+              )}
             </div>
           </div>
 
@@ -642,36 +1038,78 @@ export default function StudentSlideViewer() {
             />
 
             <span>
-              {slides.length}{" "}
-              {slides.length === 1 ? "slide" : "slides"}
+              {slideCount}{" "}
+              {slideCount === 1 ? "slide" : "slides"}
             </span>
           </div>
         </header>
+      )}
 
-        {/* LOADING STATE */}
+      {/* =================================================
+          CONTENT
+      ================================================= */}
+
+      <div
+        className={
+          isFullscreen
+            ? "h-full w-full"
+            : "mx-auto max-w-[1500px]"
+        }
+      >
+        {/* =================================================
+            LOADING
+        ================================================= */}
 
         {loading ? (
-          <div className="flex min-h-[60vh] flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white">
+          <div className="flex min-h-[60vh] flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white px-6 text-center">
             <LoaderCircle
               className="mb-4 animate-spin text-cyan-600"
               size={38}
             />
 
             <p className="font-semibold text-slate-700">
-              Loading your presentation...
+              Preparing your lesson...
             </p>
 
             <p className="mt-1 text-sm text-slate-400">
-              Preparing your lesson slides
+              {isPowerPoint
+                ? "Converting your presentation into readable slides"
+                : "Loading your lesson slides"}
             </p>
+
+            {isPowerPoint &&
+              conversionProgress?.total > 0 && (
+                <div className="mt-6 w-full max-w-sm">
+                  <div className="mb-2 flex justify-between text-xs font-semibold text-slate-500">
+                    <span>Rendering slides</span>
+
+                    <span>
+                      {conversionProgress.current} /{" "}
+                      {conversionProgress.total}
+                    </span>
+                  </div>
+
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-cyan-600 transition-all duration-300"
+                      style={{
+                        width: `${
+                          (conversionProgress.current /
+                            conversionProgress.total) *
+                          100
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
           </div>
-
         ) : error ? (
-
-          /* ERROR STATE */
+          /* =================================================
+             ERROR
+          ================================================= */
 
           <div className="flex min-h-[55vh] flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white px-6 text-center shadow-sm">
-
             <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
               <AlertCircle size={30} />
             </div>
@@ -692,55 +1130,111 @@ export default function StudentSlideViewer() {
               Back to lessons
             </button>
           </div>
-
         ) : (
+          /* =================================================
+             PRESENTATION WORKSPACE
+          ================================================= */
 
-          /* PRESENTATION VIEWER */
-
-          <motion.div
-            ref={viewerRef}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`space-y-5 ${
+          <div
+            className={
               isFullscreen
-                ? "flex min-h-screen flex-col justify-center bg-[#e8edf4] p-4"
-                : ""
-            }`}
+                ? "h-full w-full"
+                : "space-y-5"
+            }
           >
-
-            {/* CURRENT SLIDE */}
-
-            <div className="rounded-3xl border border-slate-200 bg-[#dce4ee] p-2 shadow-inner md:p-5">
-              <SlideCanvas
-                slide={currentSlide}
-                slideNumber={currentIndex + 1}
-                totalSlides={slides.length}
-              />
-            </div>
-
-            {/* SLIDE CONTROLS */}
-
-            <SlideControls
-              currentIndex={currentIndex}
-              totalSlides={slides.length}
-              onPrevious={goPrevious}
-              onNext={goNext}
-              onFullscreen={toggleFullscreen}
-              isFullscreen={isFullscreen}
-              showThumbnails={showThumbnails}
-              onToggleThumbnails={() =>
-                setShowThumbnails((visible) => !visible)
+            <motion.div
+              ref={viewerRef}
+              initial={
+                isFullscreen
+                  ? false
+                  : { opacity: 0, y: 12 }
               }
-            />
+              animate={{ opacity: 1, y: 0 }}
+              className={
+                isFullscreen
+                  ? "relative flex h-full w-full flex-col overflow-hidden bg-transparent"
+                  : "relative flex flex-col gap-5"
+              }
+            >
+              {/* =================================================
+                  FULLSCREEN LESSON INFORMATION
+              ================================================= */}
 
-            {/* SLIDE THUMBNAILS */}
+              {isFullscreen && (
+                <div className="pointer-events-none absolute left-4 top-4 z-30 max-w-[min(420px,75vw)] rounded-xl border border-white/15 bg-slate-950/65 px-4 py-3 text-white shadow-lg backdrop-blur-md md:left-7 md:top-6">
+                  {subject && (
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300 md:text-xs">
+                      {subject}
+                    </p>
+                  )}
 
-            {showThumbnails && (
+                  <h2 className="mt-1 truncate text-base font-extrabold md:text-xl">
+                    {displayTitle}
+                  </h2>
+
+                  {grade && (
+                    <p className="mt-1 text-xs font-medium text-slate-300">
+                      {grade}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* =================================================
+                  SLIDE AREA
+              ================================================= */}
+
+              <div
+                className={
+                  isFullscreen
+                    ? "flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-transparent p-0"
+                    : "flex min-h-[300px] items-center justify-center rounded-3xl border border-slate-200 bg-[#dce4ee] p-2 shadow-inner md:min-h-[500px] md:p-5"
+                }
+              >
+                <SlideCanvas
+                  slide={currentSlide}
+                  slideNumber={currentIndex + 1}
+                  totalSlides={slideCount}
+                  isFullscreen={isFullscreen}
+                  theme={resource?.theme || "blue"}
+                />
+              </div>
+
+              {/* =================================================
+                  PRESENTATION CONTROLS
+              ================================================= */}
+
+              <div
+                className={
+                  isFullscreen
+                    ? "absolute bottom-0 left-0 right-0 z-50 px-3 pb-3 pt-8 md:px-6 md:pb-5"
+                    : "relative"
+                }
+              >
+                <SlideControls
+                  currentIndex={currentIndex}
+                  totalSlides={slideCount}
+                  onPrevious={goPrevious}
+                  onNext={goNext}
+                  onFullscreen={toggleFullscreen}
+                  isFullscreen={isFullscreen}
+                  showThumbnails={showThumbnails}
+                  onToggleThumbnails={() =>
+                    setShowThumbnails((visible) => !visible)
+                  }
+                />
+              </div>
+            </motion.div>
+
+            {/* =================================================
+                THUMBNAILS
+            ================================================= */}
+
+            {!isFullscreen && showThumbnails && (
               <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-extrabold text-slate-800">
-                    Presentation slides
+                    Lesson slides
                   </h2>
 
                   <span className="text-xs font-medium text-slate-400">
@@ -756,14 +1250,13 @@ export default function StudentSlideViewer() {
               </section>
             )}
 
-            <p className="text-center text-xs text-slate-500">
-              Tip: Use the left and right arrow keys on your keyboard to move
-              between slides.
-            </p>
-
-          </motion.div>
+            {!isFullscreen && (
+              <p className="text-center text-xs text-slate-500">
+                Use the left and right arrow keys to move between slides. Select fullscreen for a larger presentation.
+              </p>
+            )}
+          </div>
         )}
-
       </div>
     </div>
   );

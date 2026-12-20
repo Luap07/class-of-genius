@@ -56,6 +56,9 @@ const USER_KEY = "scholiqen_academy_user";
 const SLIDES_STUDIO_ROUTE =
   "/academy/tutor/teaching-studio/slides";
 
+const CHALLENGES_STUDIO_ROUTE =
+  "/academy/tutor/teaching-studio/challenges";
+
 const RESOURCE_CATEGORIES = [
   {
     id: "slides",
@@ -163,7 +166,7 @@ const FILE_ACCEPT =
   ".pdf,.ppt,.pptx,.doc,.docx,.jpg,.jpeg,.png,.webp,.gif,.mp4,.webm,.mov";
 
 /* =========================================================
-   STORAGE HELPERS
+   STORAGE AND AUTHENTICATION
 ========================================================= */
 
 const getStoredJson = (key) => {
@@ -183,26 +186,34 @@ const getAcademyUser = () => {
     getStoredJson("scholiqen_user"),
   ];
 
-  return candidates.find(Boolean) || {};
+  const storedUser = candidates.find(Boolean) || {};
+
+  return (
+    storedUser.user?.user ||
+    storedUser.user ||
+    storedUser.data?.user ||
+    storedUser.data ||
+    storedUser
+  );
 };
 
 const getTutorReference = () => {
   const user = getAcademyUser();
 
   const candidates = [
-    user.tutorReference,
-    user.tutor_reference,
-    user.academyTutorReference,
-    user.academy_tutor_reference,
-    user.userReference,
-    user.user_reference,
-    user.reference,
-    user.tutor?.reference,
-    user.tutor?.tutorReference,
-    user.tutor?.tutor_reference,
-    user.academyTutor?.reference,
-    user.user?.reference,
-    user.data?.reference,
+    user?.tutorReference,
+    user?.tutor_reference,
+    user?.academyTutorReference,
+    user?.academy_tutor_reference,
+    user?.userReference,
+    user?.user_reference,
+    user?.reference,
+    user?.tutor?.reference,
+    user?.tutor?.tutorReference,
+    user?.tutor?.tutor_reference,
+    user?.academyTutor?.reference,
+    user?.user?.reference,
+    user?.data?.reference,
     localStorage.getItem("tutorReference"),
     localStorage.getItem("tutor_reference"),
   ];
@@ -212,7 +223,7 @@ const getTutorReference = () => {
       (value) =>
         typeof value === "string" &&
         value.trim().startsWith("SQA-")
-    ) || ""
+    )?.trim() || ""
   );
 };
 
@@ -229,8 +240,12 @@ const getAuthHeaders = (extra = {}) => {
   const reference = getTutorReference();
 
   return {
-...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(reference ? { "x-tutor-reference": reference } : {}),
+    ...(token
+      ? { Authorization: `Bearer ${token}` }
+      : {}),
+    ...(reference
+      ? { "x-tutor-reference": reference }
+      : {}),
     ...extra,
   };
 };
@@ -252,7 +267,10 @@ const getLessonTitle = (lesson) =>
   ) || "Untitled lesson";
 
 const getLessonSubject = (lesson) =>
-  clean(lesson?.subject || lesson?.subject_name) || "General";
+  clean(
+    lesson?.subject ||
+    lesson?.subject_name
+  ) || "General";
 
 const getClassName = (lesson) =>
   clean(
@@ -263,7 +281,8 @@ const getClassName = (lesson) =>
   ) || "Unassigned class";
 
 const getDescription = (lesson) =>
-  clean(lesson?.description) || "No lesson description added yet.";
+  clean(lesson?.description) ||
+  "No lesson description added yet.";
 
 const getLessonStatus = (lesson) =>
   clean(lesson?.status).toLowerCase() || "draft";
@@ -306,7 +325,6 @@ const normalizeResourceType = (value) => {
     revision_questions: "questions",
     question: "questions",
     video: "videos",
-    games: "games",
     challenge: "challenges",
     assignment: "assignments",
     document: "documents",
@@ -317,7 +335,41 @@ const normalizeResourceType = (value) => {
   return aliases[type] || type;
 };
 
+const getPresentationId = (resource) => {
+  const value =
+    resource?.presentation_id ||
+    resource?.presentationId ||
+    resource?.slide_presentation_id ||
+    resource?.slidePresentationId ||
+    resource?.presentation?.id ||
+    resource?.slides_presentation?.id ||
+    resource?.metadata?.presentation_id;
+
+  return value === undefined || value === null
+    ? ""
+    : String(value);
+};
+
+const isNativeSlidePresentation = (resource) => {
+  if (!resource) return false;
+
+  const id = clean(resource.id);
+
+  return (
+    resource.is_slide_presentation === true ||
+    resource.isSlidePresentation === true ||
+    Boolean(getPresentationId(resource)) ||
+    id.startsWith("presentation:")
+  );
+};
+
 const getResourceCategory = (resource) => {
+  if (isNativeSlidePresentation(resource)) {
+    return RESOURCE_CATEGORIES.find(
+      (category) => category.id === "slides"
+    );
+  }
+
   const type = normalizeResourceType(
     resource?.resource_type ||
     resource?.resourceType ||
@@ -334,19 +386,26 @@ const getResourceCategory = (resource) => {
   const fileName = clean(
     resource?.file_name ||
     resource?.filename ||
-    resource?.original_name
+    resource?.original_name ||
+    resource?.title
   ).toLowerCase();
 
   if (fileName.endsWith(".pdf")) {
-    return RESOURCE_CATEGORIES.find((item) => item.id === "pdf");
+    return RESOURCE_CATEGORIES.find(
+      (item) => item.id === "pdf"
+    );
   }
 
   if (/\.(ppt|pptx)$/.test(fileName)) {
-    return RESOURCE_CATEGORIES.find((item) => item.id === "slides");
+    return RESOURCE_CATEGORIES.find(
+      (item) => item.id === "slides"
+    );
   }
 
   if (/\.(mp4|webm|mov)$/.test(fileName)) {
-    return RESOURCE_CATEGORIES.find((item) => item.id === "videos");
+    return RESOURCE_CATEGORIES.find(
+      (item) => item.id === "videos"
+    );
   }
 
   return RESOURCE_CATEGORIES.find(
@@ -359,6 +418,7 @@ const getResourceName = (resource) =>
     resource?.title ||
     resource?.file_name ||
     resource?.filename ||
+    resource?.original_name ||
     resource?.name
   ) || "Untitled material";
 
@@ -396,8 +456,10 @@ const getResourceContent = (resource) => {
     resource?.details,
   ];
 
-  const value = candidates.find((item) =>
-    typeof item === "string" && item.trim()
+  const value = candidates.find(
+    (item) =>
+      typeof item === "string" &&
+      item.trim()
   );
 
   if (value) return value.trim();
@@ -405,28 +467,27 @@ const getResourceContent = (resource) => {
   if (Array.isArray(resource?.questions)) {
     return resource.questions
       .map((item, index) => {
-        const question = clean(item?.question || item?.text || item);
-        const answer = clean(item?.answer || item?.correct_answer);
-        return `${index + 1}. ${question}${answer ? `\nAnswer: ${answer}` : ""}`;
+        const question = clean(
+          item?.question ||
+          item?.text ||
+          item
+        );
+
+        const answer = clean(
+          item?.answer ||
+          item?.correct_answer
+        );
+
+        return (
+          `${index + 1}. ${question}` +
+          (answer ? `\nAnswer: ${answer}` : "")
+        );
       })
       .filter(Boolean)
       .join("\n\n");
   }
 
   return "";
-};
-
-const getPresentationId = (resource) => {
-  const value =
-    resource?.presentation_id ||
-    resource?.presentationId ||
-    resource?.slide_presentation_id ||
-    resource?.slidePresentationId ||
-    resource?.presentation?.id ||
-    resource?.slides_presentation?.id ||
-    resource?.metadata?.presentation_id;
-
-  return value === undefined || value === null ? "" : String(value);
 };
 
 const formatFileSize = (bytes) => {
@@ -443,15 +504,21 @@ const formatFileSize = (bytes) => {
   return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+/* =========================================================
+   API RESPONSE HELPERS
+========================================================= */
+
 const parseResponse = async (response) => {
-  const text = await response.text();
+  const responseText = await response.text();
 
   let data = {};
 
   try {
-    data = text ? JSON.parse(text) : {};
+    data = responseText
+      ? JSON.parse(responseText)
+      : {};
   } catch {
-    data = { message: text };
+    data = { message: responseText };
   }
 
   if (!response.ok) {
@@ -468,55 +535,101 @@ const parseResponse = async (response) => {
 const getArrayFromResponse = (data) => {
   if (Array.isArray(data)) return data;
 
-  const result =
-    data?.lessons ||
-    data?.data?.lessons ||
-    data?.data ||
-    data?.results ||
-    [];
-
-  return Array.isArray(result) ? result : [];
-};
-
-const getResourcesFromResponse = (data) => {
-  const lesson =
-    data?.lesson ||
-    data?.data?.lesson ||
-    data?.data ||
-    data;
-
-  const resources = [
-    ...(Array.isArray(data?.resources) ? data.resources : []),
-    ...(Array.isArray(lesson?.resources) ? lesson.resources : []),
-    ...(Array.isArray(lesson?.files) ? lesson.files : []),
-    ...(Array.isArray(data?.slide_presentations)
-      ? data.slide_presentations
-      : []),
-    ...(Array.isArray(lesson?.slide_presentations)
-      ? lesson.slide_presentations
-      : []),
-    ...(Array.isArray(lesson?.slidePresentations)
-      ? lesson.slidePresentations
-      : []),
+  const candidates = [
+    data?.lessons,
+    data?.data?.lessons,
+    data?.results,
+    data?.data?.results,
+    data?.data,
+    data?.result,
   ];
 
-  // Avoid showing the same material twice when the backend
-  // already combines uploaded resources and native presentations.
+  return candidates.find(Array.isArray) || [];
+};
+
+/*
+  Collects resources from different supported response shapes.
+
+  Handles:
+  - { resources: [] }
+  - { data: { resources: [] } }
+  - { lesson: { resources: [] } }
+  - { data: { lesson: { resources: [] } } }
+  - direct arrays
+*/
+
+const getResourcesFromResponse = (data) => {
+  const resources = [];
+  const visited = new WeakSet();
+
+  const resourceKeys = new Set([
+    "resources",
+    "files",
+    "slide_presentations",
+    "slidePresentations",
+    "presentations",
+  ]);
+
+  const scan = (value) => {
+    if (!value || typeof value !== "object") return;
+
+    if (visited.has(value)) return;
+
+    visited.add(value);
+
+    if (Array.isArray(value)) {
+      value.forEach((item) => {
+        if (item && typeof item === "object") {
+          resources.push(item);
+        }
+      });
+      return;
+    }
+
+    Object.entries(value).forEach(([key, child]) => {
+      if (
+        resourceKeys.has(key) &&
+        Array.isArray(child)
+      ) {
+        child.forEach((item) => {
+          if (
+            item &&
+            typeof item === "object"
+          ) {
+            resources.push(item);
+          }
+        });
+      }
+
+      if (child && typeof child === "object") {
+        scan(child);
+      }
+    });
+  };
+
+  scan(data);
+
   const seen = new Set();
 
-  return resources.filter((resource) => {
+  return resources.filter((resource, index) => {
     const presentationId = getPresentationId(resource);
+
     const id = clean(
       resource?.id ||
       resource?.resource_id ||
       resource?.resourceId
     );
 
+    const name = getResourceName(resource);
+    const url = getResourceUrl(resource);
+
     const key = presentationId
       ? `presentation:${presentationId}`
       : id
         ? `resource:${id}`
-        : `${getResourceName(resource)}:${getResourceUrl(resource)}`;
+        : name || url
+          ? `${name}:${url}`
+          : `unknown:${index}`;
 
     if (seen.has(key)) return false;
 
@@ -556,8 +669,15 @@ const requestJson = async (url, options = {}) => {
   return parseResponse(response);
 };
 
+const getReturnedLesson = (data) =>
+  data?.lesson ||
+  data?.data?.lesson ||
+  data?.data ||
+  data?.result ||
+  data;
+
 /* =========================================================
-   SHARED LIGHT THEME STYLES
+   SHARED STYLES
 ========================================================= */
 
 const inputClass =
@@ -607,7 +727,12 @@ function SectionHeading({
   );
 }
 
-function StatCard({ icon: Icon, label, value, detail }) {
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  detail,
+}) {
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_3px_15px_rgba(15,23,42,0.035)] transition hover:-translate-y-0.5 hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
@@ -653,7 +778,9 @@ function EmptyState({
         {description}
       </p>
 
-      {action && <div className="mt-6">{action}</div>}
+      {action && (
+        <div className="mt-6">{action}</div>
+      )}
     </div>
   );
 }
@@ -672,11 +799,44 @@ function StatusBadge({ status }) {
     >
       <span
         className={`h-1.5 w-1.5 rounded-full ${
-          published ? "bg-emerald-500" : "bg-amber-500"
+          published
+            ? "bg-emerald-500"
+            : "bg-amber-500"
         }`}
       />
       {published ? "Published" : normalized || "Draft"}
     </span>
+  );
+}
+
+/* =========================================================
+   NOTIFICATION
+========================================================= */
+
+function NotificationToast({ notification }) {
+  const isError = notification.type === "error";
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20, x: 20 }}
+      animate={{ opacity: 1, y: 0, x: 0 }}
+      exit={{ opacity: 0, y: 15 }}
+      className={`fixed bottom-5 right-5 z-[200] flex max-w-[calc(100vw-40px)] items-center gap-3 rounded-xl border bg-white px-4 py-3 shadow-xl ${
+        isError
+          ? "border-red-200 text-red-700"
+          : "border-emerald-200 text-emerald-700"
+      }`}
+    >
+      {isError ? (
+        <AlertCircle size={17} />
+      ) : (
+        <CheckCircle2 size={17} />
+      )}
+
+      <p className="text-xs font-semibold">
+        {notification.message}
+      </p>
+    </motion.div>
   );
 }
 
@@ -789,12 +949,13 @@ function LessonCard({
    RESOURCE CARD
 ========================================================= */
 
-function ResourceCard({ resource, onOpen, onDelete }) {
+function ResourceCard({
+  resource,
+  onOpen,
+  onDelete,
+}) {
   const category = getResourceCategory(resource);
   const Icon = category?.icon || File;
-  const url = getResourceUrl(resource);
-  const nativeSlide = isNativeSlidePresentation(resource);
-  
 
   return (
     <div className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-[0_2px_8px_rgba(15,23,42,0.025)] transition hover:border-blue-200 hover:shadow-sm">
@@ -870,30 +1031,56 @@ function ResourceViewerModal({ resource, onClose }) {
       >
         <div className="flex items-center justify-between gap-4 border-b border-slate-100 p-5 sm:p-6">
           <div className="flex min-w-0 items-center gap-3">
-            <div className={`shrink-0 rounded-xl p-3 ${category?.background || "bg-blue-50"} ${category?.color || "text-blue-700"}`}>
+            <div
+              className={`shrink-0 rounded-xl p-3 ${
+                category?.background || "bg-blue-50"
+              } ${category?.color || "text-blue-700"}`}
+            >
               <Icon size={21} />
             </div>
+
             <div className="min-w-0">
-              <h3 className="truncate text-lg font-bold text-slate-900">{getResourceName(resource)}</h3>
-              <p className="mt-1 text-xs text-slate-500">{category?.label || "Lesson material"}</p>
+              <h3 className="truncate text-lg font-bold text-slate-900">
+                {getResourceName(resource)}
+              </h3>
+
+              <p className="mt-1 text-xs text-slate-500">
+                {category?.label || "Lesson material"}
+              </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="shrink-0 rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-100" aria-label="Close material">
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-100"
+            aria-label="Close material"
+          >
             <X size={18} />
           </button>
         </div>
+
         <div className="overflow-y-auto p-5 sm:p-7">
           <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-            {content || "No written content is available for this material."}
+            {content ||
+              "No written content is available for this material."}
           </div>
         </div>
+
         <div className="flex justify-end border-t border-slate-100 bg-slate-50/70 p-4">
-          <button type="button" onClick={onClose} className={secondaryButton}>Close</button>
+          <button
+            type="button"
+            onClick={onClose}
+            className={secondaryButton}
+          >
+            Close
+          </button>
         </div>
       </motion.div>
     </div>
   );
 }
+
 /* =========================================================
    ADD RESOURCE MODAL
 ========================================================= */
@@ -939,7 +1126,9 @@ function AddResourceModal({
       try {
         const parsed = new URL(externalUrl);
 
-        if (!["http:", "https:"].includes(parsed.protocol)) {
+        if (
+          !["http:", "https:"].includes(parsed.protocol)
+        ) {
           throw new Error();
         }
       } catch {
@@ -979,7 +1168,9 @@ function AddResourceModal({
         <div className="flex items-center justify-between border-b border-slate-100 p-5 sm:p-6">
           <div className="flex items-center gap-3">
             <div
-              className={`rounded-xl p-3 ${selectedCategory?.background} ${selectedCategory?.color}`}
+              className={`rounded-xl p-3 ${
+                selectedCategory?.background || "bg-slate-100"
+              } ${selectedCategory?.color || "text-slate-700"}`}
             >
               <Icon size={21} />
             </div>
@@ -1004,7 +1195,10 @@ function AddResourceModal({
           </button>
         </div>
 
-        <form onSubmit={submit} className="space-y-5 p-5 sm:p-6">
+        <form
+          onSubmit={submit}
+          className="space-y-5 p-5 sm:p-6"
+        >
           <div>
             <label className={labelClass}>
               Material title
@@ -1012,7 +1206,9 @@ function AddResourceModal({
 
             <input
               value={title}
-              onChange={(event) => setTitle(event.target.value)}
+              onChange={(event) =>
+                setTitle(event.target.value)
+              }
               placeholder="Enter material title"
               className={inputClass}
             />
@@ -1025,10 +1221,15 @@ function AddResourceModal({
               </label>
 
               <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/70 px-5 py-8 text-center transition hover:border-blue-400 hover:bg-blue-50">
-                <Upload size={25} className="mb-3 text-blue-700" />
+                <Upload
+                  size={25}
+                  className="mb-3 text-blue-700"
+                />
 
                 <span className="text-sm font-bold text-slate-800">
-                  {file ? file.name : "Choose a file to upload"}
+                  {file
+                    ? file.name
+                    : "Choose a file to upload"}
                 </span>
 
                 <span className="mt-2 text-xs text-slate-500">
@@ -1052,7 +1253,9 @@ function AddResourceModal({
                   }
                   className="hidden"
                   onChange={(event) =>
-                    setFile(event.target.files?.[0] || null)
+                    setFile(
+                      event.target.files?.[0] || null
+                    )
                   }
                 />
               </label>
@@ -1081,7 +1284,9 @@ function AddResourceModal({
 
               <textarea
                 value={content}
-                onChange={(event) => setContent(event.target.value)}
+                onChange={(event) =>
+                  setContent(event.target.value)
+                }
                 rows={7}
                 placeholder={
                   category === "questions"
@@ -1090,9 +1295,7 @@ function AddResourceModal({
                       ? "Describe the assignment and instructions..."
                       : category === "games"
                         ? "Describe the learning game and how students should play..."
-                        : category === "challenges"
-                          ? "Describe the challenge and its instructions..."
-                          : "Write the learning material here..."
+                        : "Write the learning material here..."
                 }
                 className={`${inputClass} resize-y leading-6`}
               />
@@ -1121,7 +1324,10 @@ function AddResourceModal({
               className={primaryButton}
             >
               {saving ? (
-                <Loader2 size={16} className="animate-spin" />
+                <Loader2
+                  size={16}
+                  className="animate-spin"
+                />
               ) : (
                 <Plus size={16} />
               )}
@@ -1174,6 +1380,7 @@ function EditLessonModal({
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 20 }}
         className="my-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-100 p-6">
@@ -1196,7 +1403,10 @@ function EditLessonModal({
           </button>
         </div>
 
-        <form onSubmit={submit} className="space-y-4 p-6">
+        <form
+          onSubmit={submit}
+          className="space-y-4 p-6"
+        >
           <div>
             <label className={labelClass}>
               Lesson title
@@ -1288,7 +1498,8 @@ function EditLessonModal({
               <option value="published">Published</option>
             </select>
           </div>
-                    <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
@@ -1303,7 +1514,10 @@ function EditLessonModal({
               className={primaryButton}
             >
               {saving && (
-                <Loader2 size={16} className="animate-spin" />
+                <Loader2
+                  size={16}
+                  className="animate-spin"
+                />
               )}
 
               {saving ? "Saving..." : "Save changes"}
@@ -1316,7 +1530,7 @@ function EditLessonModal({
 }
 
 /* =========================================================
-   TEACHING STUDIO WORKSPACE
+   LESSON WORKSPACE
 ========================================================= */
 
 function LessonWorkspace({
@@ -1331,25 +1545,42 @@ function LessonWorkspace({
   const [fullLesson, setFullLesson] = useState(lesson);
 
   const [resources, setResources] = useState(
-    lesson?.resources || lesson?.files || []
+    Array.isArray(lesson?.resources)
+      ? lesson.resources
+      : Array.isArray(lesson?.files)
+        ? lesson.files
+        : []
   );
 
-  const [activeCategory, setActiveCategory] = useState("all");
-  const [showAddResource, setShowAddResource] = useState(false);
-  const [showSlideOptions, setShowSlideOptions] = useState(false);
-  const [viewingResource, setViewingResource] = useState(null);
-  const [addingCategory, setAddingCategory] = useState("study_notes");
+  const [activeCategory, setActiveCategory] =
+    useState("all");
+
+  const [showAddResource, setShowAddResource] =
+    useState(false);
+
+  const [showSlideOptions, setShowSlideOptions] =
+    useState(false);
+
+  const [viewingResource, setViewingResource] =
+    useState(null);
+
+  const [addingCategory, setAddingCategory] =
+    useState("study_notes");
+
   const [loading, setLoading] = useState(true);
-  const [savingResource, setSavingResource] = useState(false);
+  const [savingResource, setSavingResource] =
+    useState(false);
+
   const [error, setError] = useState("");
 
   /* -------------------------------------------------------
-     OPEN EXISTING SLIDES STUDIO
+     NAVIGATE TO SLIDES STUDIO
   ------------------------------------------------------- */
 
   const openSlidesStudio = () => {
     setShowAddResource(false);
     setShowSlideOptions(false);
+
     navigate(SLIDES_STUDIO_ROUTE, {
       state: {
         lessonContext: {
@@ -1357,14 +1588,42 @@ function LessonWorkspace({
           title: getLessonTitle(fullLesson || lesson),
           subject: getLessonSubject(fullLesson || lesson),
           className: getClassName(fullLesson || lesson),
-          grade: fullLesson?.grade || lesson?.grade || getClassName(lesson),
+          grade:
+            fullLesson?.grade ||
+            lesson?.grade ||
+            getClassName(lesson),
         },
       },
     });
   };
 
   /* -------------------------------------------------------
-     LOAD LESSON
+     NAVIGATE TO CHALLENGE STUDIO
+  ------------------------------------------------------- */
+
+  const openChallengesStudio = () => {
+    setShowAddResource(false);
+    setShowSlideOptions(false);
+    setViewingResource(null);
+
+    navigate(CHALLENGES_STUDIO_ROUTE, {
+      state: {
+        lessonContext: {
+          id: lesson.id,
+          title: getLessonTitle(fullLesson || lesson),
+          subject: getLessonSubject(fullLesson || lesson),
+          className: getClassName(fullLesson || lesson),
+          grade:
+            fullLesson?.grade ||
+            lesson?.grade ||
+            getClassName(lesson),
+        },
+      },
+    });
+  };
+
+  /* -------------------------------------------------------
+     LOAD LESSON AND RESOURCES
   ------------------------------------------------------- */
 
   const loadLesson = useCallback(async () => {
@@ -1381,20 +1640,39 @@ function LessonWorkspace({
         `${lessonUrl(lesson.id)}?${tutorQuery()}`
       );
 
-      const currentLesson =
-        data?.lesson ||
-        data?.data?.lesson ||
-        data?.data ||
-        data;
+      const currentLesson = getReturnedLesson(data);
 
       setFullLesson(currentLesson);
 
-      setResources(getResourcesFromResponse(data));
+      const returnedResources =
+        getResourcesFromResponse(data);
+
+      if (returnedResources.length > 0) {
+        setResources(returnedResources);
+      } else {
+        const lessonResources =
+          currentLesson?.resources ||
+          currentLesson?.files ||
+          [];
+
+        setResources(
+          Array.isArray(lessonResources)
+            ? lessonResources
+            : []
+        );
+      }
     } catch (err) {
-      setError(err.message || "Unable to load lesson materials.");
+      setError(
+        err.message ||
+        "Unable to load lesson materials."
+      );
 
       setResources(
-        lesson?.resources || lesson?.files || []
+        Array.isArray(lesson?.resources)
+          ? lesson.resources
+          : Array.isArray(lesson?.files)
+            ? lesson.files
+            : []
       );
     } finally {
       setLoading(false);
@@ -1405,12 +1683,19 @@ function LessonWorkspace({
     loadLesson();
   }, [loadLesson]);
 
+  /* -------------------------------------------------------
+     RESOURCE FILTERING
+  ------------------------------------------------------- */
+
   const filteredResources = useMemo(() => {
-    if (activeCategory === "all") return resources;
+    if (activeCategory === "all") {
+      return resources;
+    }
 
     return resources.filter(
       (resource) =>
-        getResourceCategory(resource)?.id === activeCategory
+        getResourceCategory(resource)?.id ===
+        activeCategory
     );
   }, [resources, activeCategory]);
 
@@ -1418,15 +1703,38 @@ function LessonWorkspace({
     const counts = {};
 
     resources.forEach((resource) => {
-      const category = getResourceCategory(resource)?.id;
+      const category =
+        getResourceCategory(resource)?.id;
 
       if (category) {
-        counts[category] = (counts[category] || 0) + 1;
+        counts[category] =
+          (counts[category] || 0) + 1;
       }
     });
 
     return counts;
   }, [resources]);
+
+  /* -------------------------------------------------------
+     CATEGORY NAVIGATION
+  ------------------------------------------------------- */
+
+  const chooseCategory = (category) => {
+    if (category === "challenges") {
+      openChallengesStudio();
+      return;
+    }
+
+    if (category === "slides") {
+      setShowAddResource(false);
+      setShowSlideOptions(true);
+      return;
+    }
+
+    setActiveCategory(category);
+    setAddingCategory(category);
+    setShowAddResource(true);
+  };
 
   /* -------------------------------------------------------
      ADD RESOURCE
@@ -1446,17 +1754,20 @@ function LessonWorkspace({
     setSavingResource(true);
 
     try {
-      let data;
-
       const url =
         `${lessonUrl(lesson.id)}/resources?${tutorQuery()}`;
+
+      let data;
 
       if (values.file) {
         const formData = new FormData();
 
         formData.append("file", values.file);
         formData.append("title", values.title);
-        formData.append("resource_type", values.resourceType);
+        formData.append(
+          "resource_type",
+          values.resourceType
+        );
         formData.append("tutorReference", reference);
 
         data = await requestJson(url, {
@@ -1497,10 +1808,18 @@ function LessonWorkspace({
       }
 
       setShowAddResource(false);
-      notify("Material added successfully.", "success");
+
+      notify(
+        "Material added successfully.",
+        "success"
+      );
+
       onRefreshLessons();
     } catch (err) {
-      notify(err.message || "Unable to add material.", "error");
+      notify(
+        err.message || "Unable to add material.",
+        "error"
+      );
     } finally {
       setSavingResource(false);
     }
@@ -1512,7 +1831,9 @@ function LessonWorkspace({
 
   const deleteResource = async (resource) => {
     const resourceId =
-      resource?.id || resource?.resource_id;
+      resource?.id ||
+      resource?.resource_id ||
+      resource?.resourceId;
 
     if (!resourceId) {
       notify(
@@ -1540,17 +1861,23 @@ function LessonWorkspace({
       );
 
       setResources((previous) =>
-        previous.filter(
-          (item) =>
-            String(item.id || item.resource_id) !==
-            String(resourceId)
-        )
+        previous.filter((item) => {
+          const id =
+            item.id ||
+            item.resource_id ||
+            item.resourceId;
+
+          return String(id) !== String(resourceId);
+        })
       );
 
       notify("Material deleted.", "success");
       onRefreshLessons();
     } catch (err) {
-      notify(err.message || "Unable to delete material.", "error");
+      notify(
+        err.message || "Unable to delete material.",
+        "error"
+      );
     }
   };
 
@@ -1561,64 +1888,91 @@ function LessonWorkspace({
   const openResource = (resource) => {
     if (!resource) return;
 
-    const presentationId = getPresentationId(resource);
-    const isNativeSlidePresentation = (resource) => {
-  if (!resource) return false;
+    const presentationId =
+      getPresentationId(resource);
 
-  const id = clean(resource.id);
+    const nativeSlide =
+      isNativeSlidePresentation(resource);
 
-  return (
-    resource.is_slide_presentation === true ||
-    resource.isSlidePresentation === true ||
-    Boolean(getPresentationId(resource)) ||
-    id.startsWith("presentation:")
-  );
-};
-    const categoryId = getResourceCategory(resource)?.id;
+    const categoryId =
+      getResourceCategory(resource)?.id;
 
-    if (presentationId) {
+    if (nativeSlide && presentationId) {
       navigate(SLIDES_STUDIO_ROUTE, {
         state: {
           openPresentationId: presentationId,
           lessonContext: {
             id: lesson.id,
-            title: getLessonTitle(fullLesson || lesson),
-            subject: getLessonSubject(fullLesson || lesson),
-            className: getClassName(fullLesson || lesson),
-            grade: fullLesson?.grade || lesson?.grade || getClassName(lesson),
+            title: getLessonTitle(
+              fullLesson || lesson
+            ),
+            subject: getLessonSubject(
+              fullLesson || lesson
+            ),
+            className: getClassName(
+              fullLesson || lesson
+            ),
+            grade:
+              fullLesson?.grade ||
+              lesson?.grade ||
+              getClassName(lesson),
           },
         },
       });
+
       return;
     }
 
     const rawUrl = getResourceUrl(resource);
+
     if (rawUrl) {
-      const absoluteUrl = /^https?:\/\//i.test(rawUrl)
-        ? rawUrl
-        : `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
+      const absoluteUrl =
+        /^https?:\/\//i.test(rawUrl)
+          ? rawUrl
+          : `${API_BASE}${
+              rawUrl.startsWith("/") ? "" : "/"
+            }${rawUrl}`;
 
-      const opened = window.open(absoluteUrl, "_blank", "noopener,noreferrer");
+      const opened = window.open(
+        absoluteUrl,
+        "_blank",
+        "noopener,noreferrer"
+      );
+
       if (!opened) {
-        notify("Your browser blocked the new tab. Allow pop-ups for Scholiqen and try again.", "error");
+        notify(
+          "Your browser blocked the new tab. Allow pop-ups for Scholiqen and try again.",
+          "error"
+        );
       }
+
       return;
     }
 
-    const content = getResourceContent(resource);
-    if (content) {
-      setViewingResource(resource);
-      return;
-    }
+    const nestedId =
+      resource?.presentation?.presentation_id ||
+      resource?.presentation?.presentationId;
 
-    const nestedId = resource?.presentation?.presentation_id || resource?.presentation?.presentationId;
     if (nestedId) {
       navigate(SLIDES_STUDIO_ROUTE, {
         state: {
           openPresentationId: String(nestedId),
-          lessonContext: { id: lesson.id, title: getLessonTitle(fullLesson || lesson) },
+          lessonContext: {
+            id: lesson.id,
+            title: getLessonTitle(
+              fullLesson || lesson
+            ),
+          },
         },
       });
+
+      return;
+    }
+
+    const content = getResourceContent(resource);
+
+    if (content) {
+      setViewingResource(resource);
       return;
     }
 
@@ -1631,24 +1985,12 @@ function LessonWorkspace({
   };
 
   /* -------------------------------------------------------
-     ADD-MATERIAL CATEGORY SELECTION
+     WORKSPACE UI
   ------------------------------------------------------- */
-
-  const chooseCategory = (category) => {
-    if (category === "slides") {
-      setShowSlideOptions(true);
-      return;
-    }
-
-    setAddingCategory(category);
-    setShowAddResource(true);
-  };
 
   return (
     <div className="min-h-screen bg-[#edf3f9] text-slate-800">
       <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
-
-        {/* TOP NAVIGATION */}
 
         <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <button
@@ -1675,7 +2017,9 @@ function LessonWorkspace({
 
             <button
               type="button"
-              onClick={() => onEdit(fullLesson)}
+              onClick={() =>
+                onEdit(fullLesson || lesson)
+              }
               className={secondaryButton}
             >
               <Edit3 size={14} />
@@ -1698,26 +2042,38 @@ function LessonWorkspace({
                 Lesson workspace
               </span>
 
-              <StatusBadge status={getLessonStatus(fullLesson || lesson)} />
+              <StatusBadge
+                status={getLessonStatus(
+                  fullLesson || lesson
+                )}
+              />
             </div>
 
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
               <div className="max-w-3xl">
                 <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-                  {getLessonTitle(fullLesson || lesson)}
+                  {getLessonTitle(
+                    fullLesson || lesson
+                  )}
                 </h1>
 
                 <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                  {getDescription(fullLesson || lesson)}
+                  {getDescription(
+                    fullLesson || lesson
+                  )}
                 </p>
 
                 <div className="mt-5 flex flex-wrap gap-2">
                   <span className="rounded-lg border border-blue-100 bg-white/80 px-3 py-2 text-xs font-semibold text-blue-800">
-                    {getLessonSubject(fullLesson || lesson)}
+                    {getLessonSubject(
+                      fullLesson || lesson
+                    )}
                   </span>
 
                   <span className="rounded-lg border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600">
-                    {getClassName(fullLesson || lesson)}
+                    {getClassName(
+                      fullLesson || lesson
+                    )}
                   </span>
 
                   <span className="rounded-lg border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-500">
@@ -1729,16 +2085,20 @@ function LessonWorkspace({
               <div className="flex shrink-0 flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={openSlidesStudio}
+                  onClick={() =>
+                    chooseCategory("slides")
+                  }
                   className={secondaryButton}
                 >
                   <Presentation size={15} />
-                  Open Slides Studio
+                  Create or Upload Slides
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => chooseCategory("study_notes")}
+                  onClick={() =>
+                    chooseCategory("study_notes")
+                  }
                   className={primaryButton}
                 >
                   <Plus size={15} />
@@ -1749,7 +2109,7 @@ function LessonWorkspace({
           </div>
         </div>
 
-        {/* WORKSPACE STATISTICS */}
+        {/* STATISTICS */}
 
         <div className="mb-8 grid gap-4 sm:grid-cols-3">
           <StatCard
@@ -1797,7 +2157,9 @@ function LessonWorkspace({
 
             <button
               type="button"
-              onClick={() => setActiveCategory("all")}
+              onClick={() =>
+                setActiveCategory("all")
+              }
               className={`mb-2 flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm transition ${
                 activeCategory === "all"
                   ? "border border-blue-100 bg-blue-50 font-bold text-blue-800"
@@ -1817,13 +2179,16 @@ function LessonWorkspace({
             <div className="space-y-1">
               {RESOURCE_CATEGORIES.map((category) => {
                 const Icon = category.icon;
-                const active = activeCategory === category.id;
+                const active =
+                  activeCategory === category.id;
 
                 return (
                   <button
                     type="button"
                     key={category.id}
-                    onClick={() => setActiveCategory(category.id)}
+                    onClick={() =>
+                      chooseCategory(category.id)
+                    }
                     className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm transition ${
                       active
                         ? "border border-blue-100 bg-blue-50 font-bold text-blue-800"
@@ -1853,7 +2218,8 @@ function LessonWorkspace({
                   {activeCategory === "all"
                     ? "All teaching materials"
                     : RESOURCE_CATEGORIES.find(
-                        (item) => item.id === activeCategory
+                        (item) =>
+                          item.id === activeCategory
                       )?.label}
                 </h2>
 
@@ -1878,18 +2244,21 @@ function LessonWorkspace({
               </button>
             </div>
 
-            {/* ALL TEN RESOURCE CATEGORIES */}
+            {/* RESOURCE CATEGORY CARDS */}
 
             <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
               {RESOURCE_CATEGORIES.map((category) => {
                 const Icon = category.icon;
-                const active = activeCategory === category.id;
+                const active =
+                  activeCategory === category.id;
 
                 return (
                   <button
                     type="button"
                     key={category.id}
-                    onClick={() => setActiveCategory(category.id)}
+                    onClick={() =>
+                      chooseCategory(category.id)
+                    }
                     className={`group flex min-h-[125px] flex-col items-start justify-between rounded-2xl border bg-white p-4 text-left shadow-[0_2px_10px_rgba(15,23,42,0.025)] transition hover:-translate-y-1 hover:shadow-md ${
                       active
                         ? "border-blue-300 ring-2 ring-blue-100"
@@ -1934,7 +2303,7 @@ function LessonWorkspace({
               <EmptyState
                 icon={FileText}
                 title="No materials here yet"
-                description="Add slides, PDFs, notes, questions, videos, games, challenges, assignments, documents or links to build your lesson."
+                description="Add slides, PDFs, notes, questions, videos, games, assignments, documents or links to build your lesson."
                 action={
                   <button
                     type="button"
@@ -1954,28 +2323,37 @@ function LessonWorkspace({
               />
             ) : (
               <div className="space-y-3">
-                {filteredResources.map((resource, index) => (
-                  <motion.div
-                    key={
-                      resource.id ||
-                      resource.resource_id ||
-                      `${getResourceName(resource)}-${index}`
-                    }
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.025 }}
-                  >
-                    <ResourceCard
-                      resource={resource}
-                      onOpen={openResource}
-                      onDelete={deleteResource}
-                    />
-                  </motion.div>
-                ))}
+                {filteredResources.map(
+                  (resource, index) => (
+                    <motion.div
+                      key={
+                        resource.id ||
+                        resource.resource_id ||
+                        resource.resourceId ||
+                        `${getResourceName(resource)}-${index}`
+                      }
+                      initial={{
+                        opacity: 0,
+                        y: 8,
+                      }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                      }}
+                      transition={{
+                        delay: index * 0.025,
+                      }}
+                    >
+                      <ResourceCard
+                        resource={resource}
+                        onOpen={openResource}
+                        onDelete={deleteResource}
+                      />
+                    </motion.div>
+                  )
+                )}
               </div>
             )}
-
-            {/* INFORMATION PANEL */}
 
             <div className="mt-8 rounded-2xl border border-blue-100 bg-gradient-to-r from-white via-blue-50 to-cyan-50 p-5 shadow-sm">
               <div className="flex items-start gap-3">
@@ -2001,14 +2379,20 @@ function LessonWorkspace({
         </div>
       </div>
 
+      {/* RESOURCE VIEWER */}
+
       <AnimatePresence>
         {viewingResource && (
           <ResourceViewerModal
             resource={viewingResource}
-            onClose={() => setViewingResource(null)}
+            onClose={() =>
+              setViewingResource(null)
+            }
           />
         )}
       </AnimatePresence>
+
+      {/* SLIDES OPTIONS */}
 
       <AnimatePresence>
         {showSlideOptions && (
@@ -2019,9 +2403,20 @@ function LessonWorkspace({
             className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
           >
             <motion.div
-              initial={{ opacity: 0, y: 18, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 12 }}
+              initial={{
+                opacity: 0,
+                y: 18,
+                scale: 0.98,
+              }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                scale: 1,
+              }}
+              exit={{
+                opacity: 0,
+                y: 12,
+              }}
               className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
             >
               <div className="mb-5 flex items-start justify-between gap-4">
@@ -2029,16 +2424,21 @@ function LessonWorkspace({
                   <div className="mb-2 inline-flex rounded-xl bg-violet-50 p-3 text-violet-700">
                     <Presentation size={22} />
                   </div>
+
                   <h3 className="text-xl font-bold text-slate-900">
                     Add lesson slides
                   </h3>
+
                   <p className="mt-1 text-sm text-slate-500">
                     Create a new presentation or upload a PowerPoint file.
                   </p>
                 </div>
+
                 <button
                   type="button"
-                  onClick={() => setShowSlideOptions(false)}
+                  onClick={() =>
+                    setShowSlideOptions(false)
+                  }
                   className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"
                 >
                   <X size={19} />
@@ -2051,10 +2451,15 @@ function LessonWorkspace({
                   onClick={openSlidesStudio}
                   className="rounded-2xl border border-violet-200 bg-violet-50/70 p-5 text-left transition hover:border-violet-400 hover:bg-violet-50"
                 >
-                  <Presentation className="mb-4 text-violet-700" size={25} />
+                  <Presentation
+                    className="mb-4 text-violet-700"
+                    size={25}
+                  />
+
                   <span className="block text-sm font-bold text-slate-900">
                     Create New Slide
                   </span>
+
                   <span className="mt-2 block text-xs leading-5 text-slate-500">
                     Open Slides Studio and create a separate presentation for this lesson.
                   </span>
@@ -2069,10 +2474,15 @@ function LessonWorkspace({
                   }}
                   className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5 text-left transition hover:border-blue-400 hover:bg-blue-50"
                 >
-                  <Upload className="mb-4 text-blue-700" size={25} />
+                  <Upload
+                    className="mb-4 text-blue-700"
+                    size={25}
+                  />
+
                   <span className="block text-sm font-bold text-slate-900">
                     Upload Slides
                   </span>
+
                   <span className="mt-2 block text-xs leading-5 text-slate-500">
                     Attach an existing .ppt or .pptx file to this lesson.
                   </span>
@@ -2083,11 +2493,15 @@ function LessonWorkspace({
         )}
       </AnimatePresence>
 
+      {/* ADD RESOURCE */}
+
       <AnimatePresence>
         {showAddResource && (
           <AddResourceModal
             category={addingCategory}
-            onClose={() => setShowAddResource(false)}
+            onClose={() =>
+              setShowAddResource(false)
+            }
             onSave={addResource}
             saving={savingResource}
           />
@@ -2098,7 +2512,7 @@ function LessonWorkspace({
 }
 
 /* =========================================================
-   MAIN TUTOR LESSON PLAN COMPONENT
+   MAIN TUTOR LESSON PLAN
 ========================================================= */
 
 export default function TutorLessonPlan() {
@@ -2109,19 +2523,31 @@ export default function TutorLessonPlan() {
   const [refreshing, setRefreshing] = useState(false);
 
   const [search, setSearch] = useState("");
-  const [classFilter, setClassFilter] = useState("all");
-  const [subjectFilter, setSubjectFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [classFilter, setClassFilter] =
+    useState("all");
 
-  const [selectedLesson, setSelectedLesson] = useState(null);
-  const [editingLesson, setEditingLesson] = useState(null);
+  const [subjectFilter, setSubjectFilter] =
+    useState("all");
+
+  const [statusFilter, setStatusFilter] =
+    useState("all");
+
+  const [selectedLesson, setSelectedLesson] =
+    useState(null);
+
+  const [editingLesson, setEditingLesson] =
+    useState(null);
 
   const [savingEdit, setSavingEdit] = useState(false);
-  const [notification, setNotification] = useState(null);
+  const [notification, setNotification] =
+    useState(null);
 
-  const notify = useCallback((message, type = "success") => {
-    setNotification({ message, type });
-  }, []);
+  const notify = useCallback(
+    (message, type = "success") => {
+      setNotification({ message, type });
+    },
+    []
+  );
 
   useEffect(() => {
     if (!notification) return;
@@ -2137,44 +2563,46 @@ export default function TutorLessonPlan() {
      LOAD LESSONS
   ------------------------------------------------------- */
 
-  const loadLessons = useCallback(async (showRefresh = false) => {
-    const reference = getTutorReference();
+  const loadLessons = useCallback(
+    async (showRefresh = false) => {
+      const reference = getTutorReference();
 
-    if (!reference) {
-      setLoading(false);
+      if (!reference) {
+        setLoading(false);
+        setRefreshing(false);
 
-      notify(
-        "Your tutor reference could not be found. Please sign in again.",
-        "error"
-      );
+        notify(
+          "Your tutor reference could not be found. Please sign in again.",
+          "error"
+        );
 
-      return;
-    }
+        return;
+      }
 
-    if (showRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+      if (showRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-    try {
-      const data = await requestJson(
-        `${API_BASE}/api/academy/tutor/lessons?${tutorQuery()}`
-      );
+      try {
+        const data = await requestJson(
+          `${API_BASE}/api/academy/tutor/lessons?${tutorQuery()}`
+        );
 
-      const list = getArrayFromResponse(data);
-
-      setLessons(list);
-    } catch (err) {
-      notify(
-        err.message || "Unable to load your lessons.",
-        "error"
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [notify]);
+        setLessons(getArrayFromResponse(data));
+      } catch (err) {
+        notify(
+          err.message || "Unable to load your lessons.",
+          "error"
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [notify]
+  );
 
   useEffect(() => {
     loadLessons();
@@ -2184,35 +2612,46 @@ export default function TutorLessonPlan() {
      FILTER OPTIONS
   ------------------------------------------------------- */
 
-  const classes = useMemo(() => {
-    return [
+  const classes = useMemo(
+    () => [
       ...new Set(
         lessons
           .map((lesson) => getClassName(lesson))
           .filter(Boolean)
       ),
-    ].sort();
-  }, [lessons]);
+    ].sort(),
+    [lessons]
+  );
 
-  const subjects = useMemo(() => {
-    return [
+  const subjects = useMemo(
+    () => [
       ...new Set(
         lessons
           .map((lesson) => getLessonSubject(lesson))
           .filter(Boolean)
       ),
-    ].sort();
-  }, [lessons]);
-          const filteredLessons = useMemo(() => {
+    ].sort(),
+    [lessons]
+  );
+
+  const filteredLessons = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return lessons.filter((lesson) => {
       const matchesSearch =
         !query ||
-        getLessonTitle(lesson).toLowerCase().includes(query) ||
-        getLessonSubject(lesson).toLowerCase().includes(query) ||
-        getClassName(lesson).toLowerCase().includes(query) ||
-        getDescription(lesson).toLowerCase().includes(query);
+        getLessonTitle(lesson)
+          .toLowerCase()
+          .includes(query) ||
+        getLessonSubject(lesson)
+          .toLowerCase()
+          .includes(query) ||
+        getClassName(lesson)
+          .toLowerCase()
+          .includes(query) ||
+        getDescription(lesson)
+          .toLowerCase()
+          .includes(query);
 
       const matchesClass =
         classFilter === "all" ||
@@ -2247,11 +2686,13 @@ export default function TutorLessonPlan() {
 
   const stats = useMemo(() => {
     const published = lessons.filter(
-      (lesson) => getLessonStatus(lesson) === "published"
+      (lesson) =>
+        getLessonStatus(lesson) === "published"
     ).length;
 
     const drafts = lessons.filter(
-      (lesson) => getLessonStatus(lesson) !== "published"
+      (lesson) =>
+        getLessonStatus(lesson) !== "published"
     ).length;
 
     const materials = lessons.reduce(
@@ -2307,20 +2748,28 @@ export default function TutorLessonPlan() {
 
       setLessons((previous) =>
         previous.filter(
-          (item) => String(item.id) !== String(lesson.id)
+          (item) =>
+            String(item.id) !== String(lesson.id)
         )
       );
 
       if (
         selectedLesson &&
-        String(selectedLesson.id) === String(lesson.id)
+        String(selectedLesson.id) ===
+          String(lesson.id)
       ) {
         setSelectedLesson(null);
       }
 
-      notify("Lesson deleted successfully.", "success");
+      notify(
+        "Lesson deleted successfully.",
+        "success"
+      );
     } catch (err) {
-      notify(err.message || "Unable to delete lesson.", "error");
+      notify(
+        err.message || "Unable to delete lesson.",
+        "error"
+      );
     }
   };
 
@@ -2356,23 +2805,25 @@ export default function TutorLessonPlan() {
         }
       );
 
-      const updated =
-        data?.lesson ||
-        data?.data?.lesson ||
-        data?.data ||
-        data;
+      const updated = getReturnedLesson(data);
 
       setLessons((previous) =>
         previous.map((item) =>
-          String(item.id) === String(editingLesson.id)
-            ? { ...item, ...updated, ...values }
+          String(item.id) ===
+          String(editingLesson.id)
+            ? {
+                ...item,
+                ...updated,
+                ...values,
+              }
             : item
         )
       );
 
       if (
         selectedLesson &&
-        String(selectedLesson.id) === String(editingLesson.id)
+        String(selectedLesson.id) ===
+          String(editingLesson.id)
       ) {
         setSelectedLesson((previous) => ({
           ...previous,
@@ -2382,9 +2833,16 @@ export default function TutorLessonPlan() {
       }
 
       setEditingLesson(null);
-      notify("Lesson updated successfully.", "success");
+
+      notify(
+        "Lesson updated successfully.",
+        "success"
+      );
     } catch (err) {
-      notify(err.message || "Unable to update lesson.", "error");
+      notify(
+        err.message || "Unable to update lesson.",
+        "error"
+      );
     } finally {
       setSavingEdit(false);
     }
@@ -2400,8 +2858,12 @@ export default function TutorLessonPlan() {
         <LessonWorkspace
           lesson={selectedLesson}
           onBack={() => setSelectedLesson(null)}
-          onEdit={(lesson) => setEditingLesson(lesson)}
-          onRefreshLessons={() => loadLessons(true)}
+          onEdit={(lesson) =>
+            setEditingLesson(lesson)
+          }
+          onRefreshLessons={() =>
+            loadLessons(true)
+          }
           notify={notify}
         />
 
@@ -2409,7 +2871,9 @@ export default function TutorLessonPlan() {
           {editingLesson && (
             <EditLessonModal
               lesson={editingLesson}
-              onClose={() => setEditingLesson(null)}
+              onClose={() =>
+                setEditingLesson(null)
+              }
               onSave={saveLessonEdit}
               saving={savingEdit}
             />
@@ -2418,7 +2882,9 @@ export default function TutorLessonPlan() {
 
         <AnimatePresence>
           {notification && (
-            <NotificationToast notification={notification} />
+            <NotificationToast
+              notification={notification}
+            />
           )}
         </AnimatePresence>
       </>
@@ -2461,7 +2927,9 @@ export default function TutorLessonPlan() {
             >
               <RefreshCw
                 size={15}
-                className={refreshing ? "animate-spin" : ""}
+                className={
+                  refreshing ? "animate-spin" : ""
+                }
               />
               Refresh
             </button>
@@ -2486,6 +2954,7 @@ export default function TutorLessonPlan() {
             <div className="max-w-2xl">
               <div className="mb-3 flex items-center gap-2 text-blue-700">
                 <GraduationCap size={19} />
+
                 <span className="text-[10px] font-bold uppercase tracking-[0.2em]">
                   Your teaching workspace
                 </span>
@@ -2718,7 +3187,9 @@ export default function TutorLessonPlan() {
         {editingLesson && (
           <EditLessonModal
             lesson={editingLesson}
-            onClose={() => setEditingLesson(null)}
+            onClose={() =>
+              setEditingLesson(null)
+            }
             onSave={saveLessonEdit}
             saving={savingEdit}
           />
@@ -2729,40 +3200,11 @@ export default function TutorLessonPlan() {
 
       <AnimatePresence>
         {notification && (
-          <NotificationToast notification={notification} />
+          <NotificationToast
+            notification={notification}
+          />
         )}
       </AnimatePresence>
     </div>
-  );
-}
-
-/* =========================================================
-   NOTIFICATION
-========================================================= */
-
-function NotificationToast({ notification }) {
-  const isError = notification.type === "error";
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20, x: 20 }}
-      animate={{ opacity: 1, y: 0, x: 0 }}
-      exit={{ opacity: 0, y: 15 }}
-      className={`fixed bottom-5 right-5 z-[200] flex max-w-[calc(100vw-40px)] items-center gap-3 rounded-xl border bg-white px-4 py-3 shadow-xl ${
-        isError
-          ? "border-red-200 text-red-700"
-          : "border-emerald-200 text-emerald-700"
-      }`}
-    >
-      {isError ? (
-        <AlertCircle size={17} />
-      ) : (
-        <CheckCircle2 size={17} />
-      )}
-
-      <p className="text-xs font-semibold">
-        {notification.message}
-      </p>
-    </motion.div>
   );
 }

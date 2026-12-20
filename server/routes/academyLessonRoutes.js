@@ -1,9 +1,12 @@
+
 import express from "express";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
 import crypto from "crypto";
 import pool from "../lib/db.js";
+import { execFile } from "child_process";
+import { promisify } from "util";
 
 const router = express.Router();
 
@@ -11,8 +14,16 @@ const MAX_FILE_SIZE = 250 * 1024 * 1024;
 const MAX_FILES = 10;
 
 const RESOURCE_TYPES = new Set([
-  "slides", "pdf", "study_notes", "questions", "videos",
-  "games", "challenges", "assignments", "documents", "links",
+  "slides",
+  "pdf",
+  "study_notes",
+  "questions",
+  "videos",
+  "games",
+  "challenges",
+  "assignments",
+  "documents",
+  "links",
 ]);
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -50,6 +61,7 @@ const storage = multer.diskStorage({
 
   filename: (_req, file, cb) => {
     const extension = path.extname(file.originalname);
+
     cb(
       null,
       `${Date.now()}-${crypto.randomBytes(16).toString("hex")}${extension}`
@@ -76,12 +88,151 @@ const upload = multer({
   },
 });
 
+const execFileAsync = promisify(execFile);
+
+const powerpointPreviewDirectory = path.resolve(
+  process.cwd(),
+  "uploads",
+  "academy-lesson-previews"
+);
+
+fs.mkdirSync(powerpointPreviewDirectory, { recursive: true });
+
+const getLibreOfficeCommand = () => {
+  if (process.env.LIBREOFFICE_PATH) {
+    return process.env.LIBREOFFICE_PATH;
+  }
+
+  if (process.platform === "win32") {
+    const candidates = [
+      "C:\\Program Files\\LibreOffice\\program\\soffice.exe",
+      "C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe",
+    ];
+
+    return (
+      candidates.find((candidate) => fs.existsSync(candidate)) ||
+      "soffice"
+    );
+  }
+
+  return "libreoffice";
+};
+
+const getPowerPointSourcePath = (fileUrl) => {
+  if (!fileUrl) return "";
+
+  let pathname = fileUrl;
+
+  try {
+    if (/^https?:\/\//i.test(fileUrl)) {
+      pathname = new URL(fileUrl).pathname;
+    }
+  } catch {
+    return "";
+  }
+
+  let filename;
+
+  try {
+    filename = path.basename(decodeURIComponent(pathname));
+  } catch {
+    return "";
+  }
+
+  if (!filename || filename === "." || filename === "..") {
+    return "";
+  }
+
+  const sourcePath = path.resolve(uploadDirectory, filename);
+
+  if (!sourcePath.startsWith(`${uploadDirectory}${path.sep}`)) {
+    return "";
+  }
+
+  return sourcePath;
+};
+
+const convertPowerPointToPdf = async (resource) => {
+  const sourcePath = getPowerPointSourcePath(resource.file_url);
+
+  if (!sourcePath || !fs.existsSync(sourcePath)) {
+    throw new Error("The original PowerPoint file could not be found.");
+  }
+
+  const extension = path.extname(sourcePath).toLowerCase();
+
+  if (![".ppt", ".pptx"].includes(extension)) {
+    throw new Error("This resource is not a supported PowerPoint file.");
+  }
+
+  const outputPath = path.join(
+    powerpointPreviewDirectory,
+    `resource-${resource.id}.pdf`
+  );
+
+  const sourceStat = fs.statSync(sourcePath);
+
+  if (
+    fs.existsSync(outputPath) &&
+    fs.statSync(outputPath).mtimeMs >= sourceStat.mtimeMs
+  ) {
+    return outputPath;
+  }
+
+  const temporaryDirectory = fs.mkdtempSync(
+    path.join(powerpointPreviewDirectory, `conversion-${resource.id}-`)
+  );
+
+  try {
+    const command = getLibreOfficeCommand();
+
+    await execFileAsync(
+      command,
+      [
+        "--headless",
+        "--convert-to",
+        "pdf",
+        "--outdir",
+        temporaryDirectory,
+        sourcePath,
+      ],
+      {
+        timeout: 120000,
+        maxBuffer: 10 * 1024 * 1024,
+        windowsHide: true,
+      }
+    );
+
+    const convertedPath = path.join(
+      temporaryDirectory,
+      `${path.parse(sourcePath).name}.pdf`
+    );
+
+    if (!fs.existsSync(convertedPath)) {
+      throw new Error(
+        "LibreOffice did not produce a PDF. Check that LibreOffice is installed correctly."
+      );
+    }
+
+    fs.copyFileSync(convertedPath, outputPath);
+
+    return outputPath;
+  } finally {
+    fs.rmSync(temporaryDirectory, {
+      recursive: true,
+      force: true,
+    });
+  }
+};
+
 /* =========================================================
    HELPERS
 ========================================================= */
 
 const clean = (value) =>
-  value === undefined || value === null ? "" : String(value).trim();
+  value === undefined || value === null
+    ? ""
+    : String(value).trim();
 
 const getTutorReference = (req) =>
   clean(
@@ -109,52 +260,172 @@ const isValidLessonId = (id) => /^\d+$/.test(String(id));
 
 const normalizeResourceType = (value) => {
   const type = clean(value).toLowerCase();
-  return RESOURCE_TYPES.has(type) ? type : "";
+
+  const aliases = {
+    slide: "slides",
+    presentation: "slides",
+    presentations: "slides",
+    notes: "study_notes",
+    "study-notes": "study_notes",
+    question: "questions",
+    video: "videos",
+    game: "games",
+    challenge: "challenges",
+    assignment: "assignments",
+    document: "documents",
+    link: "links",
+  };
+
+  const normalized = aliases[type] || type;
+
+  return RESOURCE_TYPES.has(normalized) ? normalized : "";
 };
+
+/*
+  Detect the actual uploaded file type.
+
+  PDF detection is deliberately performed before
+  generic document detection.
+*/
 
 const inferResourceType = (file) => {
   if (!file) return "documents";
 
-  const extension = path.extname(file.originalname).toLowerCase();
-  const mime = file.mimetype || "";
+  const extension = path
+    .extname(file.originalname || "")
+    .toLowerCase();
+
+  const mime = clean(file.mimetype).toLowerCase();
 
   if (
     [".ppt", ".pptx"].includes(extension) ||
     mime.includes("presentation")
-  ) return "slides";
+  ) {
+    return "slides";
+  }
 
-  if (extension === ".pdf" || mime === "application/pdf") return "pdf";
+  if (
+    extension === ".pdf" ||
+    mime === "application/pdf"
+  ) {
+    return "pdf";
+  }
 
   if (
     mime.startsWith("video/") ||
     [".mp4", ".mov", ".webm"].includes(extension)
-  ) return "videos";
+  ) {
+    return "videos";
+  }
 
   return "documents";
 };
 
 const getResourceTypeFromFile = (file) => inferResourceType(file);
 
+/*
+  Explicit categories such as study_notes and questions
+  are preserved.
+
+  However, a PDF uploaded into a generic documents category
+  is automatically classified as PDF.
+*/
+
+const resolveResourceType = (requestedType, file) => {
+  const requested = normalizeResourceType(requestedType);
+  const detected = inferResourceType(file);
+
+  if (
+    requested &&
+    !["documents", "pdf", "slides", "videos"].includes(requested)
+  ) {
+    return requested;
+  }
+
+  if (file && detected !== "documents") {
+    return detected;
+  }
+
+  return requested || detected;
+};
+
+const isPdfResource = (resource) => {
+  const type = clean(
+    resource?.resource_type ||
+    resource?.resourceType ||
+    resource?.category
+  ).toLowerCase();
+
+  const mime = clean(
+    resource?.file_type ||
+    resource?.fileType ||
+    resource?.mime_type ||
+    resource?.mimeType
+  ).toLowerCase();
+
+  const filename = clean(
+    resource?.file_name ||
+    resource?.fileName ||
+    resource?.original_name ||
+    resource?.originalName
+  ).toLowerCase();
+
+  const fileUrl = clean(
+    resource?.file_url ||
+    resource?.fileUrl
+  ).toLowerCase();
+
+  return (
+    type === "pdf" ||
+    mime === "application/pdf" ||
+    filename.endsWith(".pdf") ||
+    fileUrl.split("?")[0].endsWith(".pdf")
+  );
+};
+
 const serializeLessonResource = (resource) => {
   if (!resource) return null;
 
-  const type = clean(resource.resource_type).toLowerCase();
-  const title = resource.title || resource.file_name || "Lesson resource";
+  const type = isPdfResource(resource)
+    ? "pdf"
+    : normalizeResourceType(resource.resource_type) ||
+      "documents";
+
+  const title =
+    resource.title ||
+    resource.file_name ||
+    "Lesson resource";
 
   return {
     ...resource,
+
     id: resource.id,
+
     title,
     name: title,
+
     resourceType: type,
     resource_type: type,
     category: type,
+
     fileName: resource.file_name || "",
     file_name: resource.file_name || "",
+
     fileUrl: resource.file_url || "",
     file_url: resource.file_url || "",
+
+    fileType: resource.file_type || "",
+    file_type: resource.file_type || "",
+
+    mimeType: resource.file_type || "",
+    mime_type: resource.file_type || "",
+
+    fileSize: Number(resource.file_size || 0),
+    file_size: Number(resource.file_size || 0),
+
     externalUrl: resource.external_url || "",
     external_url: resource.external_url || "",
+
     content: resource.content || "",
   };
 };
@@ -176,28 +447,40 @@ const serializeSlidePresentation = (presentation) => {
     id: `presentation:${presentation.id}`,
     presentation_id: presentation.id,
     presentationId: presentation.id,
+
     title: presentation.title || "Untitled presentation",
     name: presentation.title || "Untitled presentation",
     file_name: presentation.title || "Untitled presentation",
+
     resource_type: "slides",
     resourceType: "slides",
     category: "slides",
+
     file_url: "",
+    fileUrl: "",
+
     file_type: "application/vnd.scholiqen.presentation",
+
     file_size: 0,
     content: "",
     external_url: "",
+
     subject: presentation.subject || "",
     grade: presentation.grade || "",
     topic: presentation.topic || "",
+
     theme: presentation.theme || "default",
     slides,
     slide_count: slides.length,
+
     status: presentation.status || "draft",
+
     created_at: presentation.created_at,
     updated_at: presentation.updated_at,
     published_at: presentation.published_at,
+
     attached_at: presentation.attached_at || null,
+
     is_slide_presentation: true,
   };
 };
@@ -223,6 +506,7 @@ const removeResourceFile = (fileUrl) => {
       : fileUrl;
 
     const filename = path.basename(decodeURIComponent(pathname));
+
     const filePath = path.resolve(uploadDirectory, filename);
 
     if (
@@ -239,6 +523,7 @@ const removeResourceFile = (fileUrl) => {
 const isValidExternalUrl = (value) => {
   try {
     const parsed = new URL(value);
+
     return ["http:", "https:"].includes(parsed.protocol);
   } catch {
     return false;
@@ -289,7 +574,9 @@ const ensureTables = async () => {
         `ALTER TABLE academy_lessons ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
       ];
 
-      for (const query of lessonColumns) await pool.query(query);
+      for (const query of lessonColumns) {
+        await pool.query(query);
+      }
 
       await pool.query(`
         UPDATE academy_lessons
@@ -339,7 +626,9 @@ const ensureTables = async () => {
         `ALTER TABLE academy_lesson_resources ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
       ];
 
-      for (const query of resourceColumns) await pool.query(query);
+      for (const query of resourceColumns) {
+        await pool.query(query);
+      }
 
       await pool.query(`
         ALTER TABLE academy_lesson_resources
@@ -360,6 +649,36 @@ const ensureTables = async () => {
           external_url = COALESCE(external_url, '')
       `);
 
+      /*
+        REPAIR OLD PDF RECORDS.
+
+        Some older uploads may have been stored as documents
+        even though the actual file was a PDF.
+
+        This corrects those records without changing other
+        explicitly selected resource categories.
+      */
+
+      await pool.query(`
+  UPDATE academy_lesson_resources
+  SET
+    resource_type = 'pdf',
+    updated_at = NOW()
+  WHERE
+    (
+      LOWER(COALESCE(file_type, '')) = 'application/pdf'
+      OR LOWER(COALESCE(file_name, '')) LIKE '%.pdf'
+      OR LOWER(COALESCE(file_url, '')) LIKE '%.pdf'
+    )
+    AND LOWER(COALESCE(resource_type, '')) IN (
+      '',
+      'documents',
+      'document',
+      'slides',
+      'slide',
+      'pdf'
+    )
+`);
       /* SLIDE PRESENTATIONS */
 
       await pool.query(`
@@ -393,7 +712,7 @@ const ensureTables = async () => {
         )
       `);
 
-      /* PROGRESS: SUPPORT BOTH OLD AND NEW COLUMN NAMES */
+      /* PROGRESS */
 
       await pool.query(`
         CREATE TABLE IF NOT EXISTS academy_lesson_progress (
@@ -420,7 +739,9 @@ const ensureTables = async () => {
         `ALTER TABLE academy_lesson_progress ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
       ];
 
-      for (const query of progressColumns) await pool.query(query);
+      for (const query of progressColumns) {
+        await pool.query(query);
+      }
 
       await pool.query(`
         UPDATE academy_lesson_progress
@@ -444,12 +765,19 @@ const ensureTables = async () => {
         `CREATE INDEX IF NOT EXISTS academy_lesson_progress_student_reference_idx ON academy_lesson_progress(student_reference)`,
       ];
 
-      for (const query of indexes) await pool.query(query);
+      for (const query of indexes) {
+        await pool.query(query);
+      }
 
       console.log("Academy lesson database is ready.");
     })().catch((error) => {
       databaseReadyPromise = null;
-      console.error("Academy lesson database initialization error:", error);
+
+      console.error(
+        "Academy lesson database initialization error:",
+        error
+      );
+
       throw error;
     });
   }
@@ -478,36 +806,88 @@ router.get("/tutor/lessons", async (req, res) => {
       `
       SELECT
         l.*,
+
         (
           COUNT(DISTINCT r.id) +
           COUNT(DISTINCT a.presentation_id)
         )::INTEGER AS resource_count,
-        COUNT(DISTINCT r.id)::INTEGER AS normal_resource_count,
-        COUNT(DISTINCT a.presentation_id)::INTEGER AS slides_count,
-        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'pdf')::INTEGER AS pdf_count,
-        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'study_notes')::INTEGER AS study_notes_count,
-        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'questions')::INTEGER AS questions_count,
-        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'videos')::INTEGER AS videos_count,
-        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'games')::INTEGER AS games_count,
-        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'challenges')::INTEGER AS challenges_count,
-        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'assignments')::INTEGER AS assignments_count,
-        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'documents')::INTEGER AS documents_count,
-        COUNT(DISTINCT r.id) FILTER (WHERE LOWER(r.resource_type) = 'links')::INTEGER AS links_count
+
+        COUNT(DISTINCT r.id)::INTEGER
+          AS normal_resource_count,
+
+        COUNT(DISTINCT a.presentation_id)::INTEGER
+          AS slides_count,
+
+      COUNT(DISTINCT r.id) FILTER (
+  WHERE
+    LOWER(COALESCE(r.resource_type, '')) = 'pdf'
+    OR LOWER(COALESCE(r.file_type, '')) = 'application/pdf'
+    OR LOWER(COALESCE(r.file_name, '')) LIKE '%.pdf'
+    OR LOWER(COALESCE(r.file_url, '')) LIKE '%.pdf'
+)::INTEGER AS pdf_count,
+
+        COUNT(DISTINCT r.id) FILTER (
+          WHERE LOWER(r.resource_type) = 'study_notes'
+        )::INTEGER AS study_notes_count,
+
+        COUNT(DISTINCT r.id) FILTER (
+          WHERE LOWER(r.resource_type) = 'questions'
+        )::INTEGER AS questions_count,
+
+        COUNT(DISTINCT r.id) FILTER (
+          WHERE LOWER(r.resource_type) = 'videos'
+        )::INTEGER AS videos_count,
+
+        COUNT(DISTINCT r.id) FILTER (
+          WHERE LOWER(r.resource_type) = 'games'
+        )::INTEGER AS games_count,
+
+        COUNT(DISTINCT r.id) FILTER (
+          WHERE LOWER(r.resource_type) = 'challenges'
+        )::INTEGER AS challenges_count,
+
+        COUNT(DISTINCT r.id) FILTER (
+          WHERE LOWER(r.resource_type) = 'assignments'
+        )::INTEGER AS assignments_count,
+
+        COUNT(DISTINCT r.id) FILTER (
+          WHERE LOWER(r.resource_type) = 'documents'
+            AND NOT (
+              LOWER(COALESCE(r.file_type, '')) = 'application/pdf'
+              OR LOWER(COALESCE(r.file_name, '')) LIKE '%.pdf'
+              OR LOWER(COALESCE(r.file_url, '')) LIKE '%.pdf'
+            )
+        )::INTEGER AS documents_count,
+
+        COUNT(DISTINCT r.id) FILTER (
+          WHERE LOWER(r.resource_type) = 'links'
+        )::INTEGER AS links_count
+
       FROM academy_lessons l
-      LEFT JOIN academy_lesson_resources r ON r.lesson_id = l.id
+
+      LEFT JOIN academy_lesson_resources r
+        ON r.lesson_id = l.id
+
       LEFT JOIN academy_lesson_slide_presentations a
         ON a.lesson_id = l.id
         AND a.tutor_reference = l.tutor_reference
+
       WHERE l.tutor_reference = $1
+
       GROUP BY l.id
+
       ORDER BY l.created_at DESC
       `,
       [tutorReference]
     );
 
-    return res.json({ success: true, lessons: result.rows });
+    return res.json({
+      success: true,
+      lessons: result.rows,
+    });
   } catch (error) {
     console.error("GET TUTOR LESSONS ERROR:", error);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load lessons.",
@@ -535,10 +915,27 @@ router.get("/tutor/lessons/:id", async (req, res) => {
           : "A valid lesson ID is required.",
       });
     }
-
+// Repair older resources that were saved without a tutor reference.
+await pool.query(`
+  UPDATE academy_lesson_resources r
+  SET
+    tutor_reference = l.tutor_reference,
+    updated_at = NOW()
+  FROM academy_lessons l
+  WHERE r.lesson_id = l.id
+    AND (
+      r.tutor_reference IS NULL
+      OR TRIM(r.tutor_reference) = ''
+    )
+`);
     const lessonResult = await pool.query(
-      `SELECT * FROM academy_lessons
-       WHERE id = $1 AND tutor_reference = $2 LIMIT 1`,
+      `
+      SELECT *
+      FROM academy_lessons
+      WHERE id = $1
+        AND tutor_reference = $2
+      LIMIT 1
+      `,
       [lessonId, tutorReference]
     );
 
@@ -550,9 +947,12 @@ router.get("/tutor/lessons/:id", async (req, res) => {
     }
 
     const resourcesResult = await pool.query(
-      `SELECT * FROM academy_lesson_resources
-       WHERE lesson_id = $1
-       ORDER BY created_at ASC, id ASC`,
+      `
+      SELECT *
+      FROM academy_lesson_resources
+      WHERE lesson_id = $1
+      ORDER BY created_at ASC, id ASC
+      `,
       [lessonId]
     );
 
@@ -561,12 +961,16 @@ router.get("/tutor/lessons/:id", async (req, res) => {
       SELECT
         p.*,
         a.created_at AS attached_at
+
       FROM academy_lesson_slide_presentations a
+
       INNER JOIN academy_slide_presentations p
         ON p.id = a.presentation_id
+
       WHERE a.lesson_id = $1
         AND a.tutor_reference = $2
         AND p.tutor_reference = $2
+
       ORDER BY a.created_at ASC, p.created_at ASC
       `,
       [lessonId, tutorReference]
@@ -587,6 +991,7 @@ router.get("/tutor/lessons/:id", async (req, res) => {
 
     return res.json({
       success: true,
+
       lesson: {
         ...lessonResult.rows[0],
         resources: allResources,
@@ -597,6 +1002,7 @@ router.get("/tutor/lessons/:id", async (req, res) => {
     });
   } catch (error) {
     console.error("GET TUTOR LESSON ERROR:", error);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load lesson.",
@@ -622,6 +1028,7 @@ router.post(
 
       if (!tutorReference) {
         removeUploadedFiles(req.files);
+
         return res.status(401).json({
           success: false,
           message: "Tutor reference is required.",
@@ -634,6 +1041,7 @@ router.post(
 
       if (!title || !subject || !className) {
         removeUploadedFiles(req.files);
+
         return res.status(400).json({
           success: false,
           message: "Title, subject and class are required.",
@@ -646,14 +1054,24 @@ router.post(
           : "draft";
 
       client = await pool.connect();
+
       await client.query("BEGIN");
 
       const lessonResult = await client.query(
         `
         INSERT INTO academy_lessons (
-          tutor_reference, title, subject, class_name, grade,
-          topic, description, content, instructions, status,
-          created_at, updated_at
+          tutor_reference,
+          title,
+          subject,
+          class_name,
+          grade,
+          topic,
+          description,
+          content,
+          instructions,
+          status,
+          created_at,
+          updated_at
         )
         VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,NOW(),NOW())
         RETURNING *
@@ -680,9 +1098,18 @@ router.post(
         const resourceResult = await client.query(
           `
           INSERT INTO academy_lesson_resources (
-            lesson_id, tutor_reference, resource_type, title,
-            content, file_name, file_url, file_type, file_size,
-            external_url, created_at, updated_at
+            lesson_id,
+            tutor_reference,
+            resource_type,
+            title,
+            content,
+            file_name,
+            file_url,
+            file_type,
+            file_size,
+            external_url,
+            created_at,
+            updated_at
           )
           VALUES ($1,$2,$3,$4,'',$4,$5,$6,$7,'',NOW(),NOW())
           RETURNING *
@@ -712,7 +1139,10 @@ router.post(
         resources: createdResources,
       });
     } catch (error) {
-      if (client) await client.query("ROLLBACK").catch(() => {});
+      if (client) {
+        await client.query("ROLLBACK").catch(() => {});
+      }
+
       removeUploadedFiles(req.files);
 
       console.error("CREATE LESSON ERROR:", error);
@@ -746,6 +1176,7 @@ router.patch(
 
       if (!tutorReference || !isValidLessonId(lessonId)) {
         removeUploadedFiles(req.files);
+
         return res.status(400).json({
           success: false,
           message: !tutorReference
@@ -757,13 +1188,19 @@ router.patch(
       client = await pool.connect();
 
       const existingResult = await client.query(
-        `SELECT * FROM academy_lessons
-         WHERE id = $1 AND tutor_reference = $2 LIMIT 1`,
+        `
+        SELECT *
+        FROM academy_lessons
+        WHERE id = $1
+          AND tutor_reference = $2
+        LIMIT 1
+        `,
         [lessonId, tutorReference]
       );
 
       if (!existingResult.rows.length) {
         removeUploadedFiles(req.files);
+
         return res.status(404).json({
           success: false,
           message: "Lesson not found.",
@@ -774,6 +1211,7 @@ router.patch(
 
       const title = clean(req.body.title) || existing.title;
       const subject = clean(req.body.subject) || existing.subject;
+
       const className =
         clean(req.body.className || req.body.grade) ||
         existing.class_name;
@@ -805,6 +1243,7 @@ router.patch(
 
       if (!["draft", "published", "archived"].includes(status)) {
         removeUploadedFiles(req.files);
+
         return res.status(400).json({
           success: false,
           message: "Invalid lesson status.",
@@ -827,7 +1266,8 @@ router.patch(
           instructions = $7,
           status = $8,
           updated_at = NOW()
-        WHERE id = $9 AND tutor_reference = $10
+        WHERE id = $9
+          AND tutor_reference = $10
         RETURNING *
         `,
         [
@@ -847,12 +1287,23 @@ router.patch(
       const uploadedResources = [];
 
       for (const file of req.files || []) {
+        const resourceType = getResourceTypeFromFile(file);
+
         const resourceResult = await client.query(
           `
           INSERT INTO academy_lesson_resources (
-            lesson_id, tutor_reference, resource_type, title,
-            content, file_name, file_url, file_type, file_size,
-            external_url, created_at, updated_at
+            lesson_id,
+            tutor_reference,
+            resource_type,
+            title,
+            content,
+            file_name,
+            file_url,
+            file_type,
+            file_size,
+            external_url,
+            created_at,
+            updated_at
           )
           VALUES ($1,$2,$3,$4,'',$4,$5,$6,$7,'',NOW(),NOW())
           RETURNING *
@@ -860,7 +1311,7 @@ router.patch(
           [
             lessonId,
             tutorReference,
-            getResourceTypeFromFile(file),
+            resourceType,
             file.originalname,
             `/uploads/academy-lessons/${file.filename}`,
             file.mimetype,
@@ -882,7 +1333,10 @@ router.patch(
         uploadedResources,
       });
     } catch (error) {
-      if (client) await client.query("ROLLBACK").catch(() => {});
+      if (client) {
+        await client.query("ROLLBACK").catch(() => {});
+      }
+
       removeUploadedFiles(req.files);
 
       console.error("UPDATE LESSON ERROR:", error);
@@ -897,6 +1351,7 @@ router.patch(
     }
   }
 );
+
 /* =========================================================
    TUTOR: ADD RESOURCE TO LESSON
 ========================================================= */
@@ -926,7 +1381,8 @@ router.post(
         `
         SELECT id
         FROM academy_lessons
-        WHERE id = $1 AND tutor_reference = $2
+        WHERE id = $1
+          AND tutor_reference = $2
         LIMIT 1
         `,
         [lessonId, tutorReference]
@@ -941,10 +1397,11 @@ router.post(
         });
       }
 
-      const resourceType = normalizeResourceType(
+      const resourceType = resolveResourceType(
         req.body.resourceType ||
         req.body.resource_type ||
-        req.body.category
+        req.body.category,
+        req.file
       );
 
       if (!resourceType) {
@@ -1091,10 +1548,11 @@ router.patch(
 
       const existing = existingResult.rows[0];
 
-      const resourceType = normalizeResourceType(
+      const resourceType = resolveResourceType(
         req.body.resourceType ||
         req.body.resource_type ||
-        existing.resource_type
+        existing.resource_type,
+        req.file
       );
 
       if (!resourceType) {
@@ -1333,6 +1791,7 @@ router.delete("/tutor/lessons/:id", async (req, res) => {
     });
   }
 });
+
 /* =========================================================
    STUDENT: GET ALL PUBLISHED LESSONS
 ========================================================= */
@@ -1344,7 +1803,6 @@ router.get("/student/lessons", async (req, res) => {
     const studentReference = getStudentReference(req);
     const subject = clean(req.query.subject);
 
-    // Supports the query parameters used by StudentLessons.jsx.
     const className = clean(
       req.query.className ||
       req.query.class ||
@@ -1412,7 +1870,19 @@ router.get("/student/lessons", async (req, res) => {
           COUNT(*) AS normal_resource_count,
 
           COUNT(*) FILTER (
-            WHERE LOWER(r.resource_type) = 'pdf'
+            WHERE
+              LOWER(COALESCE(r.resource_type, '')) = 'pdf'
+              OR (
+                (
+                  LOWER(COALESCE(r.file_type, '')) = 'application/pdf'
+                  OR LOWER(COALESCE(r.file_name, '')) LIKE '%.pdf'
+                  OR LOWER(COALESCE(r.file_url, '')) LIKE '%.pdf'
+                )
+                AND LOWER(COALESCE(r.resource_type, '')) IN (
+                  'documents',
+                  'document'
+                )
+              )
           ) AS pdf_count,
 
           COUNT(*) FILTER (
@@ -1462,6 +1932,11 @@ router.get("/student/lessons", async (req, res) => {
             WHERE LOWER(r.resource_type) IN (
               'documents',
               'document'
+            )
+            AND NOT (
+              LOWER(COALESCE(r.file_type, '')) = 'application/pdf'
+              OR LOWER(COALESCE(r.file_name, '')) LIKE '%.pdf'
+              OR LOWER(COALESCE(r.file_url, '')) LIKE '%.pdf'
             )
           ) AS documents_count,
 
@@ -1628,7 +2103,6 @@ router.get("/student/lessons/:id", async (req, res) => {
       return {
         ...serialized,
 
-        // Preserve the actual presentation ID for the student UI.
         id: presentation.id,
 
         title: presentation.title || "Lesson slides",
@@ -1680,25 +2154,45 @@ router.get("/student/lessons/:id", async (req, res) => {
         resource.category
       ).toLowerCase();
 
-      if (["slide", "slides"].includes(type)) {
+      if (resource.is_slide_presentation || resource.presentationId) {
+        countByType.slides++;
+      } else if (isPdfResource(resource)) {
+        countByType.pdf++;
+      } else if (
+        ["slide", "slides"].includes(type)
+      ) {
         countByType.slides++;
       } else if (
         ["study-notes", "notes", "study_notes"].includes(type)
       ) {
         countByType.study_notes++;
-      } else if (["question", "questions"].includes(type)) {
+      } else if (
+        ["question", "questions"].includes(type)
+      ) {
         countByType.questions++;
-      } else if (["video", "videos"].includes(type)) {
+      } else if (
+        ["video", "videos"].includes(type)
+      ) {
         countByType.videos++;
-      } else if (["game", "games"].includes(type)) {
+      } else if (
+        ["game", "games"].includes(type)
+      ) {
         countByType.games++;
-      } else if (["challenge", "challenges"].includes(type)) {
+      } else if (
+        ["challenge", "challenges"].includes(type)
+      ) {
         countByType.challenges++;
-      } else if (["assignment", "assignments"].includes(type)) {
+      } else if (
+        ["assignment", "assignments"].includes(type)
+      ) {
         countByType.assignments++;
-      } else if (["document", "documents"].includes(type)) {
+      } else if (
+        ["document", "documents"].includes(type)
+      ) {
         countByType.documents++;
-      } else if (["link", "links"].includes(type)) {
+      } else if (
+        ["link", "links"].includes(type)
+      ) {
         countByType.links++;
       } else if (
         Object.prototype.hasOwnProperty.call(countByType, type)
@@ -1741,6 +2235,8 @@ router.get("/student/lessons/:id", async (req, res) => {
         normal_resource_count: resources.length,
         slides_count: slides.length,
         resource_count: allResources.length,
+
+        pdf_count: countByType.pdf,
 
         resource_counts: countByType,
 
@@ -1942,6 +2438,287 @@ router.patch(
         success: false,
         message: "Unable to update lesson progress.",
         error: error.message,
+      });
+    }
+  }
+);
+
+
+/* =========================================================
+   STUDENT: GET ONE LESSON RESOURCE
+========================================================= */
+
+router.get(
+  "/student/lesson-resources/:resourceId",
+  async (req, res) => {
+    try {
+      await ensureTables();
+
+      const { resourceId } = req.params;
+
+      if (!isValidLessonId(resourceId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid resource ID.",
+        });
+      }
+
+      const result = await pool.query(
+        `
+        SELECT
+          r.*,
+          l.title AS lesson_title,
+          l.subject,
+          l.class_name,
+          l.grade,
+          l.topic,
+          l.status AS lesson_status
+        FROM academy_lesson_resources r
+        INNER JOIN academy_lessons l
+          ON l.id = r.lesson_id
+        WHERE r.id = $1
+          AND LOWER(COALESCE(l.status, '')) = 'published'
+        LIMIT 1
+        `,
+        [resourceId]
+      );
+
+      if (!result.rows.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Published lesson resource not found.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        resource: serializeLessonResource(result.rows[0]),
+      });
+    } catch (error) {
+      console.error("STUDENT GET LESSON RESOURCE ERROR:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load lesson resource.",
+      });
+    }
+  }
+);
+
+
+/* =========================================================
+   STUDENT: STREAM UPLOADED LESSON PDF
+========================================================= */
+
+router.get(
+  "/student/lesson-resources/:resourceId/content",
+  async (req, res) => {
+    try {
+      await ensureTables();
+
+      const { resourceId } = req.params;
+
+      if (!isValidLessonId(resourceId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid resource ID.",
+        });
+      }
+
+      const result = await pool.query(
+        `
+        SELECT
+          r.id,
+          r.file_url,
+          r.file_name,
+          r.file_type,
+          r.resource_type
+        FROM academy_lesson_resources r
+        INNER JOIN academy_lessons l
+          ON l.id = r.lesson_id
+        WHERE r.id = $1
+          AND LOWER(COALESCE(l.status, '')) = 'published'
+        LIMIT 1
+        `,
+        [resourceId]
+      );
+
+      if (!result.rows.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Published lesson resource not found.",
+        });
+      }
+
+      const resource = result.rows[0];
+
+      if (!isPdfResource(resource)) {
+        return res.status(400).json({
+          success: false,
+          message: "This lesson resource is not a PDF.",
+        });
+      }
+
+      const fileUrl = clean(resource.file_url);
+
+      if (!fileUrl) {
+        return res.status(404).json({
+          success: false,
+          message: "The PDF file URL is missing.",
+        });
+      }
+
+      const filename = path.basename(
+        decodeURIComponent(
+          fileUrl.split("?")[0].split("#")[0]
+        )
+      );
+
+      const filePath = path.resolve(uploadDirectory, filename);
+
+      if (
+        !filePath.startsWith(`${uploadDirectory}${path.sep}`) ||
+        !fs.existsSync(filePath)
+      ) {
+        return res.status(404).json({
+          success: false,
+          message: "The uploaded PDF file could not be found.",
+        });
+      }
+
+      // Read the original PDF without modifying its bytes.
+      const pdfBuffer = await fs.promises.readFile(filePath);
+
+      // Search the beginning of the file for a PDF signature.
+      // Some valid PDFs contain whitespace before %PDF-.
+      const headerArea = pdfBuffer
+        .subarray(0, Math.min(pdfBuffer.length, 1024))
+        .toString("latin1");
+
+      if (!headerArea.includes("%PDF-")) {
+        return res.status(415).json({
+          success: false,
+          message: "The uploaded file does not contain a valid PDF signature.",
+        });
+      }
+
+      res.status(200);
+
+      res.setHeader("Content-Type", "application/pdf");
+
+      res.setHeader(
+        "Content-Disposition",
+        `inline; filename="${path.basename(
+          resource.file_name || `lesson-${resource.id}.pdf`
+        ).replace(/["\r\n]/g, "")}"`
+      );
+
+      res.setHeader("Content-Length", pdfBuffer.length);
+
+      res.setHeader("Cache-Control", "private, no-store");
+
+      res.setHeader("X-Content-Type-Options", "nosniff");
+
+      return res.end(pdfBuffer);
+
+    } catch (error) {
+      console.error("STUDENT LESSON PDF ERROR:", error);
+
+      if (!res.headersSent) {
+        return res.status(500).json({
+          success: false,
+          message: "Unable to open this lesson PDF.",
+          error: error.message,
+        });
+      }
+
+      return res.end();
+    }
+  }
+);
+/* =========================================================
+   STUDENT: OPEN UPLOADED POWERPOINT AS PDF FOR PDF.JS
+========================================================= */
+
+router.get(
+  "/student/lesson-resources/:resourceId/powerpoint-pdf",
+  async (req, res) => {
+    try {
+      await ensureTables();
+
+      const { resourceId } = req.params;
+
+      if (!isValidLessonId(resourceId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid resource ID.",
+        });
+      }
+
+      const result = await pool.query(
+        `
+        SELECT
+          r.id,
+          r.lesson_id,
+          r.file_url,
+          r.file_name,
+          r.file_type,
+          r.resource_type,
+          l.status AS lesson_status
+
+        FROM academy_lesson_resources r
+
+        INNER JOIN academy_lessons l
+          ON l.id = r.lesson_id
+
+        WHERE r.id = $1
+          AND LOWER(COALESCE(l.status, '')) = 'published'
+          AND LOWER(COALESCE(r.resource_type, '')) = 'slides'
+
+        LIMIT 1
+        `,
+        [resourceId]
+      );
+
+      if (!result.rows.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Published PowerPoint resource not found.",
+        });
+      }
+
+      const resource = result.rows[0];
+
+      const sourcePath = getPowerPointSourcePath(resource.file_url);
+      const extension = path.extname(sourcePath || "").toLowerCase();
+
+      if (![".ppt", ".pptx"].includes(extension)) {
+        return res.status(400).json({
+          success: false,
+          message: "This resource is not a PowerPoint presentation.",
+        });
+      }
+
+      const pdfPath = await convertPowerPointToPdf(resource);
+
+      res.setHeader("Content-Type", "application/pdf");
+
+      res.setHeader(
+        "Content-Disposition",
+        `inline; filename="presentation-${resource.id}.pdf"`
+      );
+
+      res.setHeader("Cache-Control", "private, no-store");
+
+      return res.sendFile(pdfPath);
+    } catch (error) {
+      console.error("STUDENT POWERPOINT PREVIEW ERROR:", error);
+
+      return res.status(500).json({
+        success: false,
+        message:
+          error.message ||
+          "Unable to convert this PowerPoint presentation.",
       });
     }
   }

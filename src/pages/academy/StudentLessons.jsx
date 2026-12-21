@@ -86,7 +86,15 @@ const normalizeText = (value) =>
     .trim();
 
 const normalizeSubject = (value) => normalizeText(value);
-
+const normalizeMatch = (value) =>
+  clean(value)
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 const normalizeClass = (value) =>
   normalizeText(value)
     .replace(/^grade\s+/i, "")
@@ -302,11 +310,6 @@ const getResourceDescription = (resource = {}) =>
 
 /* =========================================================
    RESOURCE TYPE DETECTION
-
-   IMPORTANT:
-   Check file extension and MIME type BEFORE generic
-   document classification. This fixes PDFs uploaded with
-   resource_type = "document".
 ========================================================= */
 
 const getResourceType = (resource = {}) => {
@@ -366,7 +369,6 @@ const getResourceType = (resource = {}) => {
 
   if (isNativePresentation) return "slides";
 
-  // PowerPoint files must be detected before generic documents.
   if (
     /\.(ppt|pptx|pptm|pps|ppsx)(?:[?#].*)?$/i.test(filename) ||
     mime.includes("powerpoint") ||
@@ -375,7 +377,6 @@ const getResourceType = (resource = {}) => {
     return "slides";
   }
 
-  // PDF detection must come before resource_type=document.
   if (
     /\.pdf(?:[?#].*)?$/i.test(filename) ||
     mime.includes("application/pdf") ||
@@ -554,15 +555,11 @@ const normalizeResource = (resource = {}, lesson = {}) => {
 
   return {
     ...resource,
-
     id: resource.id,
-
     title: getResourceTitle(resource),
     name: getResourceTitle(resource),
-
     fileName: filename,
     file_name: filename,
-
     resourceType: type,
     resource_type: type,
     category: type,
@@ -617,7 +614,6 @@ const normalizeResource = (resource = {}, lesson = {}) => {
     file_url: fileUrl,
 
     externalUrl: getResourceExternalUrl(resource),
-
     content: clean(resource.content),
 
     is_slide_presentation: Boolean(
@@ -703,12 +699,6 @@ const extractLessonDetails = (data) =>
   data?.data ||
   data ||
   {};
-
-/*
- * Collect resources from different possible backend response
- * structures. Some routes return resources directly while
- * others put them inside lesson, data or materials.
- */
 
 const extractResourcesFromLesson = (lesson = {}) => {
   const resources = [];
@@ -1647,6 +1637,9 @@ export default function StudentLessons() {
   const [lessons, setLessons] = useState([]);
   const [materials, setMaterials] = useState([]);
 
+  // Challenges are loaded separately from lesson materials.
+  const [publishedChallenges, setPublishedChallenges] = useState([]);
+
   const [registeredSubjects] = useState(() =>
     extractSubjectNames(getStudentFromStorage())
   );
@@ -1714,12 +1707,6 @@ export default function StudentLessons() {
 
         setLessons(lessonList);
 
-        /*
-         * Also collect resources already included in the list
-         * response. This prevents losing resources when the
-         * backend includes them without a separate detail call.
-         */
-
         const loadedMaterials = [];
 
         const listResources = extractResourcesFromLesson(listData);
@@ -1733,11 +1720,6 @@ export default function StudentLessons() {
             loadedMaterials.push(resource);
           });
         });
-
-        /*
-         * Load each lesson detail because some backend routes
-         * return uploaded materials only from the detail route.
-         */
 
         const detailResults = await Promise.allSettled(
           lessonList.map(async (lesson) => {
@@ -1820,11 +1802,6 @@ export default function StudentLessons() {
             loadedMaterials.push(resource);
           });
         });
-
-        /*
-         * Filter by class only when both values exist.
-         * Resources without a class are not discarded.
-         */
 
         const currentClass = normalizeClass(studentClass);
 
@@ -1909,6 +1886,61 @@ export default function StudentLessons() {
 
     return () => controller.abort();
   }, [fetchLessons, refreshKey]);
+
+  /* =======================================================
+   LOAD PUBLISHED CHALLENGES
+======================================================= */
+
+useEffect(() => {
+  const controller = new AbortController();
+
+  const fetchChallenges = async () => {
+    try {
+      const data = await requestJson(
+        `${API_BASE}/student/challenges`,
+        studentReference,
+        controller.signal
+      );
+
+      if (controller.signal.aborted) return;
+
+      // Support the different response structures.
+      const challengeList = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.challenges)
+          ? data.challenges
+          : Array.isArray(data?.data?.challenges)
+            ? data.data.challenges
+            : Array.isArray(data?.data)
+              ? data.data
+              : Array.isArray(data?.results)
+                ? data.results
+                : Array.isArray(data?.rows)
+                  ? data.rows
+                  : [];
+
+      console.log(
+        "SCHOLIQEN PUBLISHED CHALLENGES:",
+        challengeList
+      );
+
+      setPublishedChallenges(challengeList);
+    } catch (err) {
+      if (err.name === "AbortError") return;
+
+      console.error(
+        "STUDENT CHALLENGES REQUEST FAILED:",
+        err
+      );
+
+      setPublishedChallenges([]);
+    }
+  };
+
+  fetchChallenges();
+
+  return () => controller.abort();
+}, [studentReference, refreshKey]);
 
   /* =======================================================
      SUBJECT DATA
@@ -2012,6 +2044,74 @@ export default function StudentLessons() {
     return counts;
   }, [selectedTopic]);
 
+/* =======================================================
+   SELECTED TOPIC CHALLENGE COUNT
+======================================================= */
+
+const selectedTopicChallengeCount = useMemo(() => {
+  if (!selectedSubject || !selectedTopic?.title) {
+    return 0;
+  }
+
+  const currentSubject = normalizeMatch(selectedSubject);
+  const currentTopic = normalizeMatch(selectedTopic.title);
+
+  const matchingChallenges = publishedChallenges.filter(
+    (challenge) => {
+      const challengeSubject = normalizeMatch(
+        firstValue(
+          challenge.subject,
+          challenge.subjectName,
+          challenge.subject_name
+        )
+      );
+
+      const challengeTopic = normalizeMatch(
+        firstValue(
+          challenge.topic,
+          challenge.topicName,
+          challenge.topic_name,
+          challenge.topicTitle,
+          challenge.topic_title,
+          challenge.lessonTitle,
+          challenge.lesson_title
+        )
+      );
+
+      const status = normalizeMatch(
+        challenge.status || "published"
+      );
+
+      const subjectMatches =
+        challengeSubject === currentSubject;
+
+      const topicMatches =
+        challengeTopic === currentTopic;
+
+      const isPublished = status === "published";
+
+      return (
+        subjectMatches &&
+        topicMatches &&
+        isPublished
+      );
+    }
+  );
+
+  console.log("TOPIC CHALLENGE COUNT:", {
+    selectedSubject,
+    selectedTopic: selectedTopic.title,
+    totalChallengesReceived: publishedChallenges.length,
+    matchingChallenges: matchingChallenges.length,
+    challenges: publishedChallenges,
+  });
+
+  return matchingChallenges.length;
+}, [
+  publishedChallenges,
+  selectedSubject,
+  selectedTopic,
+]);
   /* =======================================================
      NAVIGATION BETWEEN LEVELS
   ======================================================= */
@@ -2045,7 +2145,26 @@ export default function StudentLessons() {
     }
   };
 
-   /* =======================================================
+  /* =======================================================
+     OPEN TOPIC CHALLENGES
+  ======================================================= */
+
+  const openTopicChallenges = useCallback(() => {
+    if (!selectedSubject || !selectedTopic?.title) {
+      return;
+    }
+
+    const params = new URLSearchParams({
+      subject: selectedSubject,
+      topic: selectedTopic.title,
+    });
+
+    navigate(
+      `/academy/student/challenges?${params.toString()}`
+    );
+  }, [navigate, selectedSubject, selectedTopic]);
+
+  /* =======================================================
      OPEN RESOURCE
   ======================================================= */
 
@@ -2113,7 +2232,6 @@ export default function StudentLessons() {
       }
 
       // 4. Open uploaded lesson PDFs using PDFReader.
-      // IMPORTANT: resource.id is the ID from academy_lesson_resources.
       if (
         type === "pdf" &&
         resource.id !== undefined &&
@@ -2131,7 +2249,7 @@ export default function StudentLessons() {
     },
     [navigate]
   );
-  
+
   /* =======================================================
      REFRESH
   ======================================================= */
@@ -2367,6 +2485,8 @@ export default function StudentLessons() {
                     />
                   </div>
 
+                  {/* TOPIC WORKSPACE HEADER */}
+
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                       <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
@@ -2382,6 +2502,8 @@ export default function StudentLessons() {
                         {selectedTopic.resources.length} learning materials
                       </p>
                     </div>
+
+                    {/* Only the refresh button remains here. */}
 
                     <button
                       type="button"
@@ -2435,25 +2557,55 @@ export default function StudentLessons() {
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
                       {RESOURCE_TYPES.map((item) => {
                         const Icon = item.icon;
-                        const active = selectedType === item.id;
+
+                        // Challenges is a navigation item, not a
+                        // material filter.
+                        const isChallengeItem =
+                          item.id === "challenges";
+
+                        const active =
+                          !isChallengeItem &&
+                          selectedType === item.id;
 
                         const count =
                           item.id === "all"
                             ? selectedTopic.resources.length
                             : topicTypeCounts[item.id] || 0;
 
+                        const displayCount = isChallengeItem
+                          ? selectedTopicChallengeCount
+                          : count;
+
                         return (
                           <button
                             key={item.id}
                             type="button"
-                            onClick={() => setSelectedType(item.id)}
+                            onClick={() => {
+                              if (isChallengeItem) {
+                                openTopicChallenges();
+                                return;
+                              }
+
+                              setSelectedType(item.id);
+                            }}
+                            aria-label={
+                              isChallengeItem
+                                ? `Open topic challenges. ${selectedTopicChallengeCount} published challenges available.`
+                                : `${item.label}: ${count}`
+                            }
                             className={`flex min-w-0 items-center gap-2 rounded-xl border px-3 py-3 text-left text-xs font-bold transition ${
                               active
                                 ? "border-blue-700 bg-blue-700 text-white shadow-md"
-                                : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                                : isChallengeItem &&
+                                    selectedTopicChallengeCount > 0
+                                  ? "border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-400 hover:bg-amber-100"
+                                  : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
                             }`}
                           >
-                            <Icon size={17} className="shrink-0" />
+                            <Icon
+                              size={17}
+                              className="shrink-0"
+                            />
 
                             <span className="min-w-0 flex-1 truncate">
                               {item.label}
@@ -2461,12 +2613,16 @@ export default function StudentLessons() {
 
                             <span
                               className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${
-                                active
-                                  ? "bg-white/20 text-white"
-                                  : "bg-slate-100 text-slate-500"
+                                isChallengeItem
+                                  ? selectedTopicChallengeCount > 0
+                                    ? "bg-amber-500 text-white"
+                                    : "bg-slate-100 text-slate-500"
+                                  : active
+                                    ? "bg-white/20 text-white"
+                                    : "bg-slate-100 text-slate-500"
                               }`}
                             >
-                              {count}
+                              {displayCount}
                             </span>
                           </button>
                         );

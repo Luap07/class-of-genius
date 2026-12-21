@@ -827,6 +827,15 @@ router.post(
       });
     }
 
+    const status = clean(body.status || "draft").toLowerCase();
+
+    if (!["draft", "published", "archived"].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid challenge status.",
+      });
+    }
+
     const rawQuestions = parseArray(body.questions);
 
     if (!rawQuestions.length || rawQuestions.length > MAX_QUESTIONS) {
@@ -848,7 +857,10 @@ router.post(
     }
 
     const duration = Math.min(
-      Math.max(Number(body.duration_minutes || body.durationMinutes) || 30, 1),
+      Math.max(
+        Number(body.duration_minutes || body.durationMinutes) || 30,
+        1
+      ),
       MAX_DURATION_MINUTES
     );
 
@@ -877,11 +889,14 @@ router.post(
           shuffle_questions,
           shuffle_options,
           show_explanations,
-          allow_retake
+          allow_retake,
+          status,
+          published_at
         )
         VALUES (
           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
-          $12::jsonb,$13,$14,$15,$16
+          $12::jsonb,$13,$14,$15,$16,$17,
+          CASE WHEN $17 = 'published' THEN NOW() ELSE NULL END
         )
         RETURNING *
       `,
@@ -900,14 +915,26 @@ router.post(
         JSON.stringify(questions),
         Boolean(body.shuffle_questions ?? body.shuffleQuestions),
         Boolean(body.shuffle_options ?? body.shuffleOptions),
-        body.show_explanations !== false && body.showExplanations !== false,
+        body.show_explanations !== false &&
+          body.showExplanations !== false,
         Boolean(body.allow_retake ?? body.allowRetake),
+        status,
       ]
+    );
+
+    console.log(
+      "CHALLENGE CREATED:",
+      result.rows[0].id,
+      "STATUS:",
+      result.rows[0].status
     );
 
     res.status(201).json({
       success: true,
-      message: "Challenge created successfully.",
+      message:
+        status === "published"
+          ? "Challenge published successfully."
+          : "Challenge saved successfully.",
       challenge: sanitizeChallenge(result.rows[0]),
     });
   })
@@ -1006,6 +1033,18 @@ router.put(
 
     const body = req.body || {};
 
+    const status =
+      body.status === undefined
+        ? existing.status
+        : clean(body.status).toLowerCase();
+
+    if (!["draft", "published", "archived"].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid challenge status.",
+      });
+    }
+
     const questions = parseArray(body.questions);
 
     let normalizedQuestions;
@@ -1021,16 +1060,50 @@ router.put(
       });
     }
 
-    if (!normalizedQuestions.length) {
+    if (
+      !normalizedQuestions.length ||
+      normalizedQuestions.length > MAX_QUESTIONS
+    ) {
       return res.status(400).json({
         success: false,
-        message: "The challenge must contain at least one question.",
+        message: "The challenge must contain valid questions.",
+      });
+    }
+
+    if (status === "published" && !normalizedQuestions.length) {
+      return res.status(400).json({
+        success: false,
+        message: "Add questions before publishing this challenge.",
+      });
+    }
+
+    const title = clean(body.title) || existing.title;
+    const subject = clean(body.subject) || existing.subject;
+
+    const className =
+      clean(body.class_name || body.className || body.grade) ||
+      existing.class_name;
+
+    if (!title || !subject || !className) {
+      return res.status(400).json({
+        success: false,
+        message: "Title, subject and class are required.",
       });
     }
 
     const totalMarks = normalizedQuestions.reduce(
       (sum, question) => sum + (Number(question.marks) || 0),
       0
+    );
+
+    const duration = Math.min(
+      Math.max(
+        Number(body.duration_minutes || body.durationMinutes) ||
+          Number(existing.duration_minutes) ||
+          30,
+        1
+      ),
+      MAX_DURATION_MINUTES
     );
 
     const result = await pool.query(
@@ -1051,45 +1124,73 @@ router.put(
           shuffle_options = $12,
           show_explanations = $13,
           allow_retake = $14,
+          status = $15,
+          published_at = CASE
+            WHEN $15 = 'published'
+              THEN COALESCE(published_at, NOW())
+            WHEN $15 = 'draft'
+              THEN NULL
+            ELSE published_at
+          END,
           updated_at = NOW()
-        WHERE id = $15
-          AND tutor_reference = $16
+        WHERE id = $16
+          AND tutor_reference = $17
         RETURNING *
       `,
       [
-        clean(body.title) || existing.title,
-        body.description === undefined ? existing.description : clean(body.description),
-        body.instructions === undefined ? existing.instructions : clean(body.instructions),
-        clean(body.subject) || existing.subject,
-        clean(body.class_name || body.className) || existing.class_name,
-        body.topic === undefined ? existing.topic : clean(body.topic),
-        body.difficulty ? validDifficulty(body.difficulty) : existing.difficulty,
-        Math.min(
-          Math.max(Number(body.duration_minutes || body.durationMinutes) || Number(existing.duration_minutes), 1),
-          MAX_DURATION_MINUTES
-        ),
+        title,
+        body.description === undefined
+          ? existing.description
+          : clean(body.description),
+        body.instructions === undefined
+          ? existing.instructions
+          : clean(body.instructions),
+        subject,
+        className,
+        body.topic === undefined
+          ? existing.topic
+          : clean(body.topic),
+        body.difficulty
+          ? validDifficulty(body.difficulty)
+          : existing.difficulty,
+        duration,
         totalMarks,
         JSON.stringify(normalizedQuestions),
-        body.shuffle_questions === undefined && body.shuffleQuestions === undefined
+        body.shuffle_questions === undefined &&
+        body.shuffleQuestions === undefined
           ? existing.shuffle_questions
           : Boolean(body.shuffle_questions ?? body.shuffleQuestions),
-        body.shuffle_options === undefined && body.shuffleOptions === undefined
+        body.shuffle_options === undefined &&
+        body.shuffleOptions === undefined
           ? existing.shuffle_options
           : Boolean(body.shuffle_options ?? body.shuffleOptions),
-        body.show_explanations === undefined && body.showExplanations === undefined
+        body.show_explanations === undefined &&
+        body.showExplanations === undefined
           ? existing.show_explanations
           : Boolean(body.show_explanations ?? body.showExplanations),
-        body.allow_retake === undefined && body.allowRetake === undefined
+        body.allow_retake === undefined &&
+        body.allowRetake === undefined
           ? existing.allow_retake
           : Boolean(body.allow_retake ?? body.allowRetake),
+        status,
         req.params.id,
         req.challengeTutor.reference,
       ]
     );
 
+    console.log(
+      "CHALLENGE UPDATED:",
+      result.rows[0].id,
+      "STATUS:",
+      result.rows[0].status
+    );
+
     res.json({
       success: true,
-      message: "Challenge updated successfully.",
+      message:
+        status === "published"
+          ? "Challenge published successfully."
+          : "Challenge updated successfully.",
       challenge: sanitizeChallenge(result.rows[0]),
     });
   })
@@ -1144,7 +1245,10 @@ router.patch(
         SET
           status = $1,
           published_at = CASE
-            WHEN $1 = 'published' THEN COALESCE(published_at, NOW())
+            WHEN $1 = 'published'
+              THEN COALESCE(published_at, NOW())
+            WHEN $1 = 'draft'
+              THEN NULL
             ELSE published_at
           END,
           updated_at = NOW()
@@ -1152,7 +1256,18 @@ router.patch(
           AND tutor_reference = $3
         RETURNING *
       `,
-      [status, req.params.id, req.challengeTutor.reference]
+      [
+        status,
+        req.params.id,
+        req.challengeTutor.reference,
+      ]
+    );
+
+    console.log(
+      "CHALLENGE STATUS CHANGED:",
+      result.rows[0].id,
+      "STATUS:",
+      result.rows[0].status
     );
 
     res.json({

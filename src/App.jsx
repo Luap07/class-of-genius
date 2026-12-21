@@ -58,6 +58,7 @@ import StudentMessages from "./pages/academy/StudentMessages";
 import StudentProgress from "./pages/academy/StudentProgress";
 import StudentAchievements from "./pages/academy/StudentAchievements";
 import StudentProfile from "./pages/academy/StudentProfile";
+import StudentChallenges from "./pages/academy/StudentChallenges";
 
 /* STUDENT PRESENTATION VIEWER */
 import StudentSlideViewer from "./pages/student/StudentSlideViewer";
@@ -812,6 +813,10 @@ const AnimatedRoutes = () => {
             path="assignments/:id/result"
             element={<StudentAssignmentDetails />}
           />
+          <Route
+  path="challenges"
+  element={<StudentChallenges />}
+/>
 
           <Route path="cbt" element={<StudentCBT />} />
 

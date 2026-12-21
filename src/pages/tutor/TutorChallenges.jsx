@@ -106,13 +106,26 @@ const getOptionText = (option) => {
 const getArrayValues = (value) => {
   if (Array.isArray(value)) return value;
 
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+
+      if (Array.isArray(parsed)) return parsed;
+
+      if (parsed && typeof parsed === "object") {
+        return Object.values(parsed);
+      }
+    } catch {
+      return [];
+    }
+  }
+
   if (value && typeof value === "object") {
     return Object.values(value);
   }
 
   return [];
 };
-
 const getAnswerText = (answer, options = []) => {
   if (answer === null || answer === undefined) return "";
 
@@ -634,40 +647,38 @@ const getImageSource = (imageUrl) => {
   /* =======================================================
      OPTIONS
   ======================================================= */
+const updateOption = (questionIndex, optionIndex, value) => {
+  setForm((previous) => ({
+    ...previous,
 
-  const updateOption = (
-    questionIndex,
-    optionIndex,
-    value
-  ) => {
-    setForm((previous) => ({
-      ...previous,
+    questions: previous.questions.map((question, index) => {
+      if (index !== questionIndex) return question;
 
-      questions: previous.questions.map(
-        (question, index) => {
-          if (index !== questionIndex) return question;
+      const options = question.options.map(getOptionText);
 
-          const options = question.options.map(
-            getOptionText
-          );
+      const oldOption = options[optionIndex];
 
-          const oldOption = options[optionIndex];
+      // Resolve A/B/C/D answers into their actual option text.
+      const currentCorrectAnswer = getAnswerText(
+        question.correct_answer,
+        options
+      );
 
-          options[optionIndex] = value;
+      options[optionIndex] = value;
 
-          return {
-            ...question,
-            options,
+      return {
+        ...question,
+        options,
 
-            correct_answer:
-              question.correct_answer === oldOption
-                ? value
-                : question.correct_answer,
-          };
-        }
-      ),
-    }));
-  };
+        // Keep the correct answer connected to the edited option.
+        correct_answer:
+          currentCorrectAnswer === oldOption
+            ? value
+            : currentCorrectAnswer,
+      };
+    }),
+  }));
+};
 
   const addOption = (questionIndex) => {
     setForm((previous) => ({
@@ -689,37 +700,38 @@ const getImageSource = (imageUrl) => {
     }));
   };
 
-  const removeOption = (
-    questionIndex,
-    optionIndex
-  ) => {
-    setForm((previous) => ({
-      ...previous,
+  const removeOption = (questionIndex, optionIndex) => {
+  setForm((previous) => ({
+    ...previous,
 
-      questions: previous.questions.map(
-        (question, index) => {
-          if (index !== questionIndex) return question;
+    questions: previous.questions.map((question, index) => {
+      if (index !== questionIndex) return question;
 
-          const options = question.options
-            .map(getOptionText)
-            .filter((_, itemIndex) => itemIndex !== optionIndex);
+      const currentOptions = question.options.map(getOptionText);
 
-          const removedOption =
-            question.options[optionIndex];
+      const removedOption = currentOptions[optionIndex];
 
-          return {
-            ...question,
-            options,
+      const currentCorrectAnswer = getAnswerText(
+        question.correct_answer,
+        currentOptions
+      );
 
-            correct_answer:
-              question.correct_answer === removedOption
-                ? ""
-                : question.correct_answer,
-          };
-        }
-      ),
-    }));
-  };
+      const options = currentOptions.filter(
+        (_, itemIndex) => itemIndex !== optionIndex
+      );
+
+      return {
+        ...question,
+        options,
+
+        correct_answer:
+          currentCorrectAnswer === removedOption
+            ? ""
+            : currentCorrectAnswer,
+      };
+    }),
+  }));
+};
 
   /* =======================================================
      MATCHING PAIRS

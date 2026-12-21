@@ -8,7 +8,6 @@ import React, {
 } from "react";
 
 import { AnimatePresence, motion } from "framer-motion";
-
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,7 +21,6 @@ import {
   FileText,
   History,
   Loader2,
-  LockKeyhole,
   Play,
   RefreshCw,
   Send,
@@ -281,7 +279,6 @@ export default function StudentChallenges() {
   const [challenges, setChallenges] = useState([]);
   const [student, setStudent] = useState(null);
   const [history, setHistory] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -3345,11 +3342,6 @@ function ChallengeStyles() {
 
       @keyframes sc-spin {
         to { transform: rotate(360deg); }
-      }
-
-      @keyframes sc-pulse {
-        from { opacity: 1; }
-        to { opacity: .65; }
       }
 
       @media (max-width: 1000px) {

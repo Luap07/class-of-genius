@@ -39,7 +39,6 @@ import {
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
-
 /* =========================================================
    CONFIGURATION
 ========================================================= */
@@ -58,6 +57,9 @@ const SLIDES_STUDIO_ROUTE =
 
 const CHALLENGES_STUDIO_ROUTE =
   "/academy/tutor/teaching-studio/challenges";
+
+  const GAMES_QUESTIONS_ROUTE =
+  "/academy/tutor/teaching-studio/games-questions";
 
 const RESOURCE_CATEGORIES = [
   {
@@ -1621,7 +1623,26 @@ function LessonWorkspace({
       },
     });
   };
+const openGamesQuestionsStudio = () => {
+  setShowAddResource(false);
+  setShowSlideOptions(false);
+  setViewingResource(null);
 
+  navigate(GAMES_QUESTIONS_ROUTE, {
+    state: {
+      lessonContext: {
+        id: lesson.id,
+        title: getLessonTitle(fullLesson || lesson),
+        subject: getLessonSubject(fullLesson || lesson),
+        className: getClassName(fullLesson || lesson),
+        grade:
+          fullLesson?.grade ||
+          lesson?.grade ||
+          getClassName(lesson),
+      },
+    },
+  });
+};
   /* -------------------------------------------------------
      LOAD LESSON AND RESOURCES
   ------------------------------------------------------- */
@@ -1718,24 +1739,27 @@ function LessonWorkspace({
   /* -------------------------------------------------------
      CATEGORY NAVIGATION
   ------------------------------------------------------- */
+const chooseCategory = (category) => {
+  if (category === "challenges") {
+    openChallengesStudio();
+    return;
+  }
 
-  const chooseCategory = (category) => {
-    if (category === "challenges") {
-      openChallengesStudio();
-      return;
-    }
+  if (category === "games") {
+    openGamesQuestionsStudio();
+    return;
+  }
 
-    if (category === "slides") {
-      setShowAddResource(false);
-      setShowSlideOptions(true);
-      return;
-    }
+  if (category === "slides") {
+    setShowAddResource(false);
+    setShowSlideOptions(true);
+    return;
+  }
 
-    setActiveCategory(category);
-    setAddingCategory(category);
-    setShowAddResource(true);
-  };
-
+  setActiveCategory(category);
+  setAddingCategory(category);
+  setShowAddResource(true);
+};
   /* -------------------------------------------------------
      ADD RESOURCE
   ------------------------------------------------------- */

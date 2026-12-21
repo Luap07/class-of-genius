@@ -32,6 +32,7 @@ import tutorAssignmentsRouter from "./routes/academyTutorAssignments.js";
 // ACADEMY ROUTES
 // ============================================================
 
+import academyGamesRouter from "./routes/academyGames.js";
 import academyChallengeRoutes from "./routes/academyChallengeRoutes.js";
 import academySlidePresentationsRoutes from "./routes/academySlidePresentations.js";
 import academyTaskManagementRoutes from "./routes/academyTaskManagementRoutes.js";
@@ -1674,7 +1675,7 @@ app.use(
 // ============================================================
 
 app.use("/api/academy", academyCbtRoutes);
-
+app.use("/api/academy", academyGamesRouter);
 app.use(
   "/api/school-student-exams",
   schoolStudentExamRoutes

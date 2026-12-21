@@ -1,4 +1,3 @@
-
 import express from "express";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
@@ -6,22 +5,7 @@ import pool from "../lib/db.js";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-  
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const uploadPath = path.join(process.cwd(), "uploads");
-    if (!fs.existsSync(uploadPath)) {
-      fs.mkdirSync(uploadPath, { recursive: true });
-    }
-    cb(null, uploadPath);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    cb(null, file.fieldname + "-" + uniqueSuffix + path.extname(file.originalname));
-  }
-});
 
-const upload = multer({ storage });
 const router = express.Router();
 
 /* =========================================================
@@ -30,6 +14,7 @@ const router = express.Router();
 
 const MAX_QUESTIONS = 200;
 const MAX_DURATION_MINUTES = 600;
+const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
 
 const clean = (value) =>
   value === undefined || value === null
@@ -67,7 +52,10 @@ const parseObject = (value) => {
   if (typeof value === "string") {
     try {
       const parsed = JSON.parse(value);
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+
+      return parsed &&
+        typeof parsed === "object" &&
+        !Array.isArray(parsed)
         ? parsed
         : {};
     } catch {
@@ -145,8 +133,76 @@ const normalizeAcceptedAnswers = (question) => {
 
   if (correct) accepted.push(correct);
 
-  return [...new Set(accepted.map(normalize).filter(Boolean))];
+  return [
+    ...new Set(
+      accepted.map(normalize).filter(Boolean)
+    ),
+  ];
 };
+
+/* =========================================================
+   IMAGE UPLOAD CONFIGURATION
+========================================================= */
+
+const challengeUploadDirectory = path.join(
+  process.cwd(),
+  "uploads",
+  "challenges"
+);
+
+if (!fs.existsSync(challengeUploadDirectory)) {
+  fs.mkdirSync(challengeUploadDirectory, {
+    recursive: true,
+  });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, challengeUploadDirectory);
+  },
+
+  filename: (req, file, cb) => {
+    const uniqueSuffix =
+      Date.now() +
+      "-" +
+      crypto.randomBytes(6).toString("hex");
+
+    const extension = path.extname(file.originalname).toLowerCase();
+
+    cb(
+      null,
+      "challenge-image-" + uniqueSuffix + extension
+    );
+  },
+});
+
+const imageFileFilter = (req, file, cb) => {
+  const allowedTypes = [
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+  ];
+
+  if (!allowedTypes.includes(file.mimetype)) {
+    return cb(
+      new Error(
+        "Only JPG, PNG, WEBP and GIF images are allowed."
+      )
+    );
+  }
+
+  cb(null, true);
+};
+
+const upload = multer({
+  storage,
+  fileFilter: imageFileFilter,
+  limits: {
+    fileSize: MAX_IMAGE_SIZE,
+  },
+});
 
 /* =========================================================
    DATABASE INITIALIZATION
@@ -249,10 +305,14 @@ const initializeChallengeDatabase = async () => {
 ========================================================= */
 
 const normalizeQuestionInput = (input, index) => {
-  const type = validQuestionType(input.question_type || input.type);
+  const type = validQuestionType(
+    input.question_type || input.type
+  );
 
   if (!type) {
-    throw new Error(`Question ${index + 1}: unsupported question type.`);
+    throw new Error(
+      `Question ${index + 1}: unsupported question type.`
+    );
   }
 
   const questionText = clean(
@@ -262,65 +322,103 @@ const normalizeQuestionInput = (input, index) => {
   );
 
   if (!questionText) {
-    throw new Error(`Question ${index + 1}: question text is required.`);
+    throw new Error(
+      `Question ${index + 1}: question text is required.`
+    );
   }
 
-  const marks = Math.max(0, Number(input.marks) || 1);
+  const marks = Math.max(
+    0,
+    Number(input.marks) || 1
+  );
 
-  const options = parseArray(input.options).map((option, optionIndex) => {
-    if (typeof option === "string") {
+  const options = parseArray(input.options)
+    .map((option, optionIndex) => {
+      if (typeof option === "string") {
+        return {
+          value: String.fromCharCode(65 + optionIndex),
+          label: clean(option),
+        };
+      }
+
       return {
-        value: String.fromCharCode(65 + optionIndex),
-        label: clean(option),
-      };
-    }
+        value: clean(
+          option.value ||
+          option.key ||
+          String.fromCharCode(65 + optionIndex)
+        ),
 
-    return {
-      value: clean(
-        option.value ||
-        option.key ||
-        String.fromCharCode(65 + optionIndex)
-      ),
-      label: clean(
-        option.label ||
-        option.text ||
-        option.content
-      ),
-    };
-  }).filter((option) => option.label);
+        label: clean(
+          option.label ||
+          option.text ||
+          option.content
+        ),
+      };
+    })
+    .filter((option) => option.label);
 
   if (
     ["multiple_choice", "objective"].includes(type) &&
     options.length < 2
   ) {
-    throw new Error(`Question ${index + 1}: provide at least two options.`);
+    throw new Error(
+      `Question ${index + 1}: provide at least two options.`
+    );
   }
 
   if (
     ["multiple_choice", "objective"].includes(type) &&
-    !clean(input.correct_answer || input.correctAnswer || input.answer)
+    !clean(
+      input.correct_answer ||
+      input.correctAnswer ||
+      input.answer
+    )
   ) {
-    throw new Error(`Question ${index + 1}: correct answer is required.`);
+    throw new Error(
+      `Question ${index + 1}: correct answer is required.`
+    );
   }
 
   if (
     type === "true_false" &&
     !["true", "false"].includes(
-      normalize(input.correct_answer || input.correctAnswer || input.answer)
+      normalize(
+        input.correct_answer ||
+        input.correctAnswer ||
+        input.answer
+      )
     )
   ) {
-    throw new Error(`Question ${index + 1}: answer must be True or False.`);
+    throw new Error(
+      `Question ${index + 1}: answer must be True or False.`
+    );
   }
 
   const matchingPairs = parseArray(
     input.matching_pairs || input.matchingPairs
-  ).map((pair) => ({
-    left: clean(pair.left || pair.question || pair.term),
-    right: clean(pair.right || pair.answer || pair.match),
-  })).filter((pair) => pair.left && pair.right);
+  )
+    .map((pair) => ({
+      left: clean(
+        pair.left ||
+        pair.question ||
+        pair.term
+      ),
 
-  if (type === "matching" && matchingPairs.length < 2) {
-    throw new Error(`Question ${index + 1}: provide at least two matching pairs.`);
+      right: clean(
+        pair.right ||
+        pair.answer ||
+        pair.match
+      ),
+    }))
+    .filter((pair) => pair.left && pair.right);
+
+  if (
+    type === "matching" &&
+    matchingPairs.length < 2
+  ) {
+    throw new Error(
+      `Question ${index + 1}: provide at least two matching pairs.`
+    );
   }
 
   const acceptedAnswers = normalizeAcceptedAnswers(input);
@@ -329,25 +427,44 @@ const normalizeQuestionInput = (input, index) => {
     ["fill_blank", "short_answer"].includes(type) &&
     !acceptedAnswers.length
   ) {
-    throw new Error(`Question ${index + 1}: provide at least one accepted answer.`);
+    throw new Error(
+      `Question ${index + 1}: provide at least one accepted answer.`
+    );
   }
 
   return {
     id: clean(input.id) || crypto.randomUUID(),
+
     question: questionText,
+
     question_type: type,
+
     options,
+
     correct_answer: clean(
       input.correct_answer ||
       input.correctAnswer ||
       input.answer
     ),
+
     accepted_answers: acceptedAnswers,
+
     matching_pairs: matchingPairs,
-    image_url: clean(input.image_url || input.imageUrl),
-    audio_url: clean(input.audio_url || input.audioUrl),
-    explanation: clean(input.explanation || input.reason),
+
+    image_url: clean(
+      input.image_url || input.imageUrl
+    ),
+
+    audio_url: clean(
+      input.audio_url || input.audioUrl
+    ),
+
+    explanation: clean(
+      input.explanation || input.reason
+    ),
+
     marks,
+
     difficulty: validDifficulty(input.difficulty),
   };
 };
@@ -355,20 +472,34 @@ const normalizeQuestionInput = (input, index) => {
 const sanitizeQuestionForStudent = (question) => {
   const safe = {
     id: question.id,
-    question: question.question,
+
+    question:
+      question.question ||
+      question.question_text ||
+      question.text ||
+      "",
+
     question_type: question.question_type,
+
     options: parseArray(question.options),
+
     image_url: question.image_url || null,
+
     audio_url: question.audio_url || null,
+
     marks: Number(question.marks) || 1,
   };
 
   if (question.question_type === "matching") {
-    safe.matching_items = parseArray(question.matching_pairs).map(
-      (pair) => ({ left: pair.left })
-    );
+    safe.matching_items = parseArray(
+      question.matching_pairs
+    ).map((pair) => ({
+      left: pair.left,
+    }));
 
-    safe.matching_choices = parseArray(question.matching_pairs)
+    safe.matching_choices = parseArray(
+      question.matching_pairs
+    )
       .map((pair) => pair.right)
       .sort(() => Math.random() - 0.5);
   }
@@ -376,30 +507,65 @@ const sanitizeQuestionForStudent = (question) => {
   return safe;
 };
 
-const sanitizeChallenge = (challenge, includeQuestions = true) => {
+const sanitizeChallenge = (
+  challenge,
+  includeQuestions = true
+) => {
   const questions = parseArray(challenge.questions);
 
   return {
     id: challenge.id,
+
     title: challenge.title,
+
     description: challenge.description,
+
     instructions: challenge.instructions,
+
     subject: challenge.subject,
+
     className: challenge.class_name,
+
     topic: challenge.topic,
+
     difficulty: challenge.difficulty,
+
     durationMinutes: Number(challenge.duration_minutes),
+
     totalMarks: Number(challenge.total_marks),
+
     totalQuestions: questions.length,
+
     shuffleQuestions: challenge.shuffle_questions,
+
     shuffleOptions: challenge.shuffle_options,
+
     showExplanations: challenge.show_explanations,
+
     allowRetake: challenge.allow_retake,
+
     status: challenge.status,
+
     publishedAt: challenge.published_at,
+
     createdAt: challenge.created_at,
+
     questions: includeQuestions
-      ? questions.map(sanitizeQuestionForStudent)
+      ? questions.map((question) => ({
+          ...question,
+
+          question:
+            question.question ||
+            question.question_text ||
+            question.text ||
+            "",
+
+          question_text:
+            question.question_text ||
+            question.question ||
+            question.text ||
+            "",
+        }))
       : undefined,
   };
 };
@@ -423,7 +589,9 @@ const authenticateStudent = async (req, res, next) => {
     const decoded = jwt.verify(token, secret);
 
     const userType = clean(
-      decoded.userType || decoded.type || decoded.role
+      decoded.userType ||
+      decoded.type ||
+      decoded.role
     ).toLowerCase();
 
     if (
@@ -473,7 +641,10 @@ const authenticateStudent = async (req, res, next) => {
     }
 
     const actualType = clean(
-      user.user_type || user.userType || user.type || user.role
+      user.user_type ||
+      user.userType ||
+      user.type ||
+      user.role
     ).toLowerCase();
 
     if (
@@ -486,7 +657,9 @@ const authenticateStudent = async (req, res, next) => {
       });
     }
 
-    const studentEmail = clean(user.email || email).toLowerCase();
+    const studentEmail = clean(
+      user.email || email
+    ).toLowerCase();
 
     const enrollmentId = clean(
       user.student_enrollment_id ||
@@ -524,15 +697,26 @@ const authenticateStudent = async (req, res, next) => {
       ...parseArray(enrollment.selected_subjects),
       ...parseArray(enrollment.subjects_registered),
       enrollment.subject,
-    ].map((item) =>
-      typeof item === "object"
-        ? clean(item.name || item.subject || item.title)
-        : clean(item)
-    ).filter(Boolean);
+    ]
+      .map((item) =>
+        typeof item === "object"
+          ? clean(
+              item.name ||
+              item.subject ||
+              item.title
+            )
+          : clean(item)
+      )
+      .filter(Boolean);
 
-    const unique = [...new Map(
-      subjects.map((subject) => [normalize(subject), subject])
-    ).values()];
+    const unique = [
+      ...new Map(
+        subjects.map((subject) => [
+          normalize(subject),
+          subject,
+        ])
+      ).values(),
+    ];
 
     const className = clean(
       enrollment.class_name ||
@@ -549,27 +733,39 @@ const authenticateStudent = async (req, res, next) => {
     if (!className || !unique.length) {
       return res.status(403).json({
         success: false,
-        message: "Your enrolled class or registered subjects could not be identified.",
+        message:
+          "Your enrolled class or registered subjects could not be identified.",
       });
     }
 
     req.challengeStudent = {
       id: clean(user.id),
+
       email: studentEmail,
+
       name: clean(
         user.full_name ||
         user.name ||
         user.student_name ||
-        [user.first_name, user.last_name].filter(Boolean).join(" ")
+        [
+          user.first_name,
+          user.last_name,
+        ].filter(Boolean).join(" ")
       ),
+
       enrollmentId: clean(enrollment.enrollment_id),
+
       className,
+
       subjects: unique,
     };
 
     next();
   } catch (error) {
-    console.error("CHALLENGE STUDENT AUTH ERROR:", error);
+    console.error(
+      "CHALLENGE STUDENT AUTH ERROR:",
+      error
+    );
 
     return res.status(401).json({
       success: false,
@@ -597,7 +793,9 @@ const authenticateTutor = (req, res, next) => {
     const decoded = jwt.verify(token, secret);
 
     const userType = clean(
-      decoded.userType || decoded.type || decoded.role
+      decoded.userType ||
+      decoded.type ||
+      decoded.role
     ).toLowerCase();
 
     if (
@@ -626,13 +824,25 @@ const authenticateTutor = (req, res, next) => {
 
     req.challengeTutor = {
       reference,
-      id: clean(decoded.id || decoded.userId || decoded.sub),
-      name: clean(decoded.name || decoded.full_name),
+
+      id: clean(
+        decoded.id ||
+        decoded.userId ||
+        decoded.sub
+      ),
+
+      name: clean(
+        decoded.name ||
+        decoded.full_name
+      ),
     };
 
     next();
   } catch (error) {
-    console.error("CHALLENGE TUTOR AUTH ERROR:", error);
+    console.error(
+      "CHALLENGE TUTOR AUTH ERROR:",
+      error
+    );
 
     return res.status(401).json({
       success: false,
@@ -642,10 +852,46 @@ const authenticateTutor = (req, res, next) => {
 };
 
 /* =========================================================
+   TUTOR: UPLOAD QUESTION IMAGE
+   POST /api/academy/tutor/challenges/upload-image
+========================================================= */
+
+router.post(
+  "/tutor/challenges/upload-image",
+  authenticateTutor,
+  upload.single("image"),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select an image to upload.",
+      });
+    }
+
+    const imageUrl =
+      `${req.protocol}://${req.get("host")}` +
+      `/uploads/challenges/${req.file.filename}`;
+
+    return res.status(201).json({
+      success: true,
+      message: "Question image uploaded successfully.",
+      url: imageUrl,
+      imageUrl,
+      filename: req.file.filename,
+      mimetype: req.file.mimetype,
+      size: req.file.size,
+    });
+  })
+);
+
+/* =========================================================
    OWNERSHIP AND ELIGIBILITY
 ========================================================= */
 
-const getOwnedChallenge = async (id, tutorReference) => {
+const getOwnedChallenge = async (
+  id,
+  tutorReference
+) => {
   const result = await pool.query(
     `
       SELECT *
@@ -661,9 +907,11 @@ const getOwnedChallenge = async (id, tutorReference) => {
 };
 
 const studentCanAccess = (challenge, student) =>
-  normalize(challenge.class_name) === normalize(student.className) &&
+  normalize(challenge.class_name) ===
+    normalize(student.className) &&
   student.subjects.some(
-    (subject) => normalize(subject) === normalize(challenge.subject)
+    (subject) =>
+      normalize(subject) === normalize(challenge.subject)
   );
 
 const getStudentChallenge = async (id, student) => {
@@ -680,7 +928,10 @@ const getStudentChallenge = async (id, student) => {
 
   const challenge = result.rows[0];
 
-  if (!challenge || !studentCanAccess(challenge, student)) {
+  if (
+    !challenge ||
+    !studentCanAccess(challenge, student)
+  ) {
     return null;
   }
 
@@ -693,26 +944,118 @@ const getStudentChallenge = async (id, student) => {
 
 const isAnswerCorrect = (question, submitted) => {
   const type = question.question_type;
-  const answer = submitted;
+
+  const normalizeAnswer = (value) =>
+    normalize(value);
 
   if (type === "matching") {
-    const expected = parseArray(question.matching_pairs);
-    const actual = parseObject(answer);
+    const expected = parseArray(
+      question.matching_pairs
+    );
+
+    const actual = parseObject(submitted);
 
     if (!expected.length) return false;
 
     return expected.every(
-      (pair) => normalize(actual[pair.left]) === normalize(pair.right)
+      (pair) =>
+        normalizeAnswer(actual[pair.left]) ===
+        normalizeAnswer(pair.right)
     );
   }
 
-  const accepted = normalizeAcceptedAnswers(question);
-
-  if (typeof answer === "object" && answer !== null) {
+  if (
+    submitted !== null &&
+    typeof submitted === "object"
+  ) {
     return false;
   }
 
-  return accepted.includes(normalize(answer));
+  const submittedAnswer = normalizeAnswer(submitted);
+
+  if (!submittedAnswer) return false;
+
+  const correctAnswer = clean(
+    question.correct_answer ||
+    question.correctAnswer ||
+    question.answer
+  );
+
+  const normalizedCorrect = normalizeAnswer(
+    correctAnswer
+  );
+
+  const options = parseArray(question.options).map(
+    (option, index) => {
+      if (typeof option === "string") {
+        return {
+          value: String.fromCharCode(65 + index),
+          label: clean(option),
+        };
+      }
+
+      return {
+        value: clean(
+          option.value ||
+          option.key ||
+          String.fromCharCode(65 + index)
+        ),
+
+        label: clean(
+          option.label ||
+          option.text ||
+          option.content
+        ),
+      };
+    }
+  );
+
+  /*
+    Resolve stored answer letters against the actual option.
+
+    Example:
+    correct_answer = "A"
+    option A = "Pulley"
+
+    Accept A, Pulley, or the option's saved value.
+  */
+
+  const correctOption = options.find(
+    (option, index) => {
+      const letter = String.fromCharCode(
+        65 + index
+      );
+
+      return (
+        normalizeAnswer(option.value) ===
+          normalizedCorrect ||
+        normalizeAnswer(option.label) ===
+          normalizedCorrect ||
+        normalizeAnswer(letter) ===
+          normalizedCorrect
+      );
+    }
+  );
+
+  if (correctOption) {
+    const acceptedOptionAnswers = [
+      correctAnswer,
+      correctOption.value,
+      correctOption.label,
+    ]
+      .map(normalizeAnswer)
+      .filter(Boolean);
+
+    return acceptedOptionAnswers.includes(
+      submittedAnswer
+    );
+  }
+
+  const acceptedAnswers = normalizeAcceptedAnswers(
+    question
+  );
+
+  return acceptedAnswers.includes(submittedAnswer);
 };
 
 const markAttempt = (questions, answers) => {
@@ -727,7 +1070,11 @@ const markAttempt = (questions, answers) => {
   const questionResults = [];
 
   for (const question of questions) {
-    const marks = Math.max(0, Number(question.marks) || 1);
+    const marks = Math.max(
+      0,
+      Number(question.marks) || 1
+    );
+
     totalMarks += marks;
 
     const submitted = answers[question.id];
@@ -743,12 +1090,14 @@ const markAttempt = (questions, answers) => {
 
     if (!hasAnswer) {
       unanswered++;
+
       questionResults.push({
         questionId: question.id,
         correct: false,
         marks: 0,
         totalMarks: marks,
       });
+
       continue;
     }
 
@@ -756,6 +1105,7 @@ const markAttempt = (questions, answers) => {
 
     if (question.question_type === "essay") {
       manualReview++;
+
       questionResults.push({
         questionId: question.id,
         correct: null,
@@ -763,10 +1113,14 @@ const markAttempt = (questions, answers) => {
         marks: 0,
         totalMarks: marks,
       });
+
       continue;
     }
 
-    const correctAnswer = isAnswerCorrect(question, submitted);
+    const correctAnswer = isAnswerCorrect(
+      question,
+      submitted
+    );
 
     if (correctAnswer) {
       correct++;
@@ -784,7 +1138,9 @@ const markAttempt = (questions, answers) => {
   }
 
   const score = totalMarks
-    ? Number(((obtainedMarks / totalMarks) * 100).toFixed(2))
+    ? Number(
+        ((obtainedMarks / totalMarks) * 100).toFixed(2)
+      )
     : 0;
 
   return {
@@ -816,8 +1172,11 @@ router.post(
 
     const title = clean(body.title);
     const subject = clean(body.subject);
+
     const className = clean(
-      body.class_name || body.className || body.grade
+      body.class_name ||
+      body.className ||
+      body.grade
     );
 
     if (!title || !subject || !className) {
@@ -827,9 +1186,13 @@ router.post(
       });
     }
 
-    const status = clean(body.status || "draft").toLowerCase();
+    const status = clean(
+      body.status || "draft"
+    ).toLowerCase();
 
-    if (!["draft", "published", "archived"].includes(status)) {
+    if (
+      !["draft", "published", "archived"].includes(status)
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid challenge status.",
@@ -838,17 +1201,23 @@ router.post(
 
     const rawQuestions = parseArray(body.questions);
 
-    if (!rawQuestions.length || rawQuestions.length > MAX_QUESTIONS) {
+    if (
+      !rawQuestions.length ||
+      rawQuestions.length > MAX_QUESTIONS
+    ) {
       return res.status(400).json({
         success: false,
-        message: `A challenge must contain between 1 and ${MAX_QUESTIONS} questions.`,
+        message:
+          `A challenge must contain between 1 and ${MAX_QUESTIONS} questions.`,
       });
     }
 
     let questions;
 
     try {
-      questions = rawQuestions.map(normalizeQuestionInput);
+      questions = rawQuestions.map(
+        normalizeQuestionInput
+      );
     } catch (error) {
       return res.status(400).json({
         success: false,
@@ -858,14 +1227,18 @@ router.post(
 
     const duration = Math.min(
       Math.max(
-        Number(body.duration_minutes || body.durationMinutes) || 30,
+        Number(
+          body.duration_minutes ||
+          body.durationMinutes
+        ) || 30,
         1
       ),
       MAX_DURATION_MINUTES
     );
 
     const totalMarks = questions.reduce(
-      (sum, question) => sum + question.marks,
+      (sum, question) =>
+        sum + question.marks,
       0
     );
 
@@ -913,11 +1286,20 @@ router.post(
         duration,
         totalMarks,
         JSON.stringify(questions),
-        Boolean(body.shuffle_questions ?? body.shuffleQuestions),
-        Boolean(body.shuffle_options ?? body.shuffleOptions),
+        Boolean(
+          body.shuffle_questions ??
+          body.shuffleQuestions
+        ),
+        Boolean(
+          body.shuffle_options ??
+          body.shuffleOptions
+        ),
         body.show_explanations !== false &&
           body.showExplanations !== false,
-        Boolean(body.allow_retake ?? body.allowRetake),
+        Boolean(
+          body.allow_retake ??
+          body.allowRetake
+        ),
         status,
       ]
     );
@@ -931,11 +1313,15 @@ router.post(
 
     res.status(201).json({
       success: true,
+
       message:
         status === "published"
           ? "Challenge published successfully."
           : "Challenge saved successfully.",
-      challenge: sanitizeChallenge(result.rows[0]),
+
+      challenge: sanitizeChallenge(
+        result.rows[0]
+      ),
     });
   })
 );
@@ -964,8 +1350,10 @@ router.get(
     res.json({
       success: true,
       count: result.rows.length,
-      challenges: result.rows.map((challenge) =>
-        sanitizeChallenge(challenge)
+
+      challenges: result.rows.map(
+        (challenge) =>
+          sanitizeChallenge(challenge)
       ),
     });
   })
@@ -1027,7 +1415,8 @@ router.put(
     if (existing.status === "published") {
       return res.status(409).json({
         success: false,
-        message: "Unpublish or archive the challenge before editing it.",
+        message:
+          "Unpublish or archive the challenge before editing it.",
       });
     }
 
@@ -1038,7 +1427,9 @@ router.put(
         ? existing.status
         : clean(body.status).toLowerCase();
 
-    if (!["draft", "published", "archived"].includes(status)) {
+    if (
+      !["draft", "published", "archived"].includes(status)
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid challenge status.",
@@ -1066,14 +1457,8 @@ router.put(
     ) {
       return res.status(400).json({
         success: false,
-        message: "The challenge must contain valid questions.",
-      });
-    }
-
-    if (status === "published" && !normalizedQuestions.length) {
-      return res.status(400).json({
-        success: false,
-        message: "Add questions before publishing this challenge.",
+        message:
+          "The challenge must contain valid questions.",
       });
     }
 
@@ -1081,8 +1466,11 @@ router.put(
     const subject = clean(body.subject) || existing.subject;
 
     const className =
-      clean(body.class_name || body.className || body.grade) ||
-      existing.class_name;
+      clean(
+        body.class_name ||
+        body.className ||
+        body.grade
+      ) || existing.class_name;
 
     if (!title || !subject || !className) {
       return res.status(400).json({
@@ -1092,13 +1480,17 @@ router.put(
     }
 
     const totalMarks = normalizedQuestions.reduce(
-      (sum, question) => sum + (Number(question.marks) || 0),
+      (sum, question) =>
+        sum + (Number(question.marks) || 0),
       0
     );
 
     const duration = Math.min(
       Math.max(
-        Number(body.duration_minutes || body.durationMinutes) ||
+        Number(
+          body.duration_minutes ||
+          body.durationMinutes
+        ) ||
           Number(existing.duration_minutes) ||
           30,
         1
@@ -1139,39 +1531,62 @@ router.put(
       `,
       [
         title,
+
         body.description === undefined
           ? existing.description
           : clean(body.description),
+
         body.instructions === undefined
           ? existing.instructions
           : clean(body.instructions),
+
         subject,
         className,
+
         body.topic === undefined
           ? existing.topic
           : clean(body.topic),
+
         body.difficulty
           ? validDifficulty(body.difficulty)
           : existing.difficulty,
+
         duration,
         totalMarks,
         JSON.stringify(normalizedQuestions),
+
         body.shuffle_questions === undefined &&
         body.shuffleQuestions === undefined
           ? existing.shuffle_questions
-          : Boolean(body.shuffle_questions ?? body.shuffleQuestions),
+          : Boolean(
+              body.shuffle_questions ??
+              body.shuffleQuestions
+            ),
+
         body.shuffle_options === undefined &&
         body.shuffleOptions === undefined
           ? existing.shuffle_options
-          : Boolean(body.shuffle_options ?? body.shuffleOptions),
+          : Boolean(
+              body.shuffle_options ??
+              body.shuffleOptions
+            ),
+
         body.show_explanations === undefined &&
         body.showExplanations === undefined
           ? existing.show_explanations
-          : Boolean(body.show_explanations ?? body.showExplanations),
+          : Boolean(
+              body.show_explanations ??
+              body.showExplanations
+            ),
+
         body.allow_retake === undefined &&
         body.allowRetake === undefined
           ? existing.allow_retake
-          : Boolean(body.allow_retake ?? body.allowRetake),
+          : Boolean(
+              body.allow_retake ??
+              body.allowRetake
+            ),
+
         status,
         req.params.id,
         req.challengeTutor.reference,
@@ -1187,11 +1602,15 @@ router.put(
 
     res.json({
       success: true,
+
       message:
         status === "published"
           ? "Challenge published successfully."
           : "Challenge updated successfully.",
-      challenge: sanitizeChallenge(result.rows[0]),
+
+      challenge: sanitizeChallenge(
+        result.rows[0]
+      ),
     });
   })
 );
@@ -1207,12 +1626,17 @@ router.patch(
   asyncHandler(async (req, res) => {
     await initializeChallengeDatabase();
 
-    const status = clean(req.body?.status).toLowerCase();
+    const status = clean(
+      req.body?.status
+    ).toLowerCase();
 
-    if (!["draft", "published", "archived"].includes(status)) {
+    if (
+      !["draft", "published", "archived"].includes(status)
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Status must be draft, published or archived.",
+        message:
+          "Status must be draft, published or archived.",
       });
     }
 
@@ -1229,12 +1653,15 @@ router.patch(
     }
 
     if (status === "published") {
-      const questions = parseArray(existing.questions);
+      const questions = parseArray(
+        existing.questions
+      );
 
       if (!questions.length) {
         return res.status(400).json({
           success: false,
-          message: "Add questions before publishing this challenge.",
+          message:
+            "Add questions before publishing this challenge.",
         });
       }
     }
@@ -1273,7 +1700,9 @@ router.patch(
     res.json({
       success: true,
       message: `Challenge ${status} successfully.`,
-      challenge: sanitizeChallenge(result.rows[0]),
+      challenge: sanitizeChallenge(
+        result.rows[0]
+      ),
     });
   })
 );
@@ -1296,7 +1725,10 @@ router.delete(
           AND tutor_reference = $2
         RETURNING id
       `,
-      [req.params.id, req.challengeTutor.reference]
+      [
+        req.params.id,
+        req.challengeTutor.reference,
+      ]
     );
 
     if (!result.rows.length) {
@@ -1351,13 +1783,19 @@ router.get(
         WHERE c.status = 'published'
         ORDER BY c.published_at DESC NULLS LAST
       `,
-      [student.id, student.enrollmentId]
+      [
+        student.id,
+        student.enrollmentId,
+      ]
     );
 
     const challenges = result.rows
-      .filter((challenge) => studentCanAccess(challenge, student))
+      .filter((challenge) =>
+        studentCanAccess(challenge, student)
+      )
       .map((challenge) => ({
         ...sanitizeChallenge(challenge, false),
+
         latestAttempt: challenge.latest_attempt_id
           ? {
               id: challenge.latest_attempt_id,
@@ -1370,13 +1808,16 @@ router.get(
 
     res.json({
       success: true,
+
       student: {
         id: student.id,
         name: student.name,
         className: student.className,
         subjects: student.subjects,
       },
+
       count: challenges.length,
+
       challenges,
     });
   })
@@ -1401,13 +1842,17 @@ router.get(
     if (!challenge) {
       return res.status(404).json({
         success: false,
-        message: "Challenge not found for your class or registered subjects.",
+        message:
+          "Challenge not found for your class or registered subjects.",
       });
     }
 
     res.json({
       success: true,
-      challenge: sanitizeChallenge(challenge, false),
+      challenge: sanitizeChallenge(
+        challenge,
+        false
+      ),
     });
   })
 );
@@ -1447,7 +1892,11 @@ router.post(
         ORDER BY created_at DESC
         LIMIT 1
       `,
-      [challenge.id, student.id, student.enrollmentId]
+      [
+        challenge.id,
+        student.id,
+        student.enrollmentId,
+      ]
     );
 
     const existing = existingResult.rows[0];
@@ -1460,20 +1909,28 @@ router.post(
       return res.status(409).json({
         success: false,
         code: "CHALLENGE_ALREADY_COMPLETED",
-        message: "You have already completed this challenge.",
+        message:
+          "You have already completed this challenge.",
         attemptId: existing.id,
         score: Number(existing.score),
       });
     }
 
-    if (existing && existing.status === "in_progress") {
-      if (Date.now() >= new Date(existing.expires_at).getTime()) {
+    if (
+      existing &&
+      existing.status === "in_progress"
+    ) {
+      if (
+        Date.now() >=
+        new Date(existing.expires_at).getTime()
+      ) {
         await pool.query(
           `
             UPDATE academy_challenge_attempts
-            SET status = 'expired',
-                submitted_at = NOW(),
-                updated_at = NOW()
+            SET
+              status = 'expired',
+              submitted_at = NOW(),
+              updated_at = NOW()
             WHERE id = $1
               AND status = 'in_progress'
           `,
@@ -1483,60 +1940,136 @@ router.post(
         return res.status(403).json({
           success: false,
           code: "CHALLENGE_EXPIRED",
-          message: "Your challenge time has expired.",
+          message:
+            "Your challenge time has expired.",
         });
       }
 
-      const questionIds = parseArray(existing.question_order);
-      const allQuestions = parseArray(challenge.questions);
+      /*
+        FIX:
+        Recover all challenge questions when an older
+        attempt has an incomplete question_order.
+      */
+
+      const allQuestions = parseArray(
+        challenge.questions
+      );
+
+      const savedQuestionIds = parseArray(
+        existing.question_order
+      );
+
+      const validSavedIds = [
+        ...new Set(
+          savedQuestionIds.filter((id) =>
+            allQuestions.some(
+              (question) => question.id === id
+            )
+          )
+        ),
+      ];
+
+      const missingQuestionIds = allQuestions
+        .filter(
+          (question) =>
+            question.id &&
+            !validSavedIds.includes(question.id)
+        )
+        .map((question) => question.id);
+
+      const questionIds = [
+        ...validSavedIds,
+        ...missingQuestionIds,
+      ];
+
       const orderedQuestions = questionIds
-        .map((id) => allQuestions.find((question) => question.id === id))
+        .map((id) =>
+          allQuestions.find(
+            (question) => question.id === id
+          )
+        )
         .filter(Boolean);
+
+      if (
+        questionIds.length !== savedQuestionIds.length
+      ) {
+        await pool.query(
+          `
+            UPDATE academy_challenge_attempts
+            SET
+              question_order = $1::jsonb,
+              total_questions = $2,
+              updated_at = NOW()
+            WHERE id = $3
+          `,
+          [
+            JSON.stringify(questionIds),
+            orderedQuestions.length,
+            existing.id,
+          ]
+        );
+      }
 
       return res.json({
         success: true,
         resumed: true,
+
         attempt: {
           id: existing.id,
           startedAt: existing.started_at,
           expiresAt: existing.expires_at,
           answers: parseObject(existing.answers),
         },
+
         challenge: {
           ...sanitizeChallenge(challenge, false),
-          questions: orderedQuestions.map(sanitizeQuestionForStudent),
+
+          questions: orderedQuestions.map(
+            sanitizeQuestionForStudent
+          ),
         },
       });
     }
 
-    let questions = parseArray(challenge.questions);
+    let questions = parseArray(
+      challenge.questions
+    );
 
     if (challenge.shuffle_questions) {
-      questions = [...questions].sort(() => Math.random() - 0.5);
+      questions = [...questions].sort(
+        () => Math.random() - 0.5
+      );
     }
 
     if (challenge.shuffle_options) {
       questions = questions.map((question) => ({
         ...question,
-        options: [...parseArray(question.options)].sort(
-          () => Math.random() - 0.5
-        ),
+
+        options: [
+          ...parseArray(question.options),
+        ].sort(() => Math.random() - 0.5),
       }));
     }
 
     const duration = Math.min(
-      Math.max(Number(challenge.duration_minutes) || 30, 1),
+      Math.max(
+        Number(challenge.duration_minutes) || 30,
+        1
+      ),
       MAX_DURATION_MINUTES
     );
 
     const startedAt = new Date();
+
     const expiresAt = new Date(
       startedAt.getTime() + duration * 60 * 1000
     );
 
     const attemptId = crypto.randomUUID();
 
-    const questionOrder = questions.map((question) => question.id);
+    const questionOrder = questions.map(
+      (question) => question.id
+    );
 
     const result = await pool.query(
       `
@@ -1581,15 +2114,20 @@ router.post(
     res.status(201).json({
       success: true,
       resumed: false,
+
       attempt: {
         id: result.rows[0].id,
         startedAt: result.rows[0].started_at,
         expiresAt: result.rows[0].expires_at,
         answers: {},
       },
+
       challenge: {
         ...sanitizeChallenge(challenge, false),
-        questions: questions.map(sanitizeQuestionForStudent),
+
+        questions: questions.map(
+          sanitizeQuestionForStudent
+        ),
       },
     });
   })
@@ -1629,7 +2167,11 @@ router.put(
           AND enrollment_id = $3
         LIMIT 1
       `,
-      [req.params.attemptId, student.id, student.enrollmentId]
+      [
+        req.params.attemptId,
+        student.id,
+        student.enrollmentId,
+      ]
     );
 
     const attempt = result.rows[0];
@@ -1644,21 +2186,32 @@ router.put(
     if (attempt.status !== "in_progress") {
       return res.status(409).json({
         success: false,
-        message: "This challenge is no longer active.",
+        message:
+          "This challenge is no longer active.",
       });
     }
 
-    if (Date.now() >= new Date(attempt.expires_at).getTime()) {
+    if (
+      Date.now() >=
+      new Date(attempt.expires_at).getTime()
+    ) {
       return res.status(403).json({
         success: false,
         code: "CHALLENGE_EXPIRED",
-        message: "Your challenge time has expired.",
+        message:
+          "Your challenge time has expired.",
       });
     }
 
-    const allowedIds = new Set(parseArray(attempt.question_order));
+    const allowedIds = new Set(
+      parseArray(attempt.question_order)
+    );
+
     const previous = parseObject(attempt.answers);
-    const merged = { ...previous };
+
+    const merged = {
+      ...previous,
+    };
 
     for (const [questionId, answer] of Object.entries(answers)) {
       if (!allowedIds.has(questionId)) continue;
@@ -1666,7 +2219,11 @@ router.put(
       if (
         typeof answer !== "string" &&
         typeof answer !== "number" &&
-        !(answer && typeof answer === "object" && !Array.isArray(answer))
+        !(
+          answer &&
+          typeof answer === "object" &&
+          !Array.isArray(answer)
+        )
       ) {
         continue;
       }
@@ -1677,13 +2234,18 @@ router.put(
     await pool.query(
       `
         UPDATE academy_challenge_attempts
-        SET answers = $1::jsonb,
-            updated_at = NOW()
+        SET
+          answers = $1::jsonb,
+          updated_at = NOW()
         WHERE id = $2
           AND student_id = $3
           AND status = 'in_progress'
       `,
-      [JSON.stringify(merged), attempt.id, student.id]
+      [
+        JSON.stringify(merged),
+        attempt.id,
+        student.id,
+      ]
     );
 
     res.json({
@@ -1707,6 +2269,7 @@ router.post(
     await initializeChallengeDatabase();
 
     const student = req.challengeStudent;
+
     const client = await pool.connect();
 
     try {
@@ -1721,7 +2284,11 @@ router.post(
             AND enrollment_id = $3
           FOR UPDATE
         `,
-        [req.params.attemptId, student.id, student.enrollmentId]
+        [
+          req.params.attemptId,
+          student.id,
+          student.enrollmentId,
+        ]
       );
 
       const attempt = attemptResult.rows[0];
@@ -1740,7 +2307,8 @@ router.post(
 
         return res.status(409).json({
           success: false,
-          message: "This challenge has already been submitted.",
+          message:
+            "This challenge has already been submitted.",
         });
       }
 
@@ -1764,11 +2332,20 @@ router.post(
         });
       }
 
-      const allQuestions = parseArray(challenge.questions);
-      const questionOrder = parseArray(attempt.question_order);
+      const allQuestions = parseArray(
+        challenge.questions
+      );
+
+      const questionOrder = parseArray(
+        attempt.question_order
+      );
 
       const questions = questionOrder
-        .map((id) => allQuestions.find((question) => question.id === id))
+        .map((id) =>
+          allQuestions.find(
+            (question) => question.id === id
+          )
+        )
         .filter(Boolean);
 
       const answers = {
@@ -1777,7 +2354,11 @@ router.post(
 
       const incoming = req.body?.answers;
 
-      if (incoming && typeof incoming === "object" && !Array.isArray(incoming)) {
+      if (
+        incoming &&
+        typeof incoming === "object" &&
+        !Array.isArray(incoming)
+      ) {
         const allowedIds = new Set(questionOrder);
 
         for (const [id, answer] of Object.entries(incoming)) {
@@ -1786,25 +2367,38 @@ router.post(
           if (
             typeof answer === "string" ||
             typeof answer === "number" ||
-            (answer && typeof answer === "object" && !Array.isArray(answer))
+            (
+              answer &&
+              typeof answer === "object" &&
+              !Array.isArray(answer)
+            )
           ) {
             answers[id] = answer;
           }
         }
       }
 
-      const marked = markAttempt(questions, answers);
+      const marked = markAttempt(
+        questions,
+        answers
+      );
+
       const submittedAt = new Date();
 
       const expired =
         submittedAt >= new Date(attempt.expires_at);
 
-      const status = expired ? "expired" : "submitted";
+      const status = expired
+        ? "expired"
+        : "submitted";
 
       const durationSeconds = Math.max(
         0,
         Math.floor(
-          (submittedAt.getTime() - new Date(attempt.started_at).getTime()) / 1000
+          (
+            submittedAt.getTime() -
+            new Date(attempt.started_at).getTime()
+          ) / 1000
         )
       );
 
@@ -1846,22 +2440,28 @@ router.post(
 
       return res.json({
         success: true,
-        message: "Challenge submitted successfully.",
+        message:
+          "Challenge submitted successfully.",
+
         result: {
           attemptId: attempt.id,
           challengeId: challenge.id,
           title: challenge.title,
           subject: challenge.subject,
+
           totalQuestions: marked.totalQuestions,
           answeredQuestions: marked.answeredQuestions,
           correctAnswers: marked.correctAnswers,
           incorrectAnswers: marked.incorrectAnswers,
           unanswered: marked.unanswered,
           manualReview: marked.manualReview,
+
           totalMarks: marked.totalMarks,
           obtainedMarks: marked.obtainedMarks,
+
           score: marked.score,
           percentage: marked.score,
+
           status,
           durationSeconds,
           submittedAt,
@@ -1921,47 +2521,78 @@ router.get(
     if (attempt.status === "in_progress") {
       return res.status(403).json({
         success: false,
-        message: "This challenge has not been submitted.",
+        message:
+          "This challenge has not been submitted.",
       });
     }
 
-    const questions = parseArray(attempt.questions);
-    const questionOrder = parseArray(attempt.question_order);
-    const answers = parseObject(attempt.answers);
+    const questions = parseArray(
+      attempt.questions
+    );
 
-    const questionResults = questionOrder.map((id) => {
-      const question = questions.find((item) => item.id === id);
+    const questionOrder = parseArray(
+      attempt.question_order
+    );
 
-      if (!question) return null;
+    const answers = parseObject(
+      attempt.answers
+    );
 
-      const answer = answers[id];
-      const correct = question.question_type === "essay"
-        ? null
-        : isAnswerCorrect(question, answer);
+    const questionResults = questionOrder
+      .map((id) => {
+        const question = questions.find(
+          (item) => item.id === id
+        );
 
-      return {
-        questionId: id,
-        question: question.question,
-        questionType: question.question_type,
-        submittedAnswer: answer ?? null,
-        correct,
-        correctAnswer:
-          question.question_type === "matching"
-            ? question.matching_pairs
-            : question.correct_answer || question.accepted_answers,
-        explanation: attempt.show_explanations
-          ? question.explanation || ""
-          : "",
-        marks: Number(question.marks) || 1,
-        obtainedMarks: correct
-          ? Number(question.marks) || 1
-          : 0,
-        manualReview: question.question_type === "essay",
-      };
-    }).filter(Boolean);
+        if (!question) return null;
+
+        const answer = answers[id];
+
+        const correct =
+          question.question_type === "essay"
+            ? null
+            : isAnswerCorrect(question, answer);
+
+        return {
+          questionId: id,
+
+          question:
+            question.question ||
+            question.question_text ||
+            question.text ||
+            "",
+
+          questionType: question.question_type,
+
+          submittedAnswer: answer ?? null,
+
+          correct,
+
+          correctAnswer:
+            question.question_type === "matching"
+              ? question.matching_pairs
+              : question.correct_answer ||
+                question.accepted_answers,
+
+          explanation: attempt.show_explanations
+            ? question.explanation || ""
+            : "",
+
+          marks: Number(question.marks) || 1,
+
+          obtainedMarks: correct
+            ? Number(question.marks) || 1
+            : 0,
+
+          manualReview:
+            question.question_type === "essay",
+        };
+      })
+      .filter(Boolean);
 
     res.json({
       success: true,
+
       result: {
         attemptId: attempt.id,
         challengeId: attempt.challenge_id,
@@ -1969,18 +2600,24 @@ router.get(
         student: attempt.student_name,
         subject: attempt.subject,
         className: attempt.student_class,
+
         startedAt: attempt.started_at,
         submittedAt: attempt.submitted_at,
+
         totalQuestions: attempt.total_questions,
         answeredQuestions: attempt.answered_questions,
         correctAnswers: attempt.correct_answers,
         incorrectAnswers: attempt.incorrect_answers,
         unanswered: attempt.unanswered,
+
         totalMarks: Number(attempt.total_marks),
         obtainedMarks: Number(attempt.obtained_marks),
+
         score: Number(attempt.score),
         percentage: Number(attempt.score),
+
         status: attempt.status,
+
         questions: questionResults,
       },
     });
@@ -2032,20 +2669,25 @@ router.get(
     res.json({
       success: true,
       count: result.rows.length,
+
       results: result.rows.map((attempt) => ({
         attemptId: attempt.id,
         challengeId: attempt.challenge_id,
         title: attempt.title,
         subject: attempt.subject,
         className: attempt.student_class,
+
         startedAt: attempt.started_at,
         submittedAt: attempt.submitted_at,
+
         totalQuestions: attempt.total_questions,
         correctAnswers: attempt.correct_answers,
         incorrectAnswers: attempt.incorrect_answers,
         unanswered: attempt.unanswered,
+
         totalMarks: Number(attempt.total_marks),
         obtainedMarks: Number(attempt.obtained_marks),
+
         score: Number(attempt.score),
         status: attempt.status,
       })),
@@ -2101,26 +2743,35 @@ router.get(
 
     res.json({
       success: true,
+
       challenge: {
         id: challenge.id,
         title: challenge.title,
       },
+
       count: result.rows.length,
-      leaderboard: result.rows.map((item, index) => ({
-        position: index + 1,
-        studentId: item.student_id,
-        studentName: item.student_name,
-        studentEmail: item.student_email,
-        className: item.student_class,
-        score: Number(item.score),
-        obtainedMarks: Number(item.obtained_marks),
-        totalMarks: Number(item.total_marks),
-        correctAnswers: item.correct_answers,
-        incorrectAnswers: item.incorrect_answers,
-        unanswered: item.unanswered,
-        submittedAt: item.submitted_at,
-        status: item.status,
-      })),
+
+      leaderboard: result.rows.map(
+        (item, index) => ({
+          position: index + 1,
+
+          studentId: item.student_id,
+          studentName: item.student_name,
+          studentEmail: item.student_email,
+          className: item.student_class,
+
+          score: Number(item.score),
+          obtainedMarks: Number(item.obtained_marks),
+          totalMarks: Number(item.total_marks),
+
+          correctAnswers: item.correct_answers,
+          incorrectAnswers: item.incorrect_answers,
+          unanswered: item.unanswered,
+
+          submittedAt: item.submitted_at,
+          status: item.status,
+        })
+      ),
     });
   })
 );
@@ -2130,13 +2781,40 @@ router.get(
 ========================================================= */
 
 router.use((error, req, res, next) => {
-  console.error("ACADEMY CHALLENGE ROUTE ERROR:", error);
+  console.error(
+    "ACADEMY CHALLENGE ROUTE ERROR:",
+    error
+  );
 
   if (res.headersSent) return next(error);
 
+  if (error instanceof multer.MulterError) {
+    return res.status(400).json({
+      success: false,
+
+      message:
+        error.code === "LIMIT_FILE_SIZE"
+          ? "Image is too large. Maximum image size is 8MB."
+          : error.message,
+    });
+  }
+
+  if (
+    error.message?.includes("Only JPG") ||
+    error.message?.includes("image")
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+
   res.status(500).json({
     success: false,
-    message: "An error occurred while processing the challenge request.",
+
+    message:
+      "An error occurred while processing the challenge request.",
+
     error:
       process.env.NODE_ENV === "development"
         ? error.message

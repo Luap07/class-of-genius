@@ -86,6 +86,7 @@ const normalizeText = (value) =>
     .trim();
 
 const normalizeSubject = (value) => normalizeText(value);
+
 const normalizeMatch = (value) =>
   clean(value)
     .toLowerCase()
@@ -95,6 +96,7 @@ const normalizeMatch = (value) =>
     .replace(/[^a-z0-9]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
 const normalizeClass = (value) =>
   normalizeText(value)
     .replace(/^grade\s+/i, "")
@@ -102,7 +104,6 @@ const normalizeClass = (value) =>
 
 const safeParse = (value) => {
   if (!value) return null;
-
   if (typeof value === "object") return value;
 
   try {
@@ -160,7 +161,7 @@ const getStudentFromStorage = () => {
         return parsed.user || parsed.student || parsed;
       }
     } catch {
-      // Continue checking storage keys.
+      // Continue checking storage.
     }
   }
 
@@ -179,7 +180,6 @@ const getStudentToken = () => {
 
   for (const key of keys) {
     const value = clean(localStorage.getItem(key));
-
     if (value) return value;
   }
 
@@ -320,7 +320,12 @@ const getResourceType = (resource = {}) => {
       resource.materialType,
       resource.material_type,
       resource.category,
-      resource.type
+      resource.type,
+      resource.gameType,
+      resource.game_type,
+      resource.activityType,
+      resource.activity_type,
+      resource.mode
     )
   ).replace(/\s+/g, "_");
 
@@ -362,12 +367,12 @@ const getResourceType = (resource = {}) => {
     resource.presentationId
   );
 
-  const isNativePresentation = Boolean(
+  if (
     presentationId ||
     resource.is_slide_presentation
-  );
-
-  if (isNativePresentation) return "slides";
+  ) {
+    return "slides";
+  }
 
   if (
     /\.(ppt|pptx|pptm|pps|ppsx)(?:[?#].*)?$/i.test(filename) ||
@@ -403,20 +408,29 @@ const getResourceType = (resource = {}) => {
   }
 
   if (
+    ["game", "games", "game_question", "game_questions",
+      "game_activity", "game_activities", "multiplayer_game",
+      "solo_game"].includes(type)
+  ) {
+    return "games";
+  }
+
+  if (
     ["study_note", "study_notes", "note", "notes"].includes(type)
   ) {
     return "study_notes";
   }
 
   if (
-    ["question", "questions", "quiz", "quizzes", "question_bank"].includes(type)
+    ["question", "questions", "quiz", "quizzes",
+      "question_bank"].includes(type)
   ) {
     return "questions";
   }
 
-  if (["game", "games"].includes(type)) return "games";
-
-  if (["challenge", "challenges"].includes(type)) {
+  if (
+    ["challenge", "challenges"].includes(type)
+  ) {
     return "challenges";
   }
 
@@ -433,7 +447,8 @@ const getResourceType = (resource = {}) => {
   }
 
   if (
-    ["slide", "slides", "presentation", "presentations", "ppt", "pptx"].includes(type)
+    ["slide", "slides", "presentation",
+      "presentations", "ppt", "pptx"].includes(type)
   ) {
     return "slides";
   }
@@ -646,11 +661,7 @@ const buildHeaders = (studentReference) => {
   return headers;
 };
 
-const requestJson = async (
-  url,
-  studentReference,
-  signal
-) => {
+const requestJson = async (url, studentReference, signal) => {
   const response = await fetch(url, {
     method: "GET",
     headers: buildHeaders(studentReference),
@@ -743,9 +754,7 @@ const extractResourcesFromLesson = (lesson = {}) => {
         collection.forEach((resource) => {
           if (!resource || typeof resource !== "object") return;
 
-          resources.push(
-            normalizeResource(resource, lesson)
-          );
+          resources.push(normalizeResource(resource, lesson));
         });
       } else if (
         collection &&
@@ -757,9 +766,7 @@ const extractResourcesFromLesson = (lesson = {}) => {
           collection.fileUrl ||
           collection.path
         ) {
-          resources.push(
-            normalizeResource(collection, lesson)
-          );
+          resources.push(normalizeResource(collection, lesson));
         } else {
           visit(collection, depth + 1);
         }
@@ -769,9 +776,7 @@ const extractResourcesFromLesson = (lesson = {}) => {
         if (Array.isArray(parsed)) {
           parsed.forEach((resource) => {
             if (resource && typeof resource === "object") {
-              resources.push(
-                normalizeResource(resource, lesson)
-              );
+              resources.push(normalizeResource(resource, lesson));
             }
           });
         }
@@ -880,9 +885,7 @@ function ResourceArtwork({ resource }) {
     resource?.preview_image
   );
 
-  const imageUrl = actualImage
-    ? resolveUrl(actualImage)
-    : "";
+  const imageUrl = actualImage ? resolveUrl(actualImage) : "";
 
   if (imageUrl) {
     return (
@@ -923,11 +926,7 @@ function ResourceArtwork({ resource }) {
           </linearGradient>
         </defs>
 
-        <rect
-          width="600"
-          height="300"
-          fill={`url(#${gradientId})`}
-        />
+        <rect width="600" height="300" fill={`url(#${gradientId})`} />
 
         <circle cx="510" cy="35" r="145" fill={design.accent} opacity=".12" />
         <circle cx="550" cy="270" r="120" fill={design.accent} opacity=".13" />
@@ -1040,14 +1039,7 @@ function ResourceArtwork({ resource }) {
             : getResourceTitle(resource)}
         </text>
 
-        <rect
-          x="40"
-          y="175"
-          width="65"
-          height="5"
-          rx="3"
-          fill={design.accent}
-        />
+        <rect x="40" y="175" width="65" height="5" rx="3" fill={design.accent} />
 
         <text
           x="40"
@@ -1262,11 +1254,7 @@ function ResourceCard({ resource, index, onOpen }) {
 
   const slideCount = Array.isArray(resource.slides)
     ? resource.slides.length
-    : Number(
-        resource.slide_count ||
-        resource.slideCount ||
-        0
-      );
+    : Number(resource.slide_count || resource.slideCount || 0);
 
   return (
     <motion.button
@@ -1374,11 +1362,7 @@ function ResourcePreview({ resource, onClose }) {
 
   const isWordDocument =
     /\.(doc|docx)$/i.test(
-      clean(
-        resource.fileName ||
-        resource.file_name ||
-        fileUrl
-      )
+      clean(resource.fileName || resource.file_name || fileUrl)
     );
 
   const officeViewerUrl =
@@ -1526,9 +1510,7 @@ const buildTopics = (lessons, materials, selectedSubject) => {
   const topicMap = new Map();
 
   const ensureTopic = (title, lesson = {}) => {
-    const topicTitle =
-      clean(title) || "General learning";
-
+    const topicTitle = clean(title) || "General learning";
     const key = normalizeText(topicTitle);
 
     if (!topicMap.has(key)) {
@@ -1558,11 +1540,7 @@ const buildTopics = (lessons, materials, selectedSubject) => {
 
   subjectLessons.forEach((lesson) => {
     ensureTopic(
-      firstValue(
-        lesson.topic,
-        lesson.title,
-        lesson.name
-      ),
+      firstValue(lesson.topic, lesson.title, lesson.name),
       lesson
     );
   });
@@ -1626,23 +1604,25 @@ const buildTopics = (lessons, materials, selectedSubject) => {
 };
 
 /* =========================================================
-   MAIN STUDENT LESSONS PAGE
+   MAIN STUDENT LESSONS COMPONENT
 ========================================================= */
 
 export default function StudentLessons() {
   const navigate = useNavigate();
 
-  const [student] = useState(() => getStudentFromStorage());
+  /* -------------------------------------------------------
+     STATE
+  ------------------------------------------------------- */
+
+  const [student, setStudent] = useState(() =>
+    getStudentFromStorage()
+  );
 
   const [lessons, setLessons] = useState([]);
   const [materials, setMaterials] = useState([]);
-
-  // Challenges are loaded separately from lesson materials.
   const [publishedChallenges, setPublishedChallenges] = useState([]);
 
-  const [registeredSubjects] = useState(() =>
-    extractSubjectNames(getStudentFromStorage())
-  );
+  const [registeredSubjects, setRegisteredSubjects] = useState([]);
 
   const [selectedSubject, setSelectedSubject] = useState("");
   const [selectedTopic, setSelectedTopic] = useState(null);
@@ -1658,6 +1638,10 @@ export default function StudentLessons() {
 
   const [refreshKey, setRefreshKey] = useState(0);
 
+  /* -------------------------------------------------------
+     STUDENT DETAILS
+  ------------------------------------------------------- */
+
   const studentReference = useMemo(
     () => getStudentReference(student),
     [student]
@@ -1668,468 +1652,496 @@ export default function StudentLessons() {
     [student]
   );
 
-  /* =======================================================
-     LOAD LESSONS AND THEIR UPLOADED RESOURCES
-  ======================================================= */
+  /* -------------------------------------------------------
+     LOAD STUDENT PROFILE
+  ------------------------------------------------------- */
 
-  const fetchLessons = useCallback(
-    async (signal) => {
+  useEffect(() => {
+    const storedStudent = getStudentFromStorage();
+
+    if (storedStudent && Object.keys(storedStudent).length) {
+      setStudent(storedStudent);
+    }
+  }, []);
+
+  /* -------------------------------------------------------
+     LOAD LESSONS AND MATERIALS
+  ------------------------------------------------------- */
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadLearningContent = async () => {
       setLoading(true);
       setError("");
       setDetailWarning("");
 
       try {
-        const params = new URLSearchParams();
+        const query = new URLSearchParams();
 
         if (studentClass) {
-          params.set("class", studentClass);
+          query.set("class", studentClass);
         }
 
         if (studentReference) {
-          params.set("studentReference", studentReference);
+          query.set("studentReference", studentReference);
         }
 
-        const listUrl =
-          `${API_BASE}/student/lessons?${params.toString()}`;
+        const lessonsUrl =
+          `${API_BASE}/student/lessons` +
+          (query.toString() ? `?${query.toString()}` : "");
 
-        const listData = await requestJson(
-          listUrl,
+        const lessonsResponse = await requestJson(
+          lessonsUrl,
           studentReference,
-          signal
+          controller.signal
         );
 
-        const lessonList = extractLessons(listData).filter(
-          (lesson) =>
-            normalizeText(lesson.status || "published") === "published"
-        );
+        const lessonList = extractLessons(lessonsResponse);
 
-        if (signal?.aborted) return;
+        const publishedLessons = lessonList.filter((lesson) => {
+          const status = normalizeText(
+            firstValue(
+              lesson.status,
+              lesson.publication_status,
+              lesson.publicationStatus
+            )
+          );
 
-        setLessons(lessonList);
-
-        const loadedMaterials = [];
-
-        const listResources = extractResourcesFromLesson(listData);
-
-        listResources.forEach((resource) => {
-          loadedMaterials.push(resource);
+          return (
+            !status ||
+            ["published", "active", "approved"].includes(status)
+          );
         });
 
-        lessonList.forEach((lesson) => {
-          extractResourcesFromLesson(lesson).forEach((resource) => {
-            loadedMaterials.push(resource);
-          });
+        setLessons(publishedLessons);
+
+        const initialResources = [];
+
+        publishedLessons.forEach((lesson) => {
+          initialResources.push(
+            ...extractResourcesFromLesson(lesson)
+          );
         });
 
         const detailResults = await Promise.allSettled(
-          lessonList.map(async (lesson) => {
-            if (lesson.id === undefined || lesson.id === null) {
-              return null;
-            }
+          publishedLessons
+            .filter((lesson) => lesson.id !== undefined && lesson.id !== null)
+            .map(async (lesson) => {
+              const detailQuery = new URLSearchParams();
 
-            const detailParams = new URLSearchParams();
+              if (studentReference) {
+                detailQuery.set(
+                  "studentReference",
+                  studentReference
+                );
+              }
 
-            if (studentReference) {
-              detailParams.set(
-                "studentReference",
-                studentReference
+              const detailUrl =
+                `${API_BASE}/student/lessons/${encodeURIComponent(
+                  lesson.id
+                )}` +
+                (detailQuery.toString()
+                  ? `?${detailQuery.toString()}`
+                  : "");
+
+              const detailResponse = await requestJson(
+                detailUrl,
+                studentReference,
+                controller.signal
               );
-            }
 
-            const detailUrl =
-              `${API_BASE}/student/lessons/${encodeURIComponent(lesson.id)}?${detailParams.toString()}`;
+              const detailedLesson =
+                extractLessonDetails(detailResponse);
 
-            const detailData = await requestJson(
-              detailUrl,
-              studentReference,
-              signal
-            );
-
-            return extractLessonDetails(detailData);
-          })
+              return {
+                lesson,
+                detailedLesson,
+                resources: extractResourcesFromLesson(
+                  detailedLesson
+                ),
+              };
+            })
         );
-
-        if (signal?.aborted) return;
 
         let failedDetails = 0;
 
-        detailResults.forEach((result, index) => {
-          if (result.status !== "fulfilled") {
-            failedDetails += 1;
+        const allResources = [...initialResources];
 
-            console.error(
-              `Unable to load resources for lesson ${lessonList[index]?.id}:`,
-              result.reason
-            );
-
-            return;
+        detailResults.forEach((result) => {
+          if (result.status === "fulfilled") {
+            const { resources } = result.value;
+            allResources.push(...resources);
+          } else {
+            if (result.reason?.name !== "AbortError") {
+              failedDetails += 1;
+            }
           }
-
-          const detail = result.value || {};
-          const parentLesson = lessonList[index];
-
-          const lessonForResources = {
-            ...parentLesson,
-            ...detail,
-
-            id: parentLesson.id,
-
-            subject: firstValue(
-              detail.subject,
-              parentLesson.subject
-            ),
-
-            topic: firstValue(
-              detail.topic,
-              parentLesson.topic,
-              detail.title,
-              parentLesson.title
-            ),
-
-            class_name: firstValue(
-              detail.class_name,
-              detail.className,
-              parentLesson.class_name,
-              parentLesson.className,
-              parentLesson.grade
-            ),
-          };
-
-          const lessonResources =
-            extractResourcesFromLesson(lessonForResources);
-
-          lessonResources.forEach((resource) => {
-            loadedMaterials.push(resource);
-          });
         });
 
-        const currentClass = normalizeClass(studentClass);
-
-        const classFilteredMaterials = loadedMaterials.filter(
-          (resource) => {
-            const resourceClass = normalizeClass(
-              resource.class_name || resource.className || resource.grade
-            );
-
-            if (
-              currentClass &&
-              resourceClass &&
-              resourceClass !== currentClass
-            ) {
-              return false;
-            }
-
-            return true;
-          }
-        );
-
-        const uniqueMaterials = [
+        const uniqueResources = [
           ...new Map(
-            classFilteredMaterials.map((resource) => [
+            allResources.map((resource) => [
               getResourceIdentity(resource),
               resource,
             ])
           ).values(),
         ];
 
-        if (signal?.aborted) return;
+        const classFilteredResources = uniqueResources.filter(
+          (resource) => {
+            if (!studentClass) return true;
 
-        console.log(
-          "SCHOLIQEN STUDENT LESSONS:",
-          lessonList
+            const resourceClass = clean(
+              firstValue(
+                resource.class_name,
+                resource.className,
+                resource.grade
+              )
+            );
+
+            if (!resourceClass) return true;
+
+            return (
+              normalizeClass(resourceClass) ===
+              normalizeClass(studentClass)
+            );
+          }
         );
 
-        console.log(
-          "SCHOLIQEN STUDENT MATERIALS:",
-          uniqueMaterials.map((resource) => ({
-            id: resource.id,
-            title: resource.title,
-            type: getResourceType(resource),
-            fileUrl: getResourceFileUrl(resource),
-            subject: resource.subject,
-            topic: resource.topic,
-          }))
-        );
-
-        setMaterials(uniqueMaterials);
+        setMaterials(classFilteredResources);
 
         if (failedDetails > 0) {
           setDetailWarning(
-            `${failedDetails} lesson detail request(s) could not be loaded. Some uploaded materials may be missing.`
+            "Some lesson details could not be loaded. The available learning materials are still displayed."
           );
         }
       } catch (err) {
         if (err.name === "AbortError") return;
 
-        console.error("STUDENT LESSONS ERROR:", err);
+        console.error("Student lessons loading error:", err);
 
         setError(
           err.message ||
           "Unable to load your learning materials."
         );
-
-        setLessons([]);
-        setMaterials([]);
       } finally {
-        if (!signal?.aborted) {
+        if (!controller.signal.aborted) {
           setLoading(false);
         }
       }
-    },
-    [studentClass, studentReference]
-  );
+    };
+
+    loadLearningContent();
+
+    return () => controller.abort();
+  }, [
+    studentClass,
+    studentReference,
+    refreshKey,
+  ]);
+
+  /* -------------------------------------------------------
+     LOAD PUBLISHED CHALLENGES
+  ------------------------------------------------------- */
 
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchLessons(controller.signal);
+    const loadChallenges = async () => {
+      try {
+        const query = new URLSearchParams();
+
+        if (studentReference) {
+          query.set("studentReference", studentReference);
+        }
+
+        if (studentClass) {
+          query.set("class", studentClass);
+        }
+
+        const url =
+          `${API_BASE}/student/challenges` +
+          (query.toString() ? `?${query.toString()}` : "");
+
+        const response = await requestJson(
+          url,
+          studentReference,
+          controller.signal
+        );
+
+        const candidates = [
+          response?.challenges,
+          response?.data?.challenges,
+          response?.data,
+          response?.results,
+          response?.rows,
+        ];
+
+        let challengeList = [];
+
+        for (const candidate of candidates) {
+          if (Array.isArray(candidate)) {
+            challengeList = candidate;
+            break;
+          }
+        }
+
+        const published = challengeList.filter((challenge) => {
+          const status = normalizeText(
+            firstValue(
+              challenge.status,
+              challenge.publication_status,
+              challenge.publicationStatus
+            )
+          );
+
+          return (
+            !status ||
+            ["published", "active", "live"].includes(status)
+          );
+        });
+
+        setPublishedChallenges(published);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          console.error(
+            "Student challenges loading error:",
+            err
+          );
+        }
+
+        setPublishedChallenges([]);
+      }
+    };
+
+    loadChallenges();
 
     return () => controller.abort();
-  }, [fetchLessons, refreshKey]);
+  }, [
+    studentClass,
+    studentReference,
+    refreshKey,
+  ]);
 
-  /* =======================================================
-   LOAD PUBLISHED CHALLENGES
-======================================================= */
+  /* -------------------------------------------------------
+     REGISTERED SUBJECTS
+  ------------------------------------------------------- */
 
-useEffect(() => {
-  const controller = new AbortController();
+  const subjectNames = useMemo(() => {
+    const fromStudent = extractSubjectNames(student);
 
-  const fetchChallenges = async () => {
-    try {
-      const data = await requestJson(
-        `${API_BASE}/student/challenges`,
-        studentReference,
-        controller.signal
-      );
+    const fromLessons = lessons
+      .map((lesson) => clean(lesson.subject))
+      .filter(Boolean);
 
-      if (controller.signal.aborted) return;
+    const fromMaterials = materials
+      .map((resource) => clean(resource.subject))
+      .filter(Boolean);
 
-      // Support the different response structures.
-      const challengeList = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.challenges)
-          ? data.challenges
-          : Array.isArray(data?.data?.challenges)
-            ? data.data.challenges
-            : Array.isArray(data?.data)
-              ? data.data
-              : Array.isArray(data?.results)
-                ? data.results
-                : Array.isArray(data?.rows)
-                  ? data.rows
-                  : [];
+    const combined = [
+      ...fromStudent,
+      ...fromLessons,
+      ...fromMaterials,
+    ];
 
-      console.log(
-        "SCHOLIQEN PUBLISHED CHALLENGES:",
-        challengeList
-      );
+    return [
+      ...new Map(
+        combined.map((subject) => [
+          normalizeSubject(subject),
+          subject,
+        ])
+      ).values(),
+    ];
+  }, [student, lessons, materials]);
 
-      setPublishedChallenges(challengeList);
-    } catch (err) {
-      if (err.name === "AbortError") return;
+  useEffect(() => {
+    setRegisteredSubjects(subjectNames);
+  }, [subjectNames]);
 
-      console.error(
-        "STUDENT CHALLENGES REQUEST FAILED:",
-        err
-      );
+  /* -------------------------------------------------------
+     SUBJECT TOPICS
+  ------------------------------------------------------- */
 
-      setPublishedChallenges([]);
-    }
-  };
+  const topics = useMemo(() => {
+    if (!selectedSubject) return [];
 
-  fetchChallenges();
-
-  return () => controller.abort();
-}, [studentReference, refreshKey]);
-
-  /* =======================================================
-     SUBJECT DATA
-  ======================================================= */
-
-  const subjects = registeredSubjects;
-
-  const getSubjectMaterials = useCallback(
-    (subject) => {
-      const key = normalizeSubject(subject);
-
-      return materials.filter(
-        (resource) =>
-          normalizeSubject(resource.subject) === key
-      );
-    },
-    [materials]
-  );
-
-  const getSubjectLessons = useCallback(
-    (subject) => {
-      const key = normalizeSubject(subject);
-
-      return lessons.filter(
-        (lesson) =>
-          normalizeSubject(lesson.subject) === key
-      );
-    },
-    [lessons]
-  );
-
-  const subjectTopics = useMemo(
-    () =>
+    return buildTopics(
+      lessons,
+      materials,
       selectedSubject
-        ? buildTopics(
-            lessons,
-            materials,
-            selectedSubject
-          )
-        : [],
-    [lessons, materials, selectedSubject]
-  );
+    );
+  }, [
+    lessons,
+    materials,
+    selectedSubject,
+  ]);
 
-  const subjectTopicCount = useMemo(() => {
-    const counts = {};
-
-    subjects.forEach((subject) => {
-      counts[normalizeSubject(subject)] =
-        buildTopics(lessons, materials, subject).length;
-    });
-
-    return counts;
-  }, [subjects, lessons, materials]);
-
-  /* =======================================================
-     SELECTED TOPIC MATERIALS
-  ======================================================= */
+  /* -------------------------------------------------------
+     CURRENT TOPIC MATERIALS
+  ------------------------------------------------------- */
 
   const selectedTopicMaterials = useMemo(() => {
     if (!selectedTopic) return [];
 
-    let result = selectedTopic.resources || [];
+    return selectedTopic.resources.filter((resource) => {
+      const matchesType =
+        selectedType === "all" ||
+        getResourceType(resource) === selectedType;
 
-    if (selectedType !== "all") {
-      result = result.filter(
-        (resource) =>
-          getResourceType(resource) === selectedType
-      );
-    }
+      const searchValue = normalizeMatch(search);
 
-    const query = normalizeText(search);
+      const matchesSearch =
+        !searchValue ||
+        normalizeMatch(getResourceTitle(resource)).includes(
+          searchValue
+        ) ||
+        normalizeMatch(resource.description).includes(
+          searchValue
+        ) ||
+        normalizeMatch(resource.topic).includes(
+          searchValue
+        );
 
-    if (query) {
-      result = result.filter((resource) => {
-        const searchable = [
-          getResourceTitle(resource),
-          resource.topic,
-          resource.subject,
-          getResourceDescription(resource),
-          getResourceType(resource),
-          resource.fileName,
-          resource.file_name,
-        ].join(" ");
+      return matchesType && matchesSearch;
+    });
+  }, [
+    selectedTopic,
+    selectedType,
+    search,
+  ]);
 
-        return normalizeText(searchable).includes(query);
-      });
-    }
-
-    return result;
-  }, [selectedTopic, selectedType, search]);
+  /* -------------------------------------------------------
+     RESOURCE COUNTS
+  ------------------------------------------------------- */
 
   const topicTypeCounts = useMemo(() => {
     const counts = {};
 
-    (selectedTopic?.resources || []).forEach((resource) => {
+    RESOURCE_TYPES.forEach((item) => {
+      counts[item.id] = 0;
+    });
+
+    if (!selectedTopic) return counts;
+
+    selectedTopic.resources.forEach((resource) => {
       const type = getResourceType(resource);
 
       counts[type] = (counts[type] || 0) + 1;
     });
 
+    counts.all = selectedTopic.resources.length;
+
     return counts;
   }, [selectedTopic]);
 
-/* =======================================================
-   SELECTED TOPIC CHALLENGE COUNT
-======================================================= */
+  /* -------------------------------------------------------
+     CHALLENGE COUNT FOR SELECTED TOPIC
+  ------------------------------------------------------- */
 
-const selectedTopicChallengeCount = useMemo(() => {
-  if (!selectedSubject || !selectedTopic?.title) {
-    return 0;
-  }
+  const selectedTopicChallengeCount = useMemo(() => {
+    if (!selectedSubject || !selectedTopic) return 0;
 
-  const currentSubject = normalizeMatch(selectedSubject);
-  const currentTopic = normalizeMatch(selectedTopic.title);
+    const selectedSubjectKey = normalizeMatch(
+      selectedSubject
+    );
 
-  const matchingChallenges = publishedChallenges.filter(
-    (challenge) => {
+    const selectedTopicKey = normalizeMatch(
+      selectedTopic.title
+    );
+
+    return publishedChallenges.filter((challenge) => {
       const challengeSubject = normalizeMatch(
         firstValue(
           challenge.subject,
-          challenge.subjectName,
-          challenge.subject_name
+          challenge.subject_name,
+          challenge.subjectName
         )
       );
 
       const challengeTopic = normalizeMatch(
         firstValue(
           challenge.topic,
-          challenge.topicName,
           challenge.topic_name,
-          challenge.topicTitle,
-          challenge.topic_title,
-          challenge.lessonTitle,
-          challenge.lesson_title
+          challenge.topicName,
+          challenge.lesson_title,
+          challenge.lessonTitle
         )
       );
 
-      const status = normalizeMatch(
-        challenge.status || "published"
-      );
-
       const subjectMatches =
-        challengeSubject === currentSubject;
+        !challengeSubject ||
+        challengeSubject === selectedSubjectKey;
 
       const topicMatches =
-        challengeTopic === currentTopic;
+        !challengeTopic ||
+        challengeTopic === selectedTopicKey;
 
-      const isPublished = status === "published";
+      return subjectMatches && topicMatches;
+    }).length;
+  }, [
+    publishedChallenges,
+    selectedSubject,
+    selectedTopic,
+  ]);
 
-      return (
-        subjectMatches &&
-        topicMatches &&
-        isPublished
-      );
-    }
+  /* -------------------------------------------------------
+     SUBJECT STATISTICS
+  ------------------------------------------------------- */
+
+  const getSubjectTopicCount = useCallback(
+    (subject) => {
+      return buildTopics(
+        lessons,
+        materials,
+        subject
+      ).length;
+    },
+    [lessons, materials]
   );
 
-  console.log("TOPIC CHALLENGE COUNT:", {
-    selectedSubject,
-    selectedTopic: selectedTopic.title,
-    totalChallengesReceived: publishedChallenges.length,
-    matchingChallenges: matchingChallenges.length,
-    challenges: publishedChallenges,
-  });
+  const getSubjectMaterialCount = useCallback(
+    (subject) => {
+      return materials.filter(
+        (resource) =>
+          normalizeSubject(resource.subject) ===
+          normalizeSubject(subject)
+      ).length;
+    },
+    [materials]
+  );
 
-  return matchingChallenges.length;
-}, [
-  publishedChallenges,
-  selectedSubject,
-  selectedTopic,
-]);
-  /* =======================================================
-     NAVIGATION BETWEEN LEVELS
-  ======================================================= */
+  const totalTopicCount = useMemo(
+    () =>
+      registeredSubjects.reduce(
+        (total, subject) =>
+          total + getSubjectTopicCount(subject),
+        0
+      ),
+    [
+      registeredSubjects,
+      getSubjectTopicCount,
+    ]
+  );
 
-  const openSubject = (subject) => {
+  /* -------------------------------------------------------
+     NAVIGATION
+  ------------------------------------------------------- */
+
+  const openSubject = useCallback((subject) => {
     setSelectedSubject(subject);
     setSelectedTopic(null);
     setSelectedType("all");
     setSearch("");
-  };
+  }, []);
 
-  const openTopic = (topic) => {
+  const openTopic = useCallback((topic) => {
     setSelectedTopic(topic);
     setSelectedType("all");
     setSearch("");
-  };
+  }, []);
 
-  const goBack = () => {
+  const goBack = useCallback(() => {
     if (selectedTopic) {
       setSelectedTopic(null);
       setSelectedType("all");
@@ -2143,83 +2155,109 @@ const selectedTopicChallengeCount = useMemo(() => {
       setSelectedType("all");
       setSearch("");
     }
-  };
+  }, [
+    selectedSubject,
+    selectedTopic,
+  ]);
 
-  /* =======================================================
+  /* -------------------------------------------------------
      OPEN TOPIC CHALLENGES
-  ======================================================= */
+  ------------------------------------------------------- */
 
   const openTopicChallenges = useCallback(() => {
-    if (!selectedSubject || !selectedTopic?.title) {
-      return;
-    }
+    if (!selectedSubject || !selectedTopic) return;
 
-    const params = new URLSearchParams({
-      subject: selectedSubject,
-      topic: selectedTopic.title,
-    });
+    const query = new URLSearchParams();
+
+    query.set("subject", selectedSubject);
+    query.set("topic", selectedTopic.title);
 
     navigate(
-      `/academy/student/challenges?${params.toString()}`
+      `/academy/student/challenges?${query.toString()}`
     );
-  }, [navigate, selectedSubject, selectedTopic]);
+  }, [
+    navigate,
+    selectedSubject,
+    selectedTopic,
+  ]);
 
-  /* =======================================================
+  /* -------------------------------------------------------
+     OPEN TOPIC GAMES
+  ------------------------------------------------------- */
+
+  const openTopicGames = useCallback(() => {
+    if (!selectedSubject || !selectedTopic) return;
+
+    const query = new URLSearchParams();
+
+    query.set("subject", selectedSubject);
+    query.set("topic", selectedTopic.title);
+
+    navigate(
+      `/academy/student/games?${query.toString()}`
+    );
+  }, [
+    navigate,
+    selectedSubject,
+    selectedTopic,
+  ]);
+
+  /* -------------------------------------------------------
      OPEN RESOURCE
-  ======================================================= */
+  ------------------------------------------------------- */
 
   const openResource = useCallback(
     (resource) => {
+      if (!resource) return;
+
       const type = getResourceType(resource);
+
+      const id = clean(resource.id);
 
       const presentationId = clean(
         firstValue(
-          resource.presentationId,
           resource.presentation_id,
-          resource.is_slide_presentation
-            ? resource.id
-            : ""
+          resource.presentationId,
+          resource.is_slide_presentation ? resource.id : ""
         )
       );
 
-      const fileName = clean(
-        firstValue(
-          resource.fileName,
-          resource.file_name,
-          resource.originalName,
-          resource.original_name,
-          resource.title,
-          resource.name,
-          resource.fileUrl,
-          resource.file_url
-        )
-      );
-
-      const isPowerPoint =
-        /\.(ppt|pptx|pptm|pps|ppsx)(?:[?#].*)?$/i.test(fileName);
-
-      // 1. Open Scholiqen slide presentations.
-      if (type === "slides" && presentationId) {
-        navigate(
-          `/academy/student/slides/${encodeURIComponent(presentationId)}`
-        );
-        return;
-      }
-
-      // 2. Open uploaded PowerPoint files.
       if (
         type === "slides" &&
-        isPowerPoint &&
-        resource.id !== undefined &&
-        resource.id !== null
+        presentationId
       ) {
         navigate(
-          `/academy/student/slides/resource-${encodeURIComponent(resource.id)}`
+          `/academy/student/slides/${encodeURIComponent(
+            presentationId
+          )}`
         );
+
         return;
       }
 
-      // 3. Open external resources.
+      if (
+        type === "slides" &&
+        id
+      ) {
+        navigate(
+          `/academy/student/slides/resource-${encodeURIComponent(
+            id
+          )}`
+        );
+
+        return;
+      }
+
+      if (type === "pdf" && id) {
+        navigate(
+          `/academy/student/pdf/${encodeURIComponent(
+            id
+          )}?source=lesson`
+        );
+
+        return;
+      }
+
       const externalUrl = getResourceExternalUrl(resource);
 
       if (externalUrl) {
@@ -2228,468 +2266,526 @@ const selectedTopicChallengeCount = useMemo(() => {
           "_blank",
           "noopener,noreferrer"
         );
+
         return;
       }
 
-      // 4. Open uploaded lesson PDFs using PDFReader.
-      if (
-        type === "pdf" &&
-        resource.id !== undefined &&
-        resource.id !== null &&
-        clean(resource.id)
-      ) {
-        navigate(
-          `/academy/student/pdf/${encodeURIComponent(resource.id)}?source=lesson`
-        );
-        return;
-      }
-
-      // 5. Other resource types use the existing preview.
       setPreviewResource(resource);
     },
     [navigate]
   );
 
-  /* =======================================================
+  /* -------------------------------------------------------
      REFRESH
-  ======================================================= */
+  ------------------------------------------------------- */
 
-  const refresh = () => {
-    setRefreshKey((value) => value + 1);
-  };
+  const refresh = useCallback(() => {
+    setRefreshKey((current) => current + 1);
+  }, []);
+
+  /* -------------------------------------------------------
+     LOADING SCREEN
+  ------------------------------------------------------- */
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[65vh] w-full items-center justify-center bg-[#eef3f9] px-5">
+        <div className="flex flex-col items-center text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-blue-700 shadow-lg">
+            <Loader2
+              size={30}
+              className="animate-spin"
+            />
+          </div>
+
+          <h2 className="mt-5 text-lg font-extrabold text-slate-900">
+            Loading your learning centre
+          </h2>
+
+          <p className="mt-2 text-sm text-slate-500">
+            Getting your subjects, topics and learning materials ready.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  /* -------------------------------------------------------
+     ERROR SCREEN
+  ------------------------------------------------------- */
+
+  if (error && !lessons.length && !materials.length) {
+    return (
+      <div className="min-h-[65vh] bg-[#eef3f9] px-4 py-10 sm:px-7">
+        <div className="mx-auto max-w-4xl">
+          <PageHeader />
+
+          <div className="mt-7 rounded-2xl border border-red-200 bg-white p-6">
+            <div className="flex items-center gap-3 text-red-600">
+              <X size={22} />
+
+              <h2 className="font-extrabold">
+                Unable to load learning materials
+              </h2>
+            </div>
+
+            <p className="mt-3 text-sm leading-6 text-slate-600">
+              {error}
+            </p>
+
+            <button
+              type="button"
+              onClick={refresh}
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-800"
+            >
+              <RefreshCw size={16} />
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   /* =======================================================
-     PAGE
+     MAIN PAGE
   ======================================================= */
 
   return (
-    <div className="min-h-screen w-full min-w-0 overflow-x-hidden bg-[#eef3f9]">
-      <main className="mx-auto w-full min-w-0 max-w-none px-3 py-5 sm:px-5 sm:py-7 lg:px-8 xl:px-10">
-        <div className="w-full min-w-0 space-y-6">
+    <div className="min-h-screen w-full bg-[#eef3f9] px-3 py-5 sm:px-6 sm:py-7 lg:px-8">
+      <div className="mx-auto w-full max-w-[1500px] space-y-7">
 
-          <PageHeader
-            selectedSubject={selectedSubject}
-            selectedTopic={selectedTopic?.title || ""}
-            onBack={goBack}
-            backLabel={
-              selectedTopic
-                ? "Back to topics"
-                : "Back to subjects"
-            }
-          />
+        {/* -------------------------------------------------
+            HEADER
+        ------------------------------------------------- */}
 
-          {loading ? (
-            <div className="flex min-h-[300px] w-full flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
-                <Loader2 size={28} className="animate-spin" />
+        <PageHeader
+          selectedSubject={selectedSubject}
+          selectedTopic={selectedTopic?.title || ""}
+          onBack={goBack}
+          backLabel={
+            selectedTopic
+              ? "Back to topics"
+              : "Back to subjects"
+          }
+        />
+
+        {/* -------------------------------------------------
+            NOTIFICATION
+        ------------------------------------------------- */}
+
+        {detailWarning && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            {detailWarning}
+          </div>
+        )}
+
+        {/* =================================================
+            LEVEL 1: SUBJECTS
+        ================================================= */}
+
+        {!selectedSubject && (
+          <div className="space-y-7">
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <StatCard
+                icon={BookOpen}
+                label="Registered subjects"
+                value={registeredSubjects.length}
+              />
+
+              <StatCard
+                icon={Layers3}
+                label="Available topics"
+                value={totalTopicCount}
+              />
+
+              <StatCard
+                icon={FileText}
+                label="Learning materials"
+                value={materials.length}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                  MY ACADEMICS
+                </p>
+
+                <h2 className="mt-1 text-2xl font-extrabold text-slate-900">
+                  My registered subjects
+                </h2>
+
+                <p className="mt-2 text-sm text-slate-500">
+                  Select a subject to explore its topics and learning resources.
+                </p>
               </div>
 
-              <h3 className="mt-5 font-bold text-slate-900">
-                Loading your learning space
-              </h3>
-
-              <p className="mt-2 text-sm text-slate-500">
-                Getting your lessons and tutor materials ready...
-              </p>
+              <button
+                type="button"
+                onClick={refresh}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 shadow-sm transition hover:border-blue-200 hover:text-blue-700"
+              >
+                <RefreshCw size={16} />
+                Refresh
+              </button>
             </div>
-          ) : error ? (
-            <EmptyState
-              title="Unable to load your learning space"
-              description={error}
-              onRetry={refresh}
-            />
-          ) : (
-            <>
-              {detailWarning && (
-                <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-                  <FileText size={18} className="mt-0.5 shrink-0" />
-                  <p>{detailWarning}</p>
+
+            {registeredSubjects.length ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {registeredSubjects.map((subject, index) => (
+                  <SubjectCard
+                    key={normalizeSubject(subject)}
+                    subject={subject}
+                    index={index}
+                    topicCount={getSubjectTopicCount(subject)}
+                    materialCount={getSubjectMaterialCount(subject)}
+                    onClick={() => openSubject(subject)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="No registered subjects found"
+                description="Your registered subjects will appear here once they are available in your student account."
+                onRetry={refresh}
+              />
+            )}
+          </div>
+        )}
+
+        {/* =================================================
+            LEVEL 2: TOPICS
+        ================================================= */}
+
+        {selectedSubject && !selectedTopic && (
+          <div className="space-y-6">
+
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                  SUBJECT TOPICS
+                </p>
+
+                <h2 className="mt-1 text-2xl font-extrabold text-slate-900">
+                  {selectedSubject}
+                </h2>
+
+                <p className="mt-2 text-sm text-slate-500">
+                  Select a topic to open its learning materials, games and challenges.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                <p className="text-xs text-slate-500">
+                  Available topics
+                </p>
+
+                <p className="mt-1 text-xl font-extrabold text-slate-900">
+                  {topics.length}
+                </p>
+              </div>
+            </div>
+
+            {topics.length ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {topics.map((topic, index) => (
+                  <TopicCard
+                    key={topic.key}
+                    topic={topic}
+                    index={index}
+                    onClick={() => openTopic(topic)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="No topics available yet"
+                description={`Your tutor has not added any topics or learning materials for ${selectedSubject} yet.`}
+                onRetry={refresh}
+              />
+            )}
+          </div>
+        )}
+
+        {/* =================================================
+            LEVEL 3: TOPIC WORKSPACE
+        ================================================= */}
+
+        {selectedSubject && selectedTopic && (
+          <div className="space-y-6">
+
+            {/* TOPIC INTRODUCTION */}
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
+                      {selectedSubject}
+                    </span>
+
+                    <ChevronRight
+                      size={15}
+                      className="text-slate-400"
+                    />
+
+                    <span className="text-xs font-semibold text-slate-500">
+                      Topic workspace
+                    </span>
+                  </div>
+
+                  <h2 className="mt-3 break-words text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                    {selectedTopic.title}
+                  </h2>
+
+                  <p className="mt-2 text-sm leading-6 text-slate-500">
+                    Access your tutor's materials, games and challenges for this topic.
+                  </p>
                 </div>
-              )}
 
-              {/* LEVEL 1: REGISTERED SUBJECTS */}
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-700 to-cyan-500 text-white shadow-lg">
+                  <BookOpen size={27} />
+                </div>
+              </div>
 
-              {!selectedSubject ? (
-                <section className="w-full min-w-0 space-y-6">
+              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xl font-extrabold text-slate-900">
+                    {selectedTopic.resources.length}
+                  </p>
 
-                  <div className="grid w-full min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <StatCard
-                      icon={GraduationCap}
-                      label="Registered subjects"
-                      value={subjects.length}
-                    />
+                  <p className="mt-1 text-xs font-medium text-slate-500">
+                    Materials
+                  </p>
+                </div>
 
-                    <StatCard
-                      icon={BookOpen}
-                      label="Published lessons"
-                      value={lessons.length}
-                    />
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xl font-extrabold text-slate-900">
+                    {topicTypeCounts.slides || 0}
+                  </p>
 
-                    <StatCard
-                      icon={Layers3}
-                      label="Uploaded materials"
-                      value={materials.length}
-                    />
-                  </div>
+                  <p className="mt-1 text-xs font-medium text-slate-500">
+                    Slides
+                  </p>
+                </div>
 
-                  <div className="flex w-full flex-wrap items-end justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-                        YOUR ACADEMIC PROGRAMME
-                      </p>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xl font-extrabold text-slate-900">
+                    {topicTypeCounts.games || 0}
+                  </p>
 
-                      <h2 className="mt-1 text-xl font-extrabold text-slate-900 sm:text-2xl">
-                        Registered subjects
-                      </h2>
+                  <p className="mt-1 text-xs font-medium text-slate-500">
+                    Games
+                  </p>
+                </div>
 
-                      <p className="mt-1 text-sm text-slate-500">
-                        Select a subject to see its topics.
-                      </p>
-                    </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xl font-extrabold text-slate-900">
+                    {selectedTopicChallengeCount}
+                  </p>
 
+                  <p className="mt-1 text-xs font-medium text-slate-500">
+                    Challenges
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* TOPIC NAVIGATION */}
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="mb-4">
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Topic learning centre
+                </h3>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  Choose what you want to access in this topic.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+
+                {RESOURCE_TYPES.map((item) => {
+                  const Icon = item.icon;
+
+                  const isChallengeItem =
+                    item.id === "challenges";
+
+                  const isGameItem =
+                    item.id === "games";
+
+                  const isNavigationItem =
+                    isChallengeItem || isGameItem;
+
+                  const active =
+                    !isNavigationItem &&
+                    selectedType === item.id;
+
+                  const count = item.id === "all"
+                    ? selectedTopic.resources.length
+                    : topicTypeCounts[item.id] || 0;
+
+                  const displayCount = isChallengeItem
+                    ? selectedTopicChallengeCount
+                    : count;
+
+                  const handleClick = () => {
+                    if (isChallengeItem) {
+                      openTopicChallenges();
+                      return;
+                    }
+
+                    if (isGameItem) {
+                      openTopicGames();
+                      return;
+                    }
+
+                    setSelectedType(item.id);
+                    setSearch("");
+                  };
+
+                  return (
                     <button
+                      key={item.id}
                       type="button"
-                      onClick={refresh}
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
+                      onClick={handleClick}
+                      className={[
+                        "group flex min-h-[105px] flex-col justify-between rounded-xl border p-3 text-left transition duration-200",
+                        active
+                          ? "border-blue-700 bg-blue-700 text-white shadow-lg shadow-blue-900/15"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50",
+                        isNavigationItem
+                          ? "hover:-translate-y-0.5"
+                          : "",
+                      ].join(" ")}
                     >
-                      <RefreshCw size={15} />
-                      Refresh
+                      <div className="flex w-full items-start justify-between gap-2">
+                        <div
+                          className={[
+                            "flex h-9 w-9 items-center justify-center rounded-xl",
+                            active
+                              ? "bg-white/15 text-white"
+                              : "bg-white text-blue-700 shadow-sm",
+                          ].join(" ")}
+                        >
+                          <Icon size={19} />
+                        </div>
+
+                        <span
+                          className={[
+                            "rounded-full px-2 py-1 text-[10px] font-extrabold",
+                            active
+                              ? "bg-white/15 text-white"
+                              : "bg-white text-slate-600",
+                          ].join(" ")}
+                        >
+                          {displayCount}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between gap-1">
+                        <span className="text-xs font-extrabold">
+                          {item.label}
+                        </span>
+
+                        {isNavigationItem && (
+                          <ChevronRight
+                            size={15}
+                            className="shrink-0"
+                          />
+                        )}
+                      </div>
                     </button>
-                  </div>
+                  );
+                })}
+              </div>
+            </div>
 
-                  {subjects.length > 0 ? (
-                    <div className="grid w-full min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                      {subjects.map((subject, index) => (
-                        <SubjectCard
-                          key={normalizeSubject(subject)}
-                          subject={subject}
-                          topicCount={
-                            subjectTopicCount[
-                              normalizeSubject(subject)
-                            ] || 0
-                          }
-                          materialCount={
-                            getSubjectMaterials(subject).length
-                          }
-                          index={index}
-                          onClick={() => openSubject(subject)}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <EmptyState
-                      title="No registered subjects found"
-                      description="Your registered subjects could not be found in your student profile. Check that your student account contains its registered subjects."
-                    />
-                  )}
-                </section>
-              ) : !selectedTopic ? (
-                /* LEVEL 2: SUBJECT TOPICS */
+            {/* MATERIAL SEARCH */}
 
-                <section className="w-full min-w-0 space-y-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                  LEARNING MATERIALS
+                </p>
 
-                  <div className="grid w-full min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
-                    <StatCard
-                      icon={BookMarked}
-                      label="Topics"
-                      value={subjectTopics.length}
-                    />
+                <h3 className="mt-1 text-xl font-extrabold text-slate-900">
+                  {selectedType === "all"
+                    ? "All topic materials"
+                    : RESOURCE_TYPES.find(
+                        (item) => item.id === selectedType
+                      )?.label || "Topic materials"}
+                </h3>
+              </div>
 
-                    <StatCard
-                      icon={Layers3}
-                      label="Uploaded materials"
-                      value={getSubjectMaterials(selectedSubject).length}
-                    />
+              <div className="relative w-full sm:max-w-sm">
+                <Search
+                  size={17}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                />
 
-                    <div className="col-span-2 sm:col-span-1">
-                      <StatCard
-                        icon={GraduationCap}
-                        label="Published lessons"
-                        value={getSubjectLessons(selectedSubject).length}
-                      />
-                    </div>
-                  </div>
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(event) =>
+                    setSearch(event.target.value)
+                  }
+                  placeholder="Search topic materials..."
+                  className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+            </div>
 
-                  <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-                        SUBJECT TOPICS
-                      </p>
+            {/* MATERIAL GRID */}
 
-                      <h2 className="mt-1 text-xl font-extrabold text-slate-900 sm:text-2xl">
-                        {selectedSubject} topics
-                      </h2>
+            {selectedTopicMaterials.length ? (
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {selectedTopicMaterials.map((resource, index) => (
+                  <ResourceCard
+                    key={getResourceIdentity(resource)}
+                    resource={resource}
+                    index={index}
+                    onOpen={openResource}
+                  />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title={
+                  search
+                    ? "No matching materials found"
+                    : selectedType === "all"
+                      ? "No learning materials yet"
+                      : `No ${selectedType.replace(/_/g, " ")} available`
+                }
+                description={
+                  search
+                    ? "Try another search term to find materials in this topic."
+                    : selectedType === "all"
+                      ? "Your tutor has not uploaded learning materials for this topic yet."
+                      : "There are currently no materials in this category for this topic."
+                }
+              />
+            )}
 
-                      <p className="mt-1 text-sm text-slate-500">
-                        Choose a topic to enter its learning workspace.
-                      </p>
-                    </div>
+          </div>
+        )}
 
-                    <button
-                      type="button"
-                      onClick={refresh}
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
-                    >
-                      <RefreshCw size={15} />
-                      Refresh
-                    </button>
-                  </div>
+        {/* -------------------------------------------------
+            RESOURCE PREVIEW
+        ------------------------------------------------- */}
 
-                  {subjectTopics.length > 0 ? (
-                    <div className="grid w-full min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                      {subjectTopics.map((topic, index) => (
-                        <TopicCard
-                          key={topic.key}
-                          topic={topic}
-                          index={index}
-                          onClick={() => openTopic(topic)}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <EmptyState
-                      title={`No topics available for ${selectedSubject}`}
-                      description="Your tutor has not published any lessons or topics for this subject yet."
-                      onRetry={refresh}
-                    />
-                  )}
-                </section>
-              ) : (
-                /* LEVEL 3: TOPIC WORKSPACE */
+        {previewResource && (
+          <ResourcePreview
+            resource={previewResource}
+            onClose={() => setPreviewResource(null)}
+          />
+        )}
 
-                <section className="w-full min-w-0 space-y-6">
-
-                  <div className="grid w-full min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                    <StatCard
-                      icon={Layers3}
-                      label="Topic materials"
-                      value={selectedTopic.resources.length}
-                    />
-
-                    <StatCard
-                      icon={Presentation}
-                      label="Slides"
-                      value={topicTypeCounts.slides || 0}
-                    />
-
-                    <StatCard
-                      icon={FileText}
-                      label="PDFs"
-                      value={topicTypeCounts.pdf || 0}
-                    />
-
-                    <StatCard
-                      icon={Video}
-                      label="Videos"
-                      value={topicTypeCounts.videos || 0}
-                    />
-                  </div>
-
-                  {/* TOPIC WORKSPACE HEADER */}
-
-                  <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-                        TOPIC WORKSPACE
-                      </p>
-
-                      <h2 className="mt-1 break-words text-xl font-extrabold text-slate-900 sm:text-2xl">
-                        {selectedTopic.title}
-                      </h2>
-
-                      <p className="mt-1 text-sm text-slate-500">
-                        {selectedSubject} ·{" "}
-                        {selectedTopic.resources.length} learning materials
-                      </p>
-                    </div>
-
-                    {/* Only the refresh button remains here. */}
-
-                    <button
-                      type="button"
-                      onClick={refresh}
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
-                    >
-                      <RefreshCw size={15} />
-                      Refresh materials
-                    </button>
-                  </div>
-
-                  {/* SEARCH */}
-
-                  <div className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
-                    <div className="relative min-w-0 flex-1">
-                      <Search
-                        size={18}
-                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                      />
-
-                      <input
-                        type="text"
-                        value={search}
-                        onChange={(event) =>
-                          setSearch(event.target.value)
-                        }
-                        placeholder="Search this topic's materials..."
-                        className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50"
-                      />
-                    </div>
-
-                    {search && (
-                      <button
-                        type="button"
-                        onClick={() => setSearch("")}
-                        className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-500 hover:bg-slate-100"
-                      >
-                        Clear search
-                      </button>
-                    )}
-                  </div>
-
-                  {/* MATERIAL FILTERS */}
-
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
-                      <Layers3 size={17} />
-                      Filter materials
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-                      {RESOURCE_TYPES.map((item) => {
-                        const Icon = item.icon;
-
-                        // Challenges is a navigation item, not a
-                        // material filter.
-                        const isChallengeItem =
-                          item.id === "challenges";
-
-                        const active =
-                          !isChallengeItem &&
-                          selectedType === item.id;
-
-                        const count =
-                          item.id === "all"
-                            ? selectedTopic.resources.length
-                            : topicTypeCounts[item.id] || 0;
-
-                        const displayCount = isChallengeItem
-                          ? selectedTopicChallengeCount
-                          : count;
-
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => {
-                              if (isChallengeItem) {
-                                openTopicChallenges();
-                                return;
-                              }
-
-                              setSelectedType(item.id);
-                            }}
-                            aria-label={
-                              isChallengeItem
-                                ? `Open topic challenges. ${selectedTopicChallengeCount} published challenges available.`
-                                : `${item.label}: ${count}`
-                            }
-                            className={`flex min-w-0 items-center gap-2 rounded-xl border px-3 py-3 text-left text-xs font-bold transition ${
-                              active
-                                ? "border-blue-700 bg-blue-700 text-white shadow-md"
-                                : isChallengeItem &&
-                                    selectedTopicChallengeCount > 0
-                                  ? "border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-400 hover:bg-amber-100"
-                                  : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-                            }`}
-                          >
-                            <Icon
-                              size={17}
-                              className="shrink-0"
-                            />
-
-                            <span className="min-w-0 flex-1 truncate">
-                              {item.label}
-                            </span>
-
-                            <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${
-                                isChallengeItem
-                                  ? selectedTopicChallengeCount > 0
-                                    ? "bg-amber-500 text-white"
-                                    : "bg-slate-100 text-slate-500"
-                                  : active
-                                    ? "bg-white/20 text-white"
-                                    : "bg-slate-100 text-slate-500"
-                              }`}
-                            >
-                              {displayCount}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* RESOURCE CARDS */}
-
-                  <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-                        UPLOADED LEARNING MATERIALS
-                      </p>
-
-                      <h3 className="mt-1 text-lg font-extrabold text-slate-900 sm:text-xl">
-                        {selectedType === "all"
-                          ? "All topic materials"
-                          : RESOURCE_TYPES.find(
-                              (item) => item.id === selectedType
-                            )?.label}
-                      </h3>
-
-                      <p className="mt-1 text-sm text-slate-500">
-                        {selectedTopicMaterials.length} materials found.
-                      </p>
-                    </div>
-                  </div>
-
-                  {selectedTopicMaterials.length > 0 ? (
-                    <div className="grid w-full min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                      {selectedTopicMaterials.map((resource, index) => (
-                        <ResourceCard
-                          key={getResourceIdentity(resource)}
-                          resource={resource}
-                          index={index}
-                          onOpen={openResource}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <EmptyState
-                      title={
-                        search || selectedType !== "all"
-                          ? "No matching materials"
-                          : "No materials uploaded for this topic yet"
-                      }
-                      description={
-                        search || selectedType !== "all"
-                          ? "Try another search or choose a different material type."
-                          : "When your tutor uploads slides, PDFs, DOCX documents, notes, videos and other resources for this topic, they will appear here."
-                      }
-                    />
-                  )}
-                </section>
-              )}
-            </>
-          )}
-        </div>
-      </main>
-
-      {previewResource && (
-        <ResourcePreview
-          resource={previewResource}
-          onClose={() => setPreviewResource(null)}
-        />
-      )}
+      </div>
     </div>
   );
 }

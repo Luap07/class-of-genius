@@ -1662,24 +1662,30 @@ router.get("/lessons", async (req, res) => {
 
 
 /* =========================================================
-   GET ATTENDANCE
+   GET ALL TUTOR ATTENDANCE RECORDS
+   Does not require a liveClassId.
 ========================================================= */
 
 router.get("/attendance", async (req, res) => {
   try {
-    const reference = clean(
-      req.query.reference
-    );
+    const reference = clean(req.query.reference);
+
+    if (!reference) {
+      return res.status(400).json({
+        success: false,
+        message: "Tutor reference is required.",
+      });
+    }
 
     const result = await pool.query(
       `
       SELECT
         a.*,
-
         lc.title AS live_class_title,
         lc.subjects AS live_class_subjects,
         lc.actual_start,
-        lc.actual_end
+        lc.actual_end,
+        lc.status AS live_class_status
 
       FROM academy_attendance a
 
@@ -1689,25 +1695,28 @@ router.get("/attendance", async (req, res) => {
       WHERE LOWER(TRIM(a.tutor_reference)) =
             LOWER(TRIM($1))
 
-      ORDER BY a.created_at DESC
+      ORDER BY
+        a.joined_at DESC NULLS LAST
       `,
       [reference]
     );
 
-    return res.json({
+    return res.status(200).json({
       success: true,
       attendance: result.rows,
+      total: result.rows.length,
     });
+
   } catch (error) {
     console.error(
-      "GET ATTENDANCE error:",
+      "GET ALL TUTOR ATTENDANCE ERROR:",
       getDatabaseError(error)
     );
 
     return res.status(500).json({
       success: false,
-      message:
-        "Unable to load attendance.",
+      message: "Unable to load tutor attendance records.",
+      error: getDatabaseError(error),
     });
   }
 });

@@ -2,6 +2,7 @@
 import React, {
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -11,15 +12,18 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
+  Camera,
   CheckCircle2,
   ChevronRight,
   GraduationCap,
+  ImagePlus,
   Mail,
   MapPin,
   Pencil,
   Phone,
   Save,
   ShieldCheck,
+  Trash2,
   User,
   X,
 } from "lucide-react";
@@ -31,16 +35,16 @@ import { useOutletContext } from "react-router-dom";
 ========================================================= */
 
 const readStoredStudent = () => {
-  try {
-    const keys = [
-      "scholiqen_academy_user",
-      "scholiqen_student",
-      "academyStudent",
-      "student",
-      "scholiqen_user",
-    ];
+  const keys = [
+    "scholiqen_academy_user",
+    "scholiqen_student",
+    "academyStudent",
+    "student",
+    "scholiqen_user",
+  ];
 
-    for (const key of keys) {
+  for (const key of keys) {
+    try {
       const stored = localStorage.getItem(key);
 
       if (stored) {
@@ -50,12 +54,12 @@ const readStoredStudent = () => {
           return parsed;
         }
       }
+    } catch {
+      // Continue checking other storage keys.
     }
-
-    return {};
-  } catch {
-    return {};
   }
+
+  return {};
 };
 
 const getValue = (object, keys, fallback = "") => {
@@ -70,6 +74,22 @@ const getValue = (object, keys, fallback = "") => {
   }
 
   return fallback;
+};
+
+const getProfileImage = (student = {}) => {
+  return getValue(student, [
+    "profileImage",
+    "profile_image",
+    "avatar",
+    "avatarUrl",
+    "avatar_url",
+    "photo",
+    "photoUrl",
+    "photo_url",
+    "image",
+    "imageUrl",
+    "image_url",
+  ]);
 };
 
 const getProfileForm = (student = {}) => ({
@@ -119,6 +139,162 @@ const getProfileForm = (student = {}) => ({
 });
 
 /* =========================================================
+   SAVE STUDENT LOCALLY
+========================================================= */
+
+const saveStudentLocally = (updatedStudent) => {
+  const storageKeys = [
+    "scholiqen_academy_user",
+    "scholiqen_student",
+    "academyStudent",
+    "student",
+    "scholiqen_user",
+  ];
+
+  let saved = false;
+
+  storageKeys.forEach((key) => {
+    try {
+      if (localStorage.getItem(key)) {
+        localStorage.setItem(
+          key,
+          JSON.stringify(updatedStudent)
+        );
+
+        saved = true;
+      }
+    } catch (error) {
+      console.error(
+        `Unable to update ${key}:`,
+        error
+      );
+    }
+  });
+
+  if (!saved) {
+    try {
+      localStorage.setItem(
+        "scholiqen_academy_user",
+        JSON.stringify(updatedStudent)
+      );
+    } catch (error) {
+      console.error(
+        "Unable to save student profile:",
+        error
+      );
+
+      throw new Error(
+        "Your browser could not save this profile. Try using a smaller image."
+      );
+    }
+  }
+};
+
+/* =========================================================
+   NOTIFY STUDENT DASHBOARD
+========================================================= */
+
+const notifyStudentProfileUpdated = (updatedStudent) => {
+  window.dispatchEvent(
+    new CustomEvent("student-profile-updated", {
+      detail: updatedStudent,
+    })
+  );
+};
+
+/* =========================================================
+   COMPRESS PROFILE IMAGE
+========================================================= */
+
+const compressProfileImage = (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onerror = () => {
+      reject(
+        new Error("Unable to read the selected image.")
+      );
+    };
+
+    reader.onload = () => {
+      const image = new window.Image();
+
+      image.onerror = () => {
+        reject(
+          new Error("The selected image could not be opened.")
+        );
+      };
+
+      image.onload = () => {
+        try {
+          const MAX_DIMENSION = 600;
+
+          let width = image.width;
+          let height = image.height;
+
+          if (!width || !height) {
+            reject(
+              new Error("Invalid image dimensions.")
+            );
+            return;
+          }
+
+          const scale = Math.min(
+            1,
+            MAX_DIMENSION / Math.max(width, height)
+          );
+
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+
+          const canvas = document.createElement("canvas");
+
+          canvas.width = width;
+          canvas.height = height;
+
+          const context = canvas.getContext("2d");
+
+          if (!context) {
+            reject(
+              new Error(
+                "Image processing is not supported by this browser."
+              )
+            );
+            return;
+          }
+
+          context.fillStyle = "#ffffff";
+          context.fillRect(0, 0, width, height);
+
+          context.drawImage(
+            image,
+            0,
+            0,
+            width,
+            height
+          );
+
+          const compressedImage = canvas.toDataURL(
+            "image/jpeg",
+            0.78
+          );
+
+          resolve(compressedImage);
+        } catch (error) {
+          reject(
+            new Error("Unable to process this image.")
+          );
+        }
+      };
+
+      image.src = reader.result;
+    };
+
+    reader.readAsDataURL(file);
+  });
+};
+
+/* =========================================================
    COMPONENT
 ========================================================= */
 
@@ -127,6 +303,8 @@ export default function StudentProfile() {
 
   const contextStudent = outletContext?.student || null;
 
+  const imageInputRef = useRef(null);
+
   const [student, setStudent] = useState(
     () => contextStudent || readStoredStudent()
   );
@@ -134,9 +312,25 @@ export default function StudentProfile() {
   const [isEditing, setIsEditing] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const [form, setForm] = useState(() =>
-    getProfileForm(contextStudent || readStoredStudent())
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState("");
+
+  const [profileImage, setProfileImage] = useState(
+    () =>
+      getProfileImage(
+        contextStudent || readStoredStudent()
+      )
   );
+
+  const [form, setForm] = useState(() =>
+    getProfileForm(
+      contextStudent || readStoredStudent()
+    )
+  );
+
+  /* =========================================================
+     SYNC STUDENT DATA
+  ========================================================= */
 
   useEffect(() => {
     const currentStudent =
@@ -144,7 +338,12 @@ export default function StudentProfile() {
 
     setStudent(currentStudent);
     setForm(getProfileForm(currentStudent));
+    setProfileImage(getProfileImage(currentStudent));
   }, [contextStudent]);
+
+  /* =========================================================
+     STUDENT DETAILS
+  ========================================================= */
 
   const firstName = getValue(
     student,
@@ -211,9 +410,9 @@ export default function StudentProfile() {
       return parts[0].slice(0, 2).toUpperCase();
     }
 
-    return `${parts[0][0]}${parts[
-      parts.length - 1
-    ][0]}`.toUpperCase();
+    return `${parts[0][0]}${
+      parts[parts.length - 1][0]
+    }`.toUpperCase();
   }, [fullName]);
 
   /* =========================================================
@@ -229,61 +428,171 @@ export default function StudentProfile() {
     }));
   };
 
-  const handleSave = () => {
-    const updatedStudent = {
-      ...student,
+  /* =========================================================
+     IMAGE UPLOAD
+  ========================================================= */
 
-      firstName: form.firstName,
-      first_name: form.firstName,
+  const handleImageSelect = async (event) => {
+    const file = event.target.files?.[0];
 
-      lastName: form.lastName,
-      last_name: form.lastName,
+    if (!file) return;
 
-      email: form.email,
-      phone: form.phone,
+    setImageError("");
+    setSaved(false);
 
-      dateOfBirth: form.dateOfBirth,
-      date_of_birth: form.dateOfBirth,
-
-      gender: form.gender,
-      address: form.address,
-
-      school: form.school,
-      grade: form.grade,
-
-      fullName: `${form.firstName} ${form.lastName}`.trim(),
-    };
-
-    setStudent(updatedStudent);
-
-    const storageKeys = [
-      "scholiqen_academy_user",
-      "scholiqen_student",
-      "academyStudent",
-      "student",
-      "scholiqen_user",
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/gif",
     ];
 
-    storageKeys.forEach((key) => {
-      try {
-        if (localStorage.getItem(key)) {
-          localStorage.setItem(
-            key,
-            JSON.stringify(updatedStudent)
-          );
-        }
-      } catch {
-        // Ignore storage errors.
+    if (!allowedTypes.includes(file.type)) {
+      setImageError(
+        "Please select a JPG, PNG, WEBP or GIF image."
+      );
+
+      event.target.value = "";
+      return;
+    }
+
+    const MAX_UPLOAD_SIZE = 10 * 1024 * 1024;
+
+    if (file.size > MAX_UPLOAD_SIZE) {
+      setImageError(
+        "Your image is too large. Please choose an image below 10MB."
+      );
+
+      event.target.value = "";
+      return;
+    }
+
+    try {
+      setImageUploading(true);
+
+      const compressedImage =
+        await compressProfileImage(file);
+
+      const updatedStudent = {
+        ...student,
+        profileImage: compressedImage,
+        profile_image: compressedImage,
+        avatar: compressedImage,
+      };
+
+      saveStudentLocally(updatedStudent);
+      notifyStudentProfileUpdated(updatedStudent);
+
+      setStudent(updatedStudent);
+      setProfileImage(compressedImage);
+
+      setImageError("");
+    } catch (error) {
+      console.error(
+        "Profile image upload error:",
+        error
+      );
+
+      setImageError(
+        error?.message ||
+        "Unable to upload your profile picture."
+      );
+    } finally {
+      setImageUploading(false);
+
+      if (imageInputRef.current) {
+        imageInputRef.current.value = "";
       }
-    });
-
-    setIsEditing(false);
-    setSaved(true);
-
-    window.setTimeout(() => {
-      setSaved(false);
-    }, 2500);
+    }
   };
+
+  /* =========================================================
+     REMOVE PROFILE IMAGE
+  ========================================================= */
+
+  const handleRemoveImage = () => {
+    try {
+      const updatedStudent = {
+        ...student,
+        profileImage: "",
+        profile_image: "",
+        avatar: "",
+      };
+
+      saveStudentLocally(updatedStudent);
+      notifyStudentProfileUpdated(updatedStudent);
+
+      setStudent(updatedStudent);
+      setProfileImage("");
+      setImageError("");
+    } catch (error) {
+      setImageError(
+        error?.message ||
+        "Unable to remove your profile picture."
+      );
+    }
+  };
+
+  /* =========================================================
+     SAVE PROFILE
+  ========================================================= */
+
+  const handleSave = () => {
+    try {
+      const updatedStudent = {
+        ...student,
+
+        firstName: form.firstName,
+        first_name: form.firstName,
+
+        lastName: form.lastName,
+        last_name: form.lastName,
+
+        email: form.email,
+        phone: form.phone,
+
+        dateOfBirth: form.dateOfBirth,
+        date_of_birth: form.dateOfBirth,
+
+        gender: form.gender,
+        address: form.address,
+
+        school: form.school,
+        grade: form.grade,
+
+        fullName: `${form.firstName} ${form.lastName}`.trim(),
+
+        profileImage,
+        profile_image: profileImage,
+        avatar: profileImage,
+      };
+
+      saveStudentLocally(updatedStudent);
+      notifyStudentProfileUpdated(updatedStudent);
+
+      setStudent(updatedStudent);
+      setIsEditing(false);
+      setSaved(true);
+
+      window.setTimeout(() => {
+        setSaved(false);
+      }, 2500);
+    } catch (error) {
+      console.error(
+        "Profile save error:",
+        error
+      );
+
+      setImageError(
+        error?.message ||
+        "Unable to save your profile."
+      );
+    }
+  };
+
+  /* =========================================================
+     CANCEL
+  ========================================================= */
 
   const handleCancel = () => {
     setForm(getProfileForm(student));
@@ -291,7 +600,7 @@ export default function StudentProfile() {
   };
 
   /* =========================================================
-     REUSABLE INPUT STYLES
+     REUSABLE STYLES
   ========================================================= */
 
   const inputClass =
@@ -304,15 +613,13 @@ export default function StudentProfile() {
     "mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
   /* =========================================================
-     COMPONENT
+     UI
   ========================================================= */
 
   return (
     <div className="min-h-full bg-[#F5F7FB] px-4 py-6 text-slate-800 sm:px-6 lg:px-8">
 
-      {/* =====================================================
-          HEADER
-      ===================================================== */}
+      {/* HEADER */}
 
       <div className="mb-8">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
@@ -366,9 +673,7 @@ export default function StudentProfile() {
         </div>
       </div>
 
-      {/* =====================================================
-          SAVE MESSAGE
-      ===================================================== */}
+      {/* SAVE MESSAGE */}
 
       {saved && (
         <motion.div
@@ -381,9 +686,28 @@ export default function StudentProfile() {
         </motion.div>
       )}
 
-      {/* =====================================================
-          PROFILE HERO
-      ===================================================== */}
+      {/* IMAGE ERROR */}
+
+      {imageError && (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <X size={18} className="mt-0.5 shrink-0" />
+
+          <p className="flex-1">
+            {imageError}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => setImageError("")}
+            className="text-red-500 hover:text-red-700"
+            aria-label="Dismiss image error"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* PROFILE HERO */}
 
       <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="relative p-6 md:p-8">
@@ -392,9 +716,48 @@ export default function StudentProfile() {
 
           <div className="relative flex flex-col gap-6 md:flex-row md:items-center">
 
-            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl border border-blue-100 bg-blue-50 text-2xl font-bold text-blue-700">
-              {initials}
+            {/* PROFILE IMAGE */}
+
+            <div className="relative w-fit shrink-0">
+              <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-3xl border-4 border-white bg-blue-50 text-2xl font-bold text-blue-700 shadow-md ring-1 ring-blue-100">
+                {profileImage ? (
+                  <img
+                    src={profileImage}
+                    alt={`${fullName} profile`}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  initials
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  imageInputRef.current?.click()
+                }
+                disabled={imageUploading}
+                className="absolute -bottom-2 -right-2 flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-blue-600 text-white shadow-md transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                title="Change profile picture"
+                aria-label="Change profile picture"
+              >
+                {imageUploading ? (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                ) : (
+                  <Camera size={17} />
+                )}
+              </button>
+
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={handleImageSelect}
+                className="hidden"
+              />
             </div>
+
+            {/* PROFILE DETAILS */}
 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-3">
@@ -426,20 +789,53 @@ export default function StudentProfile() {
                   {enrollmentStatus}
                 </span>
               </div>
+
+              {/* IMAGE CONTROLS */}
+
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    imageInputRef.current?.click()
+                  }
+                  disabled={imageUploading}
+                  className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+                >
+                  <ImagePlus size={15} />
+
+                  {imageUploading
+                    ? "Uploading..."
+                    : profileImage
+                      ? "Change Photo"
+                      : "Upload Photo"}
+                </button>
+
+                {profileImage && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveImage}
+                    disabled={imageUploading}
+                    className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <Trash2 size={14} />
+                    Remove Photo
+                  </button>
+                )}
+
+                <span className="text-[11px] text-slate-400">
+                  JPG, PNG, WEBP or GIF · Max 10MB
+                </span>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* =====================================================
-          MAIN GRID
-      ===================================================== */}
+      {/* MAIN GRID */}
 
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
 
-        {/* ===================================================
-            PERSONAL INFORMATION
-        =================================================== */}
+        {/* PERSONAL INFORMATION */}
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
@@ -464,8 +860,6 @@ export default function StudentProfile() {
 
           <div className="grid gap-5 p-6 md:grid-cols-2">
 
-            {/* First Name */}
-
             <div>
               <label htmlFor="firstName" className={labelClass}>
                 First Name
@@ -486,8 +880,6 @@ export default function StudentProfile() {
               )}
             </div>
 
-            {/* Last Name */}
-
             <div>
               <label htmlFor="lastName" className={labelClass}>
                 Last Name
@@ -507,8 +899,6 @@ export default function StudentProfile() {
                 </div>
               )}
             </div>
-
-            {/* Email */}
 
             <div>
               <label htmlFor="email" className={labelClass}>
@@ -532,8 +922,6 @@ export default function StudentProfile() {
               )}
             </div>
 
-            {/* Phone */}
-
             <div>
               <label htmlFor="phone" className={labelClass}>
                 Phone Number
@@ -556,8 +944,6 @@ export default function StudentProfile() {
               )}
             </div>
 
-            {/* Date of Birth */}
-
             <div>
               <label htmlFor="dateOfBirth" className={labelClass}>
                 Date of Birth
@@ -579,8 +965,6 @@ export default function StudentProfile() {
                 </div>
               )}
             </div>
-
-            {/* Gender */}
 
             <div>
               <label htmlFor="gender" className={labelClass}>
@@ -605,8 +989,6 @@ export default function StudentProfile() {
                 </div>
               )}
             </div>
-
-            {/* Address */}
 
             <div className="md:col-span-2">
               <label htmlFor="address" className={labelClass}>
@@ -635,13 +1017,9 @@ export default function StudentProfile() {
           </div>
         </section>
 
-        {/* ===================================================
-            ACADEMIC / ACCOUNT
-        =================================================== */}
+        {/* ACADEMIC AND ACCOUNT DETAILS */}
 
         <div className="space-y-6">
-
-          {/* Academic Details */}
 
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
@@ -729,8 +1107,6 @@ export default function StudentProfile() {
             </div>
           </section>
 
-          {/* Account Status */}
-
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
             <div className="border-b border-slate-100 px-5 py-5">
@@ -800,9 +1176,7 @@ export default function StudentProfile() {
         </div>
       </div>
 
-      {/* =====================================================
-          PROFILE INFORMATION NOTICE
-      ===================================================== */}
+      {/* PROFILE INFORMATION NOTICE */}
 
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-start gap-3">
@@ -830,9 +1204,7 @@ export default function StudentProfile() {
         </div>
       </section>
 
-      {/* =====================================================
-          FOOTER NOTE
-      ===================================================== */}
+      {/* FOOTER */}
 
       <div className="mt-6 flex items-center justify-center gap-2 pb-4 text-xs text-slate-400">
         <ShieldCheck size={13} />

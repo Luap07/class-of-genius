@@ -45,6 +45,7 @@ import ClassGroupMessages from "./pages/academy/ClassGroupMessages";
    STUDENT PORTAL
 ============================================================ */
 
+import StudentStudyNotes from "./pages/academy/StudentStudyNotes";
 import StudentLearningPortal from "./pages/academy/StudentLearningPortal";
 import StudentOverview from "./pages/academy/StudentOverview";
 import StudentSubjects from "./pages/academy/StudentSubjects";
@@ -60,10 +61,6 @@ import StudentProgress from "./pages/academy/StudentProgress";
 import StudentAchievements from "./pages/academy/StudentAchievements";
 import StudentProfile from "./pages/academy/StudentProfile";
 import StudentChallenges from "./pages/academy/StudentChallenges";
-import StudentGameArena from "./pages/academy/games/StudentGameArena";
-import BattleArena from "./pages/academy/games/BattleArena";
-import SoloBattleSetup from "./pages/academy/games/SoloBattleSetup";
-/* STUDENT PRESENTATION VIEWER */
 
 import StudentSlideViewer from "./pages/student/StudentSlideViewer";
 
@@ -96,7 +93,6 @@ import TutorMaterials from "./pages/tutor/TutorMaterials";
 import TutorCalendar from "./pages/tutor/TutorCalendar";
 import TutorStudentMessages from "./pages/tutor/TutorStudentMessages";
 import TutorAnnouncements from "./pages/tutor/TutorAnnouncements";
-import TutorGamesQuestions from "./pages/academy/games/TutorGamesQuestions";
 
 /* ============================================================
    ADMIN
@@ -821,22 +817,13 @@ const AnimatedRoutes = () => {
             element={<StudentAssignmentDetails />}
           />
 
+          {/* STUDENT CHALLENGES — KEPT */}
+
           <Route
             path="challenges"
             element={<StudentChallenges />}
           />
-          <Route
-  path="games"
-  element={<StudentGameArena />}
-/>
-<Route
-  path="/academy/student/games/:id"
-  element={<BattleArena />}
-/>
-<Route
-  path="/academy/student/games/solo-setup"
-  element={<SoloBattleSetup />}
-/>
+
           <Route path="cbt" element={<StudentCBT />} />
 
           <Route path="live" element={<StudentLiveClasses />} />
@@ -914,14 +901,29 @@ const AnimatedRoutes = () => {
           }
         />
 
-        <Route
-          path="/academy/tutor/live/:id"
-          element={
-            <TutorProtectedRoute>
-              <TutorLiveClassroom />
-            </TutorProtectedRoute>
-          }
-        />
+        {/* TUTOR LIVE CLASSES PAGE */}
+
+<Route
+  path="/academy/tutor/live"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Live Classes">
+        <TutorLiveClasses />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
+
+{/* INDIVIDUAL LIVE CLASSROOM */}
+
+<Route
+  path="/academy/tutor/live/:id"
+  element={
+    <TutorProtectedRoute>
+      <TutorLiveClassroom />
+    </TutorProtectedRoute>
+  }
+/>
 
         <Route
           path="/academy/tutor/materials"
@@ -1108,7 +1110,18 @@ const AnimatedRoutes = () => {
             </TutorProtectedRoute>
           }
         />
+    {/* TUTOR CALENDAR */}
 
+<Route
+  path="/academy/tutor/calendar"
+  element={
+    <TutorProtectedRoute>
+      <TutorLayout title="Tutor Calendar">
+        <TutorCalendar />
+      </TutorLayout>
+    </TutorProtectedRoute>
+  }
+/>
         <Route
           path="/academy/tutor/task/submissions"
           element={
@@ -1140,21 +1153,12 @@ const AnimatedRoutes = () => {
             </TutorProtectedRoute>
           }
         />
-
-        {/* TUTOR GAMES QUESTIONS STUDIO */}
-
         <Route
-          path="/academy/tutor/teaching-studio/games-questions"
-          element={
-            <TutorProtectedRoute>
-              <TutorLayout title="Games Questions Studio">
-                <TutorGamesQuestions />
-              </TutorLayout>
-            </TutorProtectedRoute>
-          }
-        />
+  path="/academy/student/study-notes"
+  element={<StudentStudyNotes />}
+/>
 
-        {/* TUTOR CHALLENGES STUDIO */}
+        {/* TUTOR CHALLENGES STUDIO — KEPT */}
 
         <Route
           path="/academy/tutor/teaching-studio/challenges"

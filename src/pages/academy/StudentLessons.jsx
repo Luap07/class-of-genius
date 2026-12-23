@@ -17,13 +17,10 @@ import {
   ClipboardList,
   Download,
   ExternalLink,
-  File,
   FileText,
   FolderOpen,
-  Gamepad2,
   GraduationCap,
   Layers3,
-  Link as LinkIcon,
   Loader2,
   NotebookPen,
   Presentation,
@@ -59,14 +56,10 @@ const RESOURCE_TYPES = [
   { id: "all", label: "All materials", icon: FolderOpen },
   { id: "slides", label: "Slides", icon: Presentation },
   { id: "pdf", label: "PDFs", icon: FileText },
-  { id: "documents", label: "Documents", icon: File },
   { id: "study_notes", label: "Study Notes", icon: NotebookPen },
   { id: "questions", label: "Questions", icon: ClipboardList },
   { id: "videos", label: "Videos", icon: Video },
-  { id: "games", label: "Games", icon: Gamepad2 },
   { id: "challenges", label: "Challenges", icon: Trophy },
-  { id: "assignments", label: "Assignments", icon: BookMarked },
-  { id: "links", label: "Links", icon: LinkIcon },
 ];
 
 /* =========================================================
@@ -313,21 +306,25 @@ const getResourceDescription = (resource = {}) =>
 ========================================================= */
 
 const getResourceType = (resource = {}) => {
-  const type = normalizeText(
-    firstValue(
-      resource.resourceType,
-      resource.resource_type,
-      resource.materialType,
-      resource.material_type,
-      resource.category,
-      resource.type,
-      resource.gameType,
-      resource.game_type,
-      resource.activityType,
-      resource.activity_type,
-      resource.mode
-    )
-  ).replace(/\s+/g, "_");
+  const rawTypes = [
+    resource.resourceType,
+    resource.resource_type,
+    resource.materialType,
+    resource.material_type,
+    resource.category,
+    resource.type,
+    resource.gameType,
+    resource.game_type,
+    resource.activityType,
+    resource.activity_type,
+    resource.mode,
+  ]
+    .filter(Boolean)
+    .map((value) =>
+      normalizeText(value).replace(/\s+/g, "_")
+    );
+
+  const type = rawTypes[0] || "";
 
   const filename = clean(
     firstValue(
@@ -382,6 +379,19 @@ const getResourceType = (resource = {}) => {
     return "slides";
   }
 
+  const isStudyNote = rawTypes.some((value) =>
+    [
+      "study_note",
+      "study_notes",
+      "note",
+      "notes",
+    ].includes(value)
+  );
+
+  if (isStudyNote) {
+    return "study_notes";
+  }
+
   if (
     /\.pdf(?:[?#].*)?$/i.test(filename) ||
     mime.includes("application/pdf") ||
@@ -408,22 +418,28 @@ const getResourceType = (resource = {}) => {
   }
 
   if (
-    ["game", "games", "game_question", "game_questions",
-      "game_activity", "game_activities", "multiplayer_game",
-      "solo_game"].includes(type)
+    [
+      "game",
+      "games",
+      "game_question",
+      "game_questions",
+      "game_activity",
+      "game_activities",
+      "multiplayer_game",
+      "solo_game",
+    ].includes(type)
   ) {
     return "games";
   }
 
   if (
-    ["study_note", "study_notes", "note", "notes"].includes(type)
-  ) {
-    return "study_notes";
-  }
-
-  if (
-    ["question", "questions", "quiz", "quizzes",
-      "question_bank"].includes(type)
+    [
+      "question",
+      "questions",
+      "quiz",
+      "quizzes",
+      "question_bank",
+    ].includes(type)
   ) {
     return "questions";
   }
@@ -435,20 +451,14 @@ const getResourceType = (resource = {}) => {
   }
 
   if (
-    ["assignment", "assignments", "homework"].includes(type)
-  ) {
-    return "assignments";
-  }
-
-  if (
-    ["link", "links", "url", "website"].includes(type)
-  ) {
-    return "links";
-  }
-
-  if (
-    ["slide", "slides", "presentation",
-      "presentations", "ppt", "pptx"].includes(type)
+    [
+      "slide",
+      "slides",
+      "presentation",
+      "presentations",
+      "ppt",
+      "pptx",
+    ].includes(type)
   ) {
     return "slides";
   }
@@ -933,13 +943,7 @@ function ResourceArtwork({ resource }) {
         <circle cx="30" cy="280" r="100" fill={design.light} opacity=".07" />
 
         {design.symbol === "book" && (
-          <g
-            transform="translate(385 65)"
-            fill="none"
-            stroke={design.accent}
-            strokeWidth="9"
-            strokeLinejoin="round"
-          >
+          <g transform="translate(385 65)" fill="none" stroke={design.accent} strokeWidth="9" strokeLinejoin="round">
             <path d="M0 20 Q55 0 105 25 V165 Q55 140 0 160Z" />
             <path d="M105 25 Q155 0 210 20 V160 Q155 140 105 165Z" />
             <path d="M105 25 V165" />
@@ -948,13 +952,7 @@ function ResourceArtwork({ resource }) {
         )}
 
         {design.symbol === "layers" && (
-          <g
-            transform="translate(390 65)"
-            fill="none"
-            stroke={design.accent}
-            strokeWidth="9"
-            strokeLinejoin="round"
-          >
+          <g transform="translate(390 65)" fill="none" stroke={design.accent} strokeWidth="9" strokeLinejoin="round">
             <path d="M105 0 L210 60 L105 120 L0 60Z" />
             <path d="M15 100 L105 155 L195 100" />
             <path d="M15 140 L105 195 L195 140" />
@@ -962,39 +960,21 @@ function ResourceArtwork({ resource }) {
         )}
 
         {design.symbol === "notes" && (
-          <g
-            transform="translate(420 45)"
-            fill="none"
-            stroke={design.accent}
-            strokeWidth="9"
-            strokeLinecap="round"
-          >
+          <g transform="translate(420 45)" fill="none" stroke={design.accent} strokeWidth="9" strokeLinecap="round">
             <rect x="0" y="0" width="145" height="190" rx="16" />
             <path d="M30 55 H115 M30 90 H115 M30 125 H95 M30 160 H105" />
           </g>
         )}
 
         {design.symbol === "bulb" && (
-          <g
-            transform="translate(425 40)"
-            fill="none"
-            stroke={design.accent}
-            strokeWidth="9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
+          <g transform="translate(425 40)" fill="none" stroke={design.accent} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round">
             <path d="M100 20 A75 75 0 0 0 45 150 Q55 170 55 190 H145 Q145 170 155 150 A75 75 0 0 0 100 20Z" />
             <path d="M65 190 H135 M70 215 H130 M100 -5 V-25 M10 45 L-10 30 M190 45 L210 30" />
           </g>
         )}
 
         {design.symbol === "grid" && (
-          <g
-            transform="translate(405 55)"
-            fill="none"
-            stroke={design.accent}
-            strokeWidth="9"
-          >
+          <g transform="translate(405 55)" fill="none" stroke={design.accent} strokeWidth="9">
             <rect x="0" y="0" width="80" height="80" rx="12" />
             <rect x="105" y="0" width="80" height="80" rx="12" />
             <rect x="0" y="105" width="80" height="80" rx="12" />
@@ -1003,37 +983,17 @@ function ResourceArtwork({ resource }) {
         )}
 
         {design.symbol === "spark" && (
-          <g
-            transform="translate(425 40)"
-            fill="none"
-            stroke={design.accent}
-            strokeWidth="9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
+          <g transform="translate(425 40)" fill="none" stroke={design.accent} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round">
             <path d="M100 0 L125 75 L200 100 L125 125 L100 200 L75 125 L0 100 L75 75Z" />
             <path d="M200 0 V35 M185 17 H215 M0 195 V225 M-15 210 H15" />
           </g>
         )}
 
-        <text
-          x="40"
-          y="65"
-          fill={design.light}
-          fontSize="15"
-          fontWeight="700"
-          letterSpacing="3"
-        >
+        <text x="40" y="65" fill={design.light} fontSize="15" fontWeight="700" letterSpacing="3">
           {design.label}
         </text>
 
-        <text
-          x="40"
-          y="145"
-          fill="white"
-          fontSize="34"
-          fontWeight="800"
-        >
+        <text x="40" y="145" fill="white" fontSize="34" fontWeight="800">
           {getResourceTitle(resource).length > 24
             ? `${getResourceTitle(resource).slice(0, 22)}...`
             : getResourceTitle(resource)}
@@ -1041,13 +1001,7 @@ function ResourceArtwork({ resource }) {
 
         <rect x="40" y="175" width="65" height="5" rx="3" fill={design.accent} />
 
-        <text
-          x="40"
-          y="225"
-          fill={design.light}
-          fontSize="15"
-          opacity=".85"
-        >
+        <text x="40" y="225" fill={design.light} fontSize="15" opacity=".85">
           SCHOLIQEN LEARNING MATERIALS
         </text>
       </svg>
@@ -1129,13 +1083,8 @@ function StatCard({ icon: Icon, label, value }) {
       </div>
 
       <div className="min-w-0">
-        <p className="text-xl font-extrabold text-slate-900">
-          {value}
-        </p>
-
-        <p className="truncate text-xs font-medium text-slate-500">
-          {label}
-        </p>
+        <p className="text-xl font-extrabold text-slate-900">{value}</p>
+        <p className="truncate text-xs font-medium text-slate-500">{label}</p>
       </div>
     </div>
   );
@@ -1145,13 +1094,7 @@ function StatCard({ icon: Icon, label, value }) {
    SUBJECT CARD
 ========================================================= */
 
-function SubjectCard({
-  subject,
-  topicCount,
-  materialCount,
-  index,
-  onClick,
-}) {
+function SubjectCard({ subject, topicCount, materialCount, index, onClick }) {
   return (
     <motion.button
       type="button"
@@ -1281,9 +1224,7 @@ function ResourceCard({ resource, index, onOpen }) {
           {resource.topic || getResourceTitle(resource)}
         </h3>
 
-        <p className="mt-1 text-sm font-semibold text-slate-600">
-          {config.label}
-        </p>
+        <p className="mt-1 text-sm font-semibold text-slate-600">{config.label}</p>
 
         <p className="mt-2 line-clamp-1 text-xs text-slate-500">
           {resource.subject || "Learning material"}
@@ -1309,20 +1250,14 @@ function ResourceCard({ resource, index, onOpen }) {
    EMPTY STATE
 ========================================================= */
 
-function EmptyState({
-  title,
-  description,
-  onRetry,
-}) {
+function EmptyState({ title, description, onRetry }) {
   return (
     <div className="flex w-full flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center">
       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
         <FolderOpen size={30} />
       </div>
 
-      <h3 className="mt-5 text-lg font-extrabold text-slate-900">
-        {title}
-      </h3>
+      <h3 className="mt-5 text-lg font-extrabold text-slate-900">{title}</h3>
 
       <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">
         {description}
@@ -1354,7 +1289,37 @@ function ResourcePreview({ resource, onClose }) {
   const externalUrl = getResourceExternalUrl(resource);
   const content = getResourceDescription(resource);
 
-  const isPdf = type === "pdf";
+  const resourceFilename = clean(
+    firstValue(
+      resource.fileName,
+      resource.file_name,
+      resource.filename,
+      resource.originalName,
+      resource.original_name,
+      fileUrl
+    )
+  );
+
+  const resourceMime = clean(
+    firstValue(
+      resource.mimeType,
+      resource.mime_type,
+      resource.fileType,
+      resource.file_type,
+      resource.mime
+    )
+  ).toLowerCase();
+
+  const isPdf =
+    type === "pdf" ||
+    (
+      type === "study_notes" &&
+      (
+        /\.pdf(?:[?#].*)?$/i.test(resourceFilename) ||
+        resourceMime.includes("pdf")
+      )
+    );
+
   const isVideo = type === "videos";
 
   const isImage =
@@ -1417,11 +1382,7 @@ function ResourcePreview({ resource, onClose }) {
               />
             ) : isVideo && fileUrl ? (
               <div className="flex min-h-[350px] items-center justify-center bg-black p-3">
-                <video
-                  src={fileUrl}
-                  controls
-                  className="max-h-[72vh] w-full"
-                />
+                <video src={fileUrl} controls className="max-h-[72vh] w-full" />
               </div>
             ) : isImage && fileUrl ? (
               <div className="flex min-h-[350px] items-center justify-center p-5">
@@ -1556,19 +1517,13 @@ const buildTopics = (lessons, materials, selectedSubject) => {
 
     const identity = getResourceIdentity(resource);
 
-    if (
-      !topic.resources.some(
-        (item) => getResourceIdentity(item) === identity
-      )
-    ) {
+    if (!topic.resources.some((item) => getResourceIdentity(item) === identity)) {
       topic.resources.push(resource);
     }
   });
 
   subjectResources.forEach((resource) => {
-    const lessonId = clean(
-      resource.lesson_id || resource.lessonId
-    );
+    const lessonId = clean(resource.lesson_id || resource.lessonId);
 
     if (!lessonId) return;
 
@@ -1589,11 +1544,7 @@ const buildTopics = (lessons, materials, selectedSubject) => {
 
     const identity = getResourceIdentity(resource);
 
-    if (
-      !targetTopic.resources.some(
-        (item) => getResourceIdentity(item) === identity
-      )
-    ) {
+    if (!targetTopic.resources.some((item) => getResourceIdentity(item) === identity)) {
       targetTopic.resources.push(resource);
     }
   });
@@ -1610,13 +1561,7 @@ const buildTopics = (lessons, materials, selectedSubject) => {
 export default function StudentLessons() {
   const navigate = useNavigate();
 
-  /* -------------------------------------------------------
-     STATE
-  ------------------------------------------------------- */
-
-  const [student, setStudent] = useState(() =>
-    getStudentFromStorage()
-  );
+  const [student, setStudent] = useState(() => getStudentFromStorage());
 
   const [lessons, setLessons] = useState([]);
   const [materials, setMaterials] = useState([]);
@@ -1679,13 +1624,8 @@ export default function StudentLessons() {
       try {
         const query = new URLSearchParams();
 
-        if (studentClass) {
-          query.set("class", studentClass);
-        }
-
-        if (studentReference) {
-          query.set("studentReference", studentReference);
-        }
+        if (studentClass) query.set("class", studentClass);
+        if (studentReference) query.set("studentReference", studentReference);
 
         const lessonsUrl =
           `${API_BASE}/student/lessons` +
@@ -1708,10 +1648,7 @@ export default function StudentLessons() {
             )
           );
 
-          return (
-            !status ||
-            ["published", "active", "approved"].includes(status)
-          );
+          return !status || ["published", "active", "approved"].includes(status);
         });
 
         setLessons(publishedLessons);
@@ -1719,9 +1656,7 @@ export default function StudentLessons() {
         const initialResources = [];
 
         publishedLessons.forEach((lesson) => {
-          initialResources.push(
-            ...extractResourcesFromLesson(lesson)
-          );
+          initialResources.push(...extractResourcesFromLesson(lesson));
         });
 
         const detailResults = await Promise.allSettled(
@@ -1731,19 +1666,12 @@ export default function StudentLessons() {
               const detailQuery = new URLSearchParams();
 
               if (studentReference) {
-                detailQuery.set(
-                  "studentReference",
-                  studentReference
-                );
+                detailQuery.set("studentReference", studentReference);
               }
 
               const detailUrl =
-                `${API_BASE}/student/lessons/${encodeURIComponent(
-                  lesson.id
-                )}` +
-                (detailQuery.toString()
-                  ? `?${detailQuery.toString()}`
-                  : "");
+                `${API_BASE}/student/lessons/${encodeURIComponent(lesson.id)}` +
+                (detailQuery.toString() ? `?${detailQuery.toString()}` : "");
 
               const detailResponse = await requestJson(
                 detailUrl,
@@ -1751,31 +1679,22 @@ export default function StudentLessons() {
                 controller.signal
               );
 
-              const detailedLesson =
-                extractLessonDetails(detailResponse);
+              const detailedLesson = extractLessonDetails(detailResponse);
 
               return {
-                lesson,
-                detailedLesson,
-                resources: extractResourcesFromLesson(
-                  detailedLesson
-                ),
+                resources: extractResourcesFromLesson(detailedLesson),
               };
             })
         );
 
         let failedDetails = 0;
-
         const allResources = [...initialResources];
 
         detailResults.forEach((result) => {
           if (result.status === "fulfilled") {
-            const { resources } = result.value;
-            allResources.push(...resources);
-          } else {
-            if (result.reason?.name !== "AbortError") {
-              failedDetails += 1;
-            }
+            allResources.push(...result.value.resources);
+          } else if (result.reason?.name !== "AbortError") {
+            failedDetails += 1;
           }
         });
 
@@ -1788,26 +1707,21 @@ export default function StudentLessons() {
           ).values(),
         ];
 
-        const classFilteredResources = uniqueResources.filter(
-          (resource) => {
-            if (!studentClass) return true;
+        const classFilteredResources = uniqueResources.filter((resource) => {
+          if (!studentClass) return true;
 
-            const resourceClass = clean(
-              firstValue(
-                resource.class_name,
-                resource.className,
-                resource.grade
-              )
-            );
+          const resourceClass = clean(
+            firstValue(
+              resource.class_name,
+              resource.className,
+              resource.grade
+            )
+          );
 
-            if (!resourceClass) return true;
+          if (!resourceClass) return true;
 
-            return (
-              normalizeClass(resourceClass) ===
-              normalizeClass(studentClass)
-            );
-          }
-        );
+          return normalizeClass(resourceClass) === normalizeClass(studentClass);
+        });
 
         setMaterials(classFilteredResources);
 
@@ -1821,10 +1735,7 @@ export default function StudentLessons() {
 
         console.error("Student lessons loading error:", err);
 
-        setError(
-          err.message ||
-          "Unable to load your learning materials."
-        );
+        setError(err.message || "Unable to load your learning materials.");
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
@@ -1835,11 +1746,7 @@ export default function StudentLessons() {
     loadLearningContent();
 
     return () => controller.abort();
-  }, [
-    studentClass,
-    studentReference,
-    refreshKey,
-  ]);
+  }, [studentClass, studentReference, refreshKey]);
 
   /* -------------------------------------------------------
      LOAD PUBLISHED CHALLENGES
@@ -1852,13 +1759,8 @@ export default function StudentLessons() {
       try {
         const query = new URLSearchParams();
 
-        if (studentReference) {
-          query.set("studentReference", studentReference);
-        }
-
-        if (studentClass) {
-          query.set("class", studentClass);
-        }
+        if (studentReference) query.set("studentReference", studentReference);
+        if (studentClass) query.set("class", studentClass);
 
         const url =
           `${API_BASE}/student/challenges` +
@@ -1896,19 +1798,13 @@ export default function StudentLessons() {
             )
           );
 
-          return (
-            !status ||
-            ["published", "active", "live"].includes(status)
-          );
+          return !status || ["published", "active", "live"].includes(status);
         });
 
         setPublishedChallenges(published);
       } catch (err) {
         if (err.name !== "AbortError") {
-          console.error(
-            "Student challenges loading error:",
-            err
-          );
+          console.error("Student challenges loading error:", err);
         }
 
         setPublishedChallenges([]);
@@ -1918,11 +1814,7 @@ export default function StudentLessons() {
     loadChallenges();
 
     return () => controller.abort();
-  }, [
-    studentClass,
-    studentReference,
-    refreshKey,
-  ]);
+  }, [studentClass, studentReference, refreshKey]);
 
   /* -------------------------------------------------------
      REGISTERED SUBJECTS
@@ -1939,11 +1831,7 @@ export default function StudentLessons() {
       .map((resource) => clean(resource.subject))
       .filter(Boolean);
 
-    const combined = [
-      ...fromStudent,
-      ...fromLessons,
-      ...fromMaterials,
-    ];
+    const combined = [...fromStudent, ...fromLessons, ...fromMaterials];
 
     return [
       ...new Map(
@@ -1966,16 +1854,8 @@ export default function StudentLessons() {
   const topics = useMemo(() => {
     if (!selectedSubject) return [];
 
-    return buildTopics(
-      lessons,
-      materials,
-      selectedSubject
-    );
-  }, [
-    lessons,
-    materials,
-    selectedSubject,
-  ]);
+    return buildTopics(lessons, materials, selectedSubject);
+  }, [lessons, materials, selectedSubject]);
 
   /* -------------------------------------------------------
      CURRENT TOPIC MATERIALS
@@ -1993,23 +1873,13 @@ export default function StudentLessons() {
 
       const matchesSearch =
         !searchValue ||
-        normalizeMatch(getResourceTitle(resource)).includes(
-          searchValue
-        ) ||
-        normalizeMatch(resource.description).includes(
-          searchValue
-        ) ||
-        normalizeMatch(resource.topic).includes(
-          searchValue
-        );
+        normalizeMatch(getResourceTitle(resource)).includes(searchValue) ||
+        normalizeMatch(resource.description).includes(searchValue) ||
+        normalizeMatch(resource.topic).includes(searchValue);
 
       return matchesType && matchesSearch;
     });
-  }, [
-    selectedTopic,
-    selectedType,
-    search,
-  ]);
+  }, [selectedTopic, selectedType, search]);
 
   /* -------------------------------------------------------
      RESOURCE COUNTS
@@ -2026,7 +1896,6 @@ export default function StudentLessons() {
 
     selectedTopic.resources.forEach((resource) => {
       const type = getResourceType(resource);
-
       counts[type] = (counts[type] || 0) + 1;
     });
 
@@ -2042,13 +1911,8 @@ export default function StudentLessons() {
   const selectedTopicChallengeCount = useMemo(() => {
     if (!selectedSubject || !selectedTopic) return 0;
 
-    const selectedSubjectKey = normalizeMatch(
-      selectedSubject
-    );
-
-    const selectedTopicKey = normalizeMatch(
-      selectedTopic.title
-    );
+    const selectedSubjectKey = normalizeMatch(selectedSubject);
+    const selectedTopicKey = normalizeMatch(selectedTopic.title);
 
     return publishedChallenges.filter((challenge) => {
       const challengeSubject = normalizeMatch(
@@ -2070,58 +1934,40 @@ export default function StudentLessons() {
       );
 
       const subjectMatches =
-        !challengeSubject ||
-        challengeSubject === selectedSubjectKey;
+        !challengeSubject || challengeSubject === selectedSubjectKey;
 
       const topicMatches =
-        !challengeTopic ||
-        challengeTopic === selectedTopicKey;
+        !challengeTopic || challengeTopic === selectedTopicKey;
 
       return subjectMatches && topicMatches;
     }).length;
-  }, [
-    publishedChallenges,
-    selectedSubject,
-    selectedTopic,
-  ]);
+  }, [publishedChallenges, selectedSubject, selectedTopic]);
 
   /* -------------------------------------------------------
      SUBJECT STATISTICS
   ------------------------------------------------------- */
 
   const getSubjectTopicCount = useCallback(
-    (subject) => {
-      return buildTopics(
-        lessons,
-        materials,
-        subject
-      ).length;
-    },
+    (subject) => buildTopics(lessons, materials, subject).length,
     [lessons, materials]
   );
 
   const getSubjectMaterialCount = useCallback(
-    (subject) => {
-      return materials.filter(
+    (subject) =>
+      materials.filter(
         (resource) =>
-          normalizeSubject(resource.subject) ===
-          normalizeSubject(subject)
-      ).length;
-    },
+          normalizeSubject(resource.subject) === normalizeSubject(subject)
+      ).length,
     [materials]
   );
 
   const totalTopicCount = useMemo(
     () =>
       registeredSubjects.reduce(
-        (total, subject) =>
-          total + getSubjectTopicCount(subject),
+        (total, subject) => total + getSubjectTopicCount(subject),
         0
       ),
-    [
-      registeredSubjects,
-      getSubjectTopicCount,
-    ]
+    [registeredSubjects, getSubjectTopicCount]
   );
 
   /* -------------------------------------------------------
@@ -2155,10 +2001,7 @@ export default function StudentLessons() {
       setSelectedType("all");
       setSearch("");
     }
-  }, [
-    selectedSubject,
-    selectedTopic,
-  ]);
+  }, [selectedSubject, selectedTopic]);
 
   /* -------------------------------------------------------
      OPEN TOPIC CHALLENGES
@@ -2172,109 +2015,68 @@ export default function StudentLessons() {
     query.set("subject", selectedSubject);
     query.set("topic", selectedTopic.title);
 
-    navigate(
-      `/academy/student/challenges?${query.toString()}`
+    navigate(`/academy/student/challenges?${query.toString()}`);
+  }, [navigate, selectedSubject, selectedTopic]);
+/* -------------------------------------------------------
+   OPEN RESOURCE
+------------------------------------------------------- */
+
+const openResource = useCallback(
+  (resource) => {
+    if (!resource) return;
+    const type = getResourceType(resource);
+    const id = clean(resource.id);
+
+    const presentationId = clean(
+      firstValue(
+        resource.presentation_id,
+        resource.presentationId,
+        resource.is_slide_presentation ? resource.id : ""
+      )
     );
-  }, [
-    navigate,
-    selectedSubject,
-    selectedTopic,
-  ]);
 
-  /* -------------------------------------------------------
-     OPEN TOPIC GAMES
-  ------------------------------------------------------- */
-
-  const openTopicGames = useCallback(() => {
-    if (!selectedSubject || !selectedTopic) return;
-
-    const query = new URLSearchParams();
-
-    query.set("subject", selectedSubject);
-    query.set("topic", selectedTopic.title);
-
-    navigate(
-      `/academy/student/games?${query.toString()}`
-    );
-  }, [
-    navigate,
-    selectedSubject,
-    selectedTopic,
-  ]);
-
-  /* -------------------------------------------------------
-     OPEN RESOURCE
-  ------------------------------------------------------- */
-
-  const openResource = useCallback(
-    (resource) => {
-      if (!resource) return;
-
-      const type = getResourceType(resource);
-
-      const id = clean(resource.id);
-
-      const presentationId = clean(
-        firstValue(
-          resource.presentation_id,
-          resource.presentationId,
-          resource.is_slide_presentation ? resource.id : ""
-        )
+    // OPEN SLIDES
+    if (type === "slides" && presentationId) {
+      navigate(
+        `/academy/student/slides/${encodeURIComponent(presentationId)}`
       );
+      return;
+    }
 
-      if (
-        type === "slides" &&
-        presentationId
-      ) {
-        navigate(
-          `/academy/student/slides/${encodeURIComponent(
-            presentationId
-          )}`
-        );
+    if (type === "slides" && id) {
+      navigate(
+        `/academy/student/slides/resource-${encodeURIComponent(id)}`
+      );
+      return;
+    }
 
-        return;
-      }
+    // OPEN PDF
+    if (type === "pdf" && id) {
+      navigate(
+        `/academy/student/pdf/${encodeURIComponent(id)}?source=lesson`
+      );
+      return;
+    }
 
-      if (
-        type === "slides" &&
-        id
-      ) {
-        navigate(
-          `/academy/student/slides/resource-${encodeURIComponent(
-            id
-          )}`
-        );
+    // OPEN VIDEO IN THE EXISTING VIDEO READER
+    if (type === "videos" && id) {
+      navigate(`/video/${encodeURIComponent(id)}`);
+      return;
+    }
 
-        return;
-      }
+    // OPEN EXTERNAL LINKS
+    const externalUrl = getResourceExternalUrl(resource);
 
-      if (type === "pdf" && id) {
-        navigate(
-          `/academy/student/pdf/${encodeURIComponent(
-            id
-          )}?source=lesson`
-        );
+    if (externalUrl) {
+      window.open(externalUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
 
-        return;
-      }
-
-      const externalUrl = getResourceExternalUrl(resource);
-
-      if (externalUrl) {
-        window.open(
-          externalUrl,
-          "_blank",
-          "noopener,noreferrer"
-        );
-
-        return;
-      }
-
-      setPreviewResource(resource);
-    },
-    [navigate]
-  );
-
+    // OTHER RESOURCE TYPES
+    setPreviewResource(resource);
+  },
+  [navigate]
+);
   /* -------------------------------------------------------
      REFRESH
   ------------------------------------------------------- */
@@ -2292,10 +2094,7 @@ export default function StudentLessons() {
       <div className="flex min-h-[65vh] w-full items-center justify-center bg-[#eef3f9] px-5">
         <div className="flex flex-col items-center text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-blue-700 shadow-lg">
-            <Loader2
-              size={30}
-              className="animate-spin"
-            />
+            <Loader2 size={30} className="animate-spin" />
           </div>
 
           <h2 className="mt-5 text-lg font-extrabold text-slate-900">
@@ -2323,15 +2122,12 @@ export default function StudentLessons() {
           <div className="mt-7 rounded-2xl border border-red-200 bg-white p-6">
             <div className="flex items-center gap-3 text-red-600">
               <X size={22} />
-
               <h2 className="font-extrabold">
                 Unable to load learning materials
               </h2>
             </div>
 
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              {error}
-            </p>
+            <p className="mt-3 text-sm leading-6 text-slate-600">{error}</p>
 
             <button
               type="button"
@@ -2355,24 +2151,12 @@ export default function StudentLessons() {
     <div className="min-h-screen w-full bg-[#eef3f9] px-3 py-5 sm:px-6 sm:py-7 lg:px-8">
       <div className="mx-auto w-full max-w-[1500px] space-y-7">
 
-        {/* -------------------------------------------------
-            HEADER
-        ------------------------------------------------- */}
-
         <PageHeader
           selectedSubject={selectedSubject}
           selectedTopic={selectedTopic?.title || ""}
           onBack={goBack}
-          backLabel={
-            selectedTopic
-              ? "Back to topics"
-              : "Back to subjects"
-          }
+          backLabel={selectedTopic ? "Back to topics" : "Back to subjects"}
         />
-
-        {/* -------------------------------------------------
-            NOTIFICATION
-        ------------------------------------------------- */}
 
         {detailWarning && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -2380,43 +2164,20 @@ export default function StudentLessons() {
           </div>
         )}
 
-        {/* =================================================
-            LEVEL 1: SUBJECTS
-        ================================================= */}
+        {/* LEVEL 1: SUBJECTS */}
 
         {!selectedSubject && (
           <div className="space-y-7">
-
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <StatCard
-                icon={BookOpen}
-                label="Registered subjects"
-                value={registeredSubjects.length}
-              />
-
-              <StatCard
-                icon={Layers3}
-                label="Available topics"
-                value={totalTopicCount}
-              />
-
-              <StatCard
-                icon={FileText}
-                label="Learning materials"
-                value={materials.length}
-              />
+              <StatCard icon={BookOpen} label="Registered subjects" value={registeredSubjects.length} />
+              <StatCard icon={Layers3} label="Available topics" value={totalTopicCount} />
+              <StatCard icon={FileText} label="Learning materials" value={materials.length} />
             </div>
 
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-                  MY ACADEMICS
-                </p>
-
-                <h2 className="mt-1 text-2xl font-extrabold text-slate-900">
-                  My registered subjects
-                </h2>
-
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">MY ACADEMICS</p>
+                <h2 className="mt-1 text-2xl font-extrabold text-slate-900">My registered subjects</h2>
                 <p className="mt-2 text-sm text-slate-500">
                   Select a subject to explore its topics and learning resources.
                 </p>
@@ -2455,36 +2216,22 @@ export default function StudentLessons() {
           </div>
         )}
 
-        {/* =================================================
-            LEVEL 2: TOPICS
-        ================================================= */}
+        {/* LEVEL 2: TOPICS */}
 
         {selectedSubject && !selectedTopic && (
           <div className="space-y-6">
-
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-                  SUBJECT TOPICS
-                </p>
-
-                <h2 className="mt-1 text-2xl font-extrabold text-slate-900">
-                  {selectedSubject}
-                </h2>
-
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">SUBJECT TOPICS</p>
+                <h2 className="mt-1 text-2xl font-extrabold text-slate-900">{selectedSubject}</h2>
                 <p className="mt-2 text-sm text-slate-500">
                   Select a topic to open its learning materials, games and challenges.
                 </p>
               </div>
 
               <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-                <p className="text-xs text-slate-500">
-                  Available topics
-                </p>
-
-                <p className="mt-1 text-xl font-extrabold text-slate-900">
-                  {topics.length}
-                </p>
+                <p className="text-xs text-slate-500">Available topics</p>
+                <p className="mt-1 text-xl font-extrabold text-slate-900">{topics.length}</p>
               </div>
             </div>
 
@@ -2509,14 +2256,10 @@ export default function StudentLessons() {
           </div>
         )}
 
-        {/* =================================================
-            LEVEL 3: TOPIC WORKSPACE
-        ================================================= */}
+        {/* LEVEL 3: TOPIC WORKSPACE */}
 
         {selectedSubject && selectedTopic && (
           <div className="space-y-6">
-
-            {/* TOPIC INTRODUCTION */}
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -2525,15 +2268,8 @@ export default function StudentLessons() {
                     <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
                       {selectedSubject}
                     </span>
-
-                    <ChevronRight
-                      size={15}
-                      className="text-slate-400"
-                    />
-
-                    <span className="text-xs font-semibold text-slate-500">
-                      Topic workspace
-                    </span>
+                    <ChevronRight size={15} className="text-slate-400" />
+                    <span className="text-xs font-semibold text-slate-500">Topic workspace</span>
                   </div>
 
                   <h2 className="mt-3 break-words text-2xl font-extrabold text-slate-900 sm:text-3xl">
@@ -2552,43 +2288,23 @@ export default function StudentLessons() {
 
               <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-xl font-extrabold text-slate-900">
-                    {selectedTopic.resources.length}
-                  </p>
-
-                  <p className="mt-1 text-xs font-medium text-slate-500">
-                    Materials
-                  </p>
+                  <p className="text-xl font-extrabold text-slate-900">{selectedTopic.resources.length}</p>
+                  <p className="mt-1 text-xs font-medium text-slate-500">Materials</p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-xl font-extrabold text-slate-900">
-                    {topicTypeCounts.slides || 0}
-                  </p>
-
-                  <p className="mt-1 text-xs font-medium text-slate-500">
-                    Slides
-                  </p>
+                  <p className="text-xl font-extrabold text-slate-900">{topicTypeCounts.slides || 0}</p>
+                  <p className="mt-1 text-xs font-medium text-slate-500">Slides</p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-xl font-extrabold text-slate-900">
-                    {topicTypeCounts.games || 0}
-                  </p>
-
-                  <p className="mt-1 text-xs font-medium text-slate-500">
-                    Games
-                  </p>
+                  <p className="text-xl font-extrabold text-slate-900">{topicTypeCounts.games || 0}</p>
+                  <p className="mt-1 text-xs font-medium text-slate-500">Games</p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-xl font-extrabold text-slate-900">
-                    {selectedTopicChallengeCount}
-                  </p>
-
-                  <p className="mt-1 text-xs font-medium text-slate-500">
-                    Challenges
-                  </p>
+                  <p className="text-xl font-extrabold text-slate-900">{selectedTopicChallengeCount}</p>
+                  <p className="mt-1 text-xs font-medium text-slate-500">Challenges</p>
                 </div>
               </div>
             </div>
@@ -2597,49 +2313,43 @@ export default function StudentLessons() {
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="mb-4">
-                <h3 className="text-base font-extrabold text-slate-900">
-                  Topic learning centre
-                </h3>
-
+                <h3 className="text-base font-extrabold text-slate-900">Topic learning centre</h3>
                 <p className="mt-1 text-xs text-slate-500">
                   Choose what you want to access in this topic.
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-
                 {RESOURCE_TYPES.map((item) => {
                   const Icon = item.icon;
 
-                  const isChallengeItem =
-                    item.id === "challenges";
-
-                  const isGameItem =
-                    item.id === "games";
-
-                  const isNavigationItem =
-                    isChallengeItem || isGameItem;
+                  const isChallengeItem = item.id === "challenges";
 
                   const active =
-                    !isNavigationItem &&
-                    selectedType === item.id;
+                    !isChallengeItem && selectedType === item.id;
 
-                  const count = item.id === "all"
-                    ? selectedTopic.resources.length
-                    : topicTypeCounts[item.id] || 0;
+                  const count =
+                    item.id === "all"
+                      ? selectedTopic.resources.length
+                      : topicTypeCounts[item.id] || 0;
 
                   const displayCount = isChallengeItem
                     ? selectedTopicChallengeCount
                     : count;
 
                   const handleClick = () => {
-                    if (isChallengeItem) {
-                      openTopicChallenges();
+                    /*
+                     * STUDY NOTES:
+                     * Open the separate StudentStudyNotes component.
+                     * Do not filter resources or show the preview here.
+                     */
+                    if (item.id === "study_notes") {
+                      navigate("/academy/student/study-notes");
                       return;
                     }
 
-                    if (isGameItem) {
-                      openTopicGames();
+                    if (isChallengeItem) {
+                      openTopicChallenges();
                       return;
                     }
 
@@ -2657,9 +2367,7 @@ export default function StudentLessons() {
                         active
                           ? "border-blue-700 bg-blue-700 text-white shadow-lg shadow-blue-900/15"
                           : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50",
-                        isNavigationItem
-                          ? "hover:-translate-y-0.5"
-                          : "",
+                        "hover:-translate-y-0.5",
                       ].join(" ")}
                     >
                       <div className="flex w-full items-start justify-between gap-2">
@@ -2674,29 +2382,24 @@ export default function StudentLessons() {
                           <Icon size={19} />
                         </div>
 
-                        <span
-                          className={[
-                            "rounded-full px-2 py-1 text-[10px] font-extrabold",
-                            active
-                              ? "bg-white/15 text-white"
-                              : "bg-white text-slate-600",
-                          ].join(" ")}
-                        >
-                          {displayCount}
-                        </span>
+                        {/* No count badge on Study Notes */}
+                        {item.id !== "study_notes" && (
+                          <span
+                            className={[
+                              "rounded-full px-2 py-1 text-[10px] font-extrabold",
+                              active
+                                ? "bg-white/15 text-white"
+                                : "bg-white text-slate-600",
+                            ].join(" ")}
+                          >
+                            {displayCount}
+                          </span>
+                        )}
                       </div>
 
                       <div className="mt-3 flex items-center justify-between gap-1">
-                        <span className="text-xs font-extrabold">
-                          {item.label}
-                        </span>
-
-                        {isNavigationItem && (
-                          <ChevronRight
-                            size={15}
-                            className="shrink-0"
-                          />
-                        )}
+                        <span className="text-xs font-extrabold">{item.label}</span>
+                        <ChevronRight size={15} className="shrink-0" />
                       </div>
                     </button>
                   );
@@ -2708,31 +2411,21 @@ export default function StudentLessons() {
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-                  LEARNING MATERIALS
-                </p>
-
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">LEARNING MATERIALS</p>
                 <h3 className="mt-1 text-xl font-extrabold text-slate-900">
                   {selectedType === "all"
                     ? "All topic materials"
-                    : RESOURCE_TYPES.find(
-                        (item) => item.id === selectedType
-                      )?.label || "Topic materials"}
+                    : RESOURCE_TYPES.find((item) => item.id === selectedType)?.label || "Topic materials"}
                 </h3>
               </div>
 
               <div className="relative w-full sm:max-w-sm">
-                <Search
-                  size={17}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
+                <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
 
                 <input
                   type="text"
                   value={search}
-                  onChange={(event) =>
-                    setSearch(event.target.value)
-                  }
+                  onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search topic materials..."
                   className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
@@ -2770,13 +2463,8 @@ export default function StudentLessons() {
                 }
               />
             )}
-
           </div>
         )}
-
-        {/* -------------------------------------------------
-            RESOURCE PREVIEW
-        ------------------------------------------------- */}
 
         {previewResource && (
           <ResourcePreview
@@ -2784,7 +2472,6 @@ export default function StudentLessons() {
             onClose={() => setPreviewResource(null)}
           />
         )}
-
       </div>
     </div>
   );

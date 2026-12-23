@@ -33,6 +33,7 @@ import { useNavigate } from "react-router-dom";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
   "http://localhost:5000"
 ).replace(/\/+$/, "");
 
@@ -52,22 +53,13 @@ const getToken = () => {
   return (
     window.localStorage.getItem(
       "scholiqen_academy_token"
-    ) || ""
+    ) ||
+    window.localStorage.getItem("academy_token") ||
+    window.localStorage.getItem("scholiqen_token") ||
+    window.localStorage.getItem("access_token") ||
+    window.localStorage.getItem("token") ||
+    ""
   ).trim();
-};
-
-const getUser = () => {
-  if (typeof window === "undefined") return {};
-
-  try {
-    const raw = window.localStorage.getItem(
-      "scholiqen_academy_user"
-    );
-
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
 };
 
 /* ============================================================
@@ -142,7 +134,8 @@ const normalizeUrl = (url) => {
 
   if (
     value.startsWith("http://") ||
-    value.startsWith("https://")
+    value.startsWith("https://") ||
+    value.startsWith("blob:")
   ) {
     return value;
   }
@@ -151,7 +144,7 @@ const normalizeUrl = (url) => {
     return `${API_BASE_URL}${value}`;
   }
 
-  return `${API_BASE_URL}/${value}`;
+  return `${API_BASE_URL}/${value.replace(/^\/+/, "")}`;
 };
 
 /* ============================================================
@@ -160,6 +153,32 @@ const normalizeUrl = (url) => {
 
 const normalizeMaterial = (item) => {
   const material = item || {};
+
+  const rawFileUrl =
+    material.file_url ||
+    material.fileUrl ||
+    material.url ||
+    "";
+
+  const rawCoverUrl =
+    material.cover_page_url ||
+    material.coverPageUrl ||
+    material.cover_url ||
+    material.coverUrl ||
+    material.thumbnail_url ||
+    material.thumbnailUrl ||
+    "";
+
+  const rawLockStatus =
+    material.is_locked ??
+    material.isLocked ??
+    false;
+
+  const isLocked =
+    rawLockStatus === true ||
+    rawLockStatus === "true" ||
+    rawLockStatus === 1 ||
+    rawLockStatus === "1";
 
   return {
     ...material,
@@ -202,46 +221,20 @@ const normalizeMaterial = (item) => {
       material.title ||
       "material",
 
-    file_url:
-      material.file_url ||
-      material.fileUrl ||
-      material.url ||
-      "",
+    file_url: rawFileUrl,
 
-    cover_page_url:
-      material.cover_page_url ||
-      material.coverPageUrl ||
-      material.cover_url ||
-      material.coverUrl ||
-      material.thumbnail_url ||
-      material.thumbnailUrl ||
-      "",
+    cover_page_url: rawCoverUrl,
 
     file_mime_type:
       material.file_mime_type ||
       material.file_type ||
       "",
 
-    normalizedFileUrl: normalizeUrl(
-      material.file_url ||
-        material.fileUrl ||
-        material.url
-    ),
+    normalizedFileUrl: normalizeUrl(rawFileUrl),
 
-    normalizedCoverUrl: normalizeUrl(
-      material.cover_page_url ||
-        material.coverPageUrl ||
-        material.cover_url ||
-        material.coverUrl ||
-        material.thumbnail_url ||
-        material.thumbnailUrl
-    ),
+    normalizedCoverUrl: normalizeUrl(rawCoverUrl),
 
-    is_locked: Boolean(
-      material.is_locked ??
-        material.isLocked ??
-        true
-    ),
+    is_locked: isLocked,
   };
 };
 
@@ -250,19 +243,20 @@ const normalizeMaterial = (item) => {
 ============================================================ */
 
 const getMaterialType = (material) => {
-  const value = String(
-    material?.material_type ||
-      material?.file_type ||
-      material?.file_mime_type ||
-      material?.file_name ||
-      ""
-  ).toLowerCase();
+  const value = [
+    material?.material_type,
+    material?.file_type,
+    material?.file_mime_type,
+    material?.file_name,
+    material?.file_url,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
 
   if (
     value.includes("video") ||
-    value.includes(".mp4") ||
-    value.includes(".webm") ||
-    value.includes(".mov") ||
+    /\.(mp4|webm|mov)(\?|$)/i.test(value) ||
     value.includes("quicktime")
   ) {
     return "video";
@@ -270,12 +264,34 @@ const getMaterialType = (material) => {
 
   if (
     value.includes("pdf") ||
-    value.includes(".pdf")
+    /\.pdf(\?|$)/i.test(value)
   ) {
     return "pdf";
   }
 
   return "document";
+};
+
+/* ============================================================
+   API RESPONSE HELPER
+============================================================ */
+
+const readResponse = async (response) => {
+  const responseText = await response.text();
+
+  let data = {};
+
+  try {
+    data = responseText
+      ? JSON.parse(responseText)
+      : {};
+  } catch {
+    data = {
+      error: responseText || "Invalid server response.",
+    };
+  }
+
+  return data;
 };
 
 /* ============================================================
@@ -303,7 +319,7 @@ export default function StudentTextbooks() {
     useState(null);
 
   /* ==========================================================
-     LOAD MATERIALS
+     LOAD ADMIN-UPLOADED MATERIALS
   ========================================================== */
 
   const loadMaterials = useCallback(async () => {
@@ -333,29 +349,21 @@ export default function StudentTextbooks() {
         cache: "no-store",
       });
 
-      const text = await response.text();
-
-      let data = {};
-
-      try {
-        data = text ? JSON.parse(text) : {};
-      } catch {
-        data = { error: text };
-      }
+      const data = await readResponse(response);
 
       if (!response.ok) {
         throw new Error(
           data?.error ||
-            data?.message ||
-            `Server returned HTTP ${response.status}`
+          data?.message ||
+          `Server returned HTTP ${response.status}`
         );
       }
 
       if (data?.success === false) {
         throw new Error(
           data?.error ||
-            data?.message ||
-            "The server rejected the materials request."
+          data?.message ||
+          "The server rejected the materials request."
         );
       }
 
@@ -374,7 +382,8 @@ export default function StudentTextbooks() {
         .filter(
           (item) =>
             item.id !== undefined &&
-            item.id !== null
+            item.id !== null &&
+            String(item.id).trim() !== ""
         );
 
       setMaterials(normalized);
@@ -489,7 +498,9 @@ export default function StudentTextbooks() {
       return;
     }
 
-    navigate(`/pdf/${materialId}`);
+    navigate(
+      `/academy/student/pdf/${materialId}?source=textbook`
+    );
   };
 
   /* ==========================================================
@@ -525,7 +536,7 @@ export default function StudentTextbooks() {
   const unlockMaterialWithoutCode = async (
     material
   ) => {
-    if (!material?.id) return;
+    if (!material?.id || unlocking) return;
 
     setUnlocking(true);
     setUnlockError("");
@@ -558,13 +569,13 @@ export default function StudentTextbooks() {
         }
       );
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
       if (!response.ok) {
         throw new Error(
           data?.message ||
-            data?.error ||
-            "Unable to open material."
+          data?.error ||
+          "Unable to open material."
         );
       }
 
@@ -581,13 +592,16 @@ export default function StudentTextbooks() {
 
       navigateToMaterial(material);
     } catch (error) {
-      console.error("Open material error:", error);
+      console.error(
+        "Open material error:",
+        error
+      );
 
       setUnlockMaterial(material);
 
       setUnlockError(
         error?.message ||
-          "Unable to open this material."
+        "Unable to open this material."
       );
     } finally {
       setUnlocking(false);
@@ -601,7 +615,7 @@ export default function StudentTextbooks() {
   const handleUnlock = async (event) => {
     event.preventDefault();
 
-    if (!unlockMaterial?.id) return;
+    if (!unlockMaterial?.id || unlocking) return;
 
     const code = accessCode.trim();
 
@@ -647,21 +661,21 @@ export default function StudentTextbooks() {
         }
       );
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
       if (!response.ok) {
         throw new Error(
           data?.message ||
-            data?.error ||
-            `Unable to unlock material. HTTP ${response.status}`
+          data?.error ||
+          `Unable to unlock material. HTTP ${response.status}`
         );
       }
 
       if (data?.success === false) {
         throw new Error(
           data?.message ||
-            data?.error ||
-            "Incorrect access code."
+          data?.error ||
+          "Incorrect access code."
         );
       }
 
@@ -691,7 +705,7 @@ export default function StudentTextbooks() {
 
       setUnlockError(
         error?.message ||
-          "Incorrect access code."
+        "Incorrect access code."
       );
     } finally {
       setUnlocking(false);
@@ -703,7 +717,9 @@ export default function StudentTextbooks() {
   ========================================================== */
 
   const downloadMaterial = async (material) => {
-    if (!material?.id) return;
+    if (!material?.id || downloadLoading !== null) {
+      return;
+    }
 
     try {
       setDownloadLoading(material.id);
@@ -723,9 +739,11 @@ export default function StudentTextbooks() {
       if (!materialToken) {
         if (material.is_locked) {
           setUnlockMaterial(material);
+
           setUnlockError(
             "Unlock this material first before downloading it."
           );
+
           return;
         }
 
@@ -748,8 +766,9 @@ export default function StudentTextbooks() {
           }
         );
 
-        const unlockData =
-          await unlockResponse.json();
+        const unlockData = await readResponse(
+          unlockResponse
+        );
 
         if (
           !unlockResponse.ok ||
@@ -757,7 +776,8 @@ export default function StudentTextbooks() {
         ) {
           throw new Error(
             unlockData?.message ||
-              "Unable to unlock material for download."
+            unlockData?.error ||
+            "Unable to unlock material for download."
           );
         }
 
@@ -778,14 +798,22 @@ export default function StudentTextbooks() {
         method: "GET",
 
         headers: {
-          Accept: material.file_type || "*/*",
+          Accept:
+            material.file_mime_type ||
+            "*/*",
+
           Authorization: `Bearer ${academyToken}`,
-          "X-Material-Access-Token": materialToken,
+
+          "X-Material-Access-Token":
+            materialToken,
         },
       });
 
       if (!response.ok) {
-        if (response.status === 401) {
+        if (
+          response.status === 401 ||
+          response.status === 403
+        ) {
           removeMaterialAccessToken(material.id);
         }
 
@@ -801,6 +829,7 @@ export default function StudentTextbooks() {
       const anchor = document.createElement("a");
 
       anchor.href = blobUrl;
+
       anchor.download =
         material.file_name ||
         material.title ||
@@ -811,9 +840,9 @@ export default function StudentTextbooks() {
       anchor.click();
       anchor.remove();
 
-      setTimeout(() => {
+      window.setTimeout(() => {
         URL.revokeObjectURL(blobUrl);
-      }, 1000);
+      }, 1500);
     } catch (error) {
       console.error(
         "Material download error:",
@@ -823,12 +852,13 @@ export default function StudentTextbooks() {
       if (
         error?.message?.includes("expired")
       ) {
+        removeMaterialAccessToken(material.id);
         setUnlockMaterial(material);
       }
 
       alert(
         error?.message ||
-          "Unable to download this material."
+        "Unable to download this material."
       );
     } finally {
       setDownloadLoading(null);
@@ -882,7 +912,8 @@ export default function StudentTextbooks() {
                 alt={material.title}
                 className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 onError={(event) => {
-                  event.currentTarget.style.display = "none";
+                  event.currentTarget.style.display =
+                    "none";
                 }}
               />
             ) : (
@@ -902,8 +933,6 @@ export default function StudentTextbooks() {
                 </div>
               </div>
             )}
-
-            {/* IMAGE GRADIENT */}
 
             <div className="absolute inset-0 bg-gradient-to-b from-[#071B32]/30 via-transparent to-[#071B32]/75" />
 
@@ -952,9 +981,6 @@ export default function StudentTextbooks() {
         {/* CARD CONTENT */}
 
         <div className="flex flex-1 flex-col p-5 sm:p-[22px]">
-
-          {/* TITLE AND ICON */}
-
           <div className="flex items-start gap-3.5">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[15px] border border-[#D6E5F5] bg-[#EDF4FC] text-[#204F80]">
               {type === "video" ? (
@@ -1176,7 +1202,6 @@ export default function StudentTextbooks() {
 
   return (
     <div className="min-h-[70vh]">
-
       {/* PAGE HEADER */}
 
       <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">

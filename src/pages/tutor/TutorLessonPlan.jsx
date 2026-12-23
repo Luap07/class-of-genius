@@ -21,7 +21,6 @@ import {
   Eye,
   File,
   FileText,
-  Gamepad2,
   GraduationCap,
   HelpCircle,
   Link2,
@@ -58,9 +57,6 @@ const SLIDES_STUDIO_ROUTE =
 const CHALLENGES_STUDIO_ROUTE =
   "/academy/tutor/teaching-studio/challenges";
 
-  const GAMES_QUESTIONS_ROUTE =
-  "/academy/tutor/teaching-studio/games-questions";
-
 const RESOURCE_CATEGORIES = [
   {
     id: "slides",
@@ -83,16 +79,6 @@ const RESOURCE_CATEGORIES = [
     acceptsFile: true,
   },
   {
-    id: "study_notes",
-    label: "Study Notes",
-    description: "Written lesson notes",
-    icon: BookOpen,
-    color: "text-cyan-700",
-    background: "bg-cyan-50",
-    border: "border-cyan-100",
-    acceptsFile: false,
-  },
-  {
     id: "questions",
     label: "Questions",
     description: "Practice and revision questions",
@@ -112,17 +98,7 @@ const RESOURCE_CATEGORIES = [
     border: "border-blue-100",
     acceptsFile: true,
   },
-  {
-    id: "games",
-    label: "Games",
-    description: "Interactive learning activities",
-    icon: Gamepad2,
-    color: "text-emerald-700",
-    background: "bg-emerald-50",
-    border: "border-emerald-100",
-    acceptsFile: false,
-  },
-  {
+   {
     id: "challenges",
     label: "Challenges",
     description: "Learning challenges",
@@ -132,36 +108,7 @@ const RESOURCE_CATEGORIES = [
     border: "border-orange-100",
     acceptsFile: false,
   },
-  {
-    id: "assignments",
-    label: "Assignments",
-    description: "Tasks for students",
-    icon: ClipboardList,
-    color: "text-indigo-700",
-    background: "bg-indigo-50",
-    border: "border-indigo-100",
-    acceptsFile: false,
-  },
-  {
-    id: "documents",
-    label: "Documents",
-    description: "Additional documents",
-    icon: File,
-    color: "text-slate-700",
-    background: "bg-slate-100",
-    border: "border-slate-200",
-    acceptsFile: true,
-  },
-  {
-    id: "links",
-    label: "Links",
-    description: "External learning resources",
-    icon: Link2,
-    color: "text-teal-700",
-    background: "bg-teal-50",
-    border: "border-teal-100",
-    acceptsFile: false,
-  },
+  
 ];
 
 const FILE_ACCEPT =
@@ -329,8 +276,6 @@ const normalizeResourceType = (value) => {
     video: "videos",
     challenge: "challenges",
     assignment: "assignments",
-    document: "documents",
-    link: "links",
     external_link: "links",
   };
 
@@ -951,67 +896,53 @@ function LessonCard({
    RESOURCE CARD
 ========================================================= */
 
-function ResourceCard({
-  resource,
-  onOpen,
-  onDelete,
-}) {
+function ResourceCard({ resource, onOpen, onDelete }) {
   const category = getResourceCategory(resource);
   const Icon = category?.icon || File;
 
   return (
-    <div className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-[0_2px_8px_rgba(15,23,42,0.025)] transition hover:border-blue-200 hover:shadow-sm">
+    <div className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-2.5 transition hover:border-blue-200 hover:shadow-sm">
       <div
-        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
           category?.background || "bg-slate-100"
         } ${category?.color || "text-slate-600"}`}
       >
-        <Icon size={19} />
+        <Icon size={16} />
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-slate-800">
+        <p className="truncate text-xs font-bold text-slate-800">
           {getResourceName(resource)}
         </p>
 
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
-          <span>{category?.label || "Material"}</span>
-
-          {resource?.file_size && (
-            <>
-              <span>•</span>
-              <span>{formatFileSize(resource.file_size)}</span>
-            </>
-          )}
-        </div>
+        <p className="mt-0.5 truncate text-[10px] text-slate-400">
+          {category?.label || "Material"}
+          {resource?.file_size
+            ? ` · ${formatFileSize(resource.file_size)}`
+            : ""}
+        </p>
       </div>
 
       <button
         type="button"
         onClick={() => onOpen(resource)}
         title="Open material"
-        aria-label={`Open ${getResourceName(resource)}`}
-        className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+        className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-500 transition hover:bg-blue-50 hover:text-blue-700"
       >
-        {category?.id === "links" ? (
-          <ExternalLink size={15} />
-        ) : (
-          <ArrowUpRight size={16} />
-        )}
+        <ArrowUpRight size={14} />
       </button>
 
       <button
         type="button"
         onClick={() => onDelete(resource)}
         title="Delete material"
-        className="rounded-lg border border-red-100 p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+        className="shrink-0 rounded-lg border border-red-100 p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
       >
-        <Trash2 size={15} />
+        <Trash2 size={13} />
       </button>
     </div>
   );
 }
-
 /* =========================================================
    RESOURCE VIEWER
 ========================================================= */
@@ -2224,9 +2155,11 @@ const chooseCategory = (category) => {
                       {category.label}
                     </span>
 
-                    <span className="text-xs text-slate-400">
-                      {categoryCounts[category.id] || 0}
-                    </span>
+                    {category.id !== "challenges" && (
+  <span className="text-xs text-slate-400">
+    {categoryCounts[category.id] || 0}
+  </span>
+)}
                   </button>
                 );
               })}
@@ -2300,9 +2233,9 @@ const chooseCategory = (category) => {
                         {category.label}
                       </span>
 
-                      <span className="mt-1 block text-[10px] leading-4 text-slate-400">
-                        {categoryCounts[category.id] || 0} materials
-                      </span>
+             <span className="mt-1 block text-[10px] leading-4 text-slate-400">
+  {category.description}
+</span>
                     </div>
                   </button>
                 );
@@ -2327,7 +2260,7 @@ const chooseCategory = (category) => {
               <EmptyState
                 icon={FileText}
                 title="No materials here yet"
-                description="Add slides, PDFs, notes, questions, videos, games, assignments, documents or links to build your lesson."
+                description="Add slides, PDFs, notes, questions or videos,to build your lesson."
                 action={
                   <button
                     type="button"
@@ -2346,8 +2279,7 @@ const chooseCategory = (category) => {
                 }
               />
             ) : (
-              <div className="space-y-3">
-                {filteredResources.map(
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">                {filteredResources.map(
                   (resource, index) => (
                     <motion.div
                       key={

@@ -7,6 +7,10 @@ import crypto from "crypto";
 import pool from "../lib/db.js";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import {
+  resolveAuthenticatedStudent,
+  getSubjectsFromEnrollment,
+} from "./academyEnrollmentRoutes.js";
 
 const router = express.Router();
 

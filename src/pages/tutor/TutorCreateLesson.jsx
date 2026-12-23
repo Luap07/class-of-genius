@@ -1,3 +1,4 @@
+
 import React, { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -26,8 +27,7 @@ const API_BASE_URL = (
   "http://localhost:5000"
 ).replace(/\/$/, "");
 
-const LESSONS_URL =
-  `${API_BASE_URL}/api/academy/tutor/lessons`;
+const LESSONS_URL = `${API_BASE_URL}/api/academy/tutor/lessons`;
 
 /* =========================================================
    CLASS LISTS
@@ -42,17 +42,8 @@ const PRIMARY_GRADES = [
   "Primary 6",
 ];
 
-const JSS_CLASSES = [
-  "JSS 1",
-  "JSS 2",
-  "JSS 3",
-];
-
-const SSS_CLASSES = [
-  "SSS 1",
-  "SSS 2",
-  "SSS 3",
-];
+const JSS_CLASSES = ["JSS 1", "JSS 2", "JSS 3"];
+const SSS_CLASSES = ["SSS 1", "SSS 2", "SSS 3"];
 
 /* =========================================================
    SUBJECTS
@@ -126,15 +117,11 @@ const getStoredUser = () => {
     try {
       const raw = localStorage.getItem(key);
 
-      if (!raw) {
-        continue;
-      }
+      if (!raw) continue;
 
       const parsed = JSON.parse(raw);
 
-      if (parsed) {
-        return parsed;
-      }
+      if (parsed) return parsed;
     } catch {
       // Continue checking other storage keys.
     }
@@ -143,16 +130,10 @@ const getStoredUser = () => {
   return null;
 };
 
-/* =========================================================
-   GET TUTOR REFERENCE
-========================================================= */
-
 const getTutorReference = () => {
   const user = getStoredUser();
 
-  if (!user) {
-    return "";
-  }
+  if (!user) return "";
 
   const reference =
     user.reference ||
@@ -174,16 +155,10 @@ const getTutorReference = () => {
   return String(reference).trim();
 };
 
-/* =========================================================
-   GET TUTOR NAME
-========================================================= */
-
 const getTutorName = () => {
   const user = getStoredUser();
 
-  if (!user) {
-    return "Tutor";
-  }
+  if (!user) return "Tutor";
 
   return (
     user.name ||
@@ -197,21 +172,10 @@ const getTutorName = () => {
   );
 };
 
-/* =========================================================
-   FILE SIZE
-========================================================= */
-
 const formatFileSize = (bytes) => {
-  if (!bytes) {
-    return "0 B";
-  }
+  if (!bytes) return "0 B";
 
-  const units = [
-    "B",
-    "KB",
-    "MB",
-    "GB",
-  ];
+  const units = ["B", "KB", "MB", "GB"];
 
   const index = Math.floor(
     Math.log(bytes) / Math.log(1024)
@@ -224,14 +188,8 @@ const formatFileSize = (bytes) => {
   }`;
 };
 
-/* =========================================================
-   FILE ICON
-========================================================= */
-
 const getFileIcon = (file) => {
-  if (!file) {
-    return <File size={20} />;
-  }
+  if (!file) return <File size={20} />;
 
   const type = file.type || "";
   const name = file.name || "";
@@ -262,20 +220,13 @@ const getFileIcon = (file) => {
   return <File size={20} />;
 };
 
-/* =========================================================
-   FILE VALIDATION
-========================================================= */
-
 const isAllowedFile = (file) => {
-  if (!file) {
-    return false;
-  }
+  if (!file) return false;
 
-  const extension =
-    file.name
-      ?.split(".")
-      .pop()
-      ?.toLowerCase();
+  const extension = file.name
+    ?.split(".")
+    .pop()
+    ?.toLowerCase();
 
   const allowedExtensions = new Set([
     "pdf",
@@ -291,11 +242,6 @@ const isAllowedFile = (file) => {
     "mov",
   ]);
 
-  /*
-    Some browsers may provide an empty MIME type.
-    We therefore accept a valid extension as well.
-  */
-
   if (
     file.type &&
     ALLOWED_MIME_TYPES.has(file.type)
@@ -303,43 +249,13 @@ const isAllowedFile = (file) => {
     return true;
   }
 
-  return allowedExtensions.has(
-    extension
-  );
+  return allowedExtensions.has(extension);
 };
 
-/* =========================================================
-   READ BACKEND ERROR
-========================================================= */
-
-const getResponseMessage = (
-  data,
-  response
-) => {
-  /*
-    IMPORTANT:
-    The backend may return:
-
-    {
-      success: false,
-      message: "Unable to create lesson.",
-      error: "actual database error"
-    }
-
-    Always prefer the detailed error.
-  */
-
-  if (data?.error) {
-    return String(data.error);
-  }
-
-  if (data?.message) {
-    return String(data.message);
-  }
-
-  if (data?.details) {
-    return String(data.details);
-  }
+const getResponseMessage = (data, response) => {
+  if (data?.error) return String(data.error);
+  if (data?.message) return String(data.message);
+  if (data?.details) return String(data.details);
 
   if (response) {
     return `Unable to create lesson. Server returned ${response.status} ${response.statusText}.`;
@@ -348,27 +264,15 @@ const getResponseMessage = (
   return "Unable to create lesson.";
 };
 
-/* =========================================================
-   RESPONSE JSON
-========================================================= */
-
 const readResponse = async (response) => {
   const contentType =
-    response.headers.get(
-      "content-type"
-    ) || "";
+    response.headers.get("content-type") || "";
 
-  if (
-    contentType.includes(
-      "application/json"
-    )
-  ) {
+  if (contentType.includes("application/json")) {
     return response.json().catch(() => ({}));
   }
 
-  const text = await response
-    .text()
-    .catch(() => "");
+  const text = await response.text().catch(() => "");
 
   return {
     success: response.ok,
@@ -377,12 +281,24 @@ const readResponse = async (response) => {
 };
 
 /* =========================================================
+   REUSABLE STYLES
+========================================================= */
+
+const inputClass =
+  "w-full rounded-xl border border-[#d5dfeb] bg-[#f8fafc] px-4 py-3 text-sm text-[#1e3552] placeholder:text-[#94a3b8] outline-none transition focus:border-[#2563eb] focus:ring-4 focus:ring-blue-500/10";
+
+const labelClass =
+  "mb-2 block text-sm font-semibold text-[#334e68]";
+
+const sectionClass =
+  "rounded-2xl border border-[#dce5ef] bg-white p-5 shadow-sm sm:p-6";
+
+/* =========================================================
    COMPONENT
 ========================================================= */
 
 export default function TutorCreateLesson() {
   const navigate = useNavigate();
-
   const fileInputRef = useRef(null);
 
   const [form, setForm] = useState({
@@ -394,15 +310,9 @@ export default function TutorCreateLesson() {
   });
 
   const [files, setFiles] = useState([]);
-
-  const [saving, setSaving] =
-    useState(false);
-
-  const [error, setError] =
-    useState("");
-
-  const [success, setSuccess] =
-    useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   const tutorName = useMemo(
     () => getTutorName(),
@@ -414,10 +324,7 @@ export default function TutorCreateLesson() {
   ======================================================= */
 
   const handleChange = (event) => {
-    const {
-      name,
-      value,
-    } = event.target;
+    const { name, value } = event.target;
 
     setForm((previous) => ({
       ...previous,
@@ -433,34 +340,23 @@ export default function TutorCreateLesson() {
   ======================================================= */
 
   const handleFileSelect = (event) => {
-    const selectedFiles =
-      Array.from(
-        event.target.files || []
-      );
+    const selectedFiles = Array.from(
+      event.target.files || []
+    );
 
-    if (!selectedFiles.length) {
-      return;
-    }
+    if (!selectedFiles.length) return;
 
     setError("");
     setSuccess("");
 
-    /* -----------------------------------------------------
-       VALID TYPES
-    ----------------------------------------------------- */
-
-    const invalidFiles =
-      selectedFiles.filter(
-        (file) =>
-          !isAllowedFile(file)
-      );
+    const invalidFiles = selectedFiles.filter(
+      (file) => !isAllowedFile(file)
+    );
 
     if (invalidFiles.length) {
       setError(
         `Unsupported file type: ${invalidFiles
-          .map(
-            (file) => file.name
-          )
+          .map((file) => file.name)
           .join(", ")}`
       );
 
@@ -468,16 +364,9 @@ export default function TutorCreateLesson() {
       return;
     }
 
-    /* -----------------------------------------------------
-       FILE SIZE
-    ----------------------------------------------------- */
-
-    const tooLarge =
-      selectedFiles.find(
-        (file) =>
-          file.size >
-          MAX_FILE_SIZE
-      );
+    const tooLarge = selectedFiles.find(
+      (file) => file.size > MAX_FILE_SIZE
+    );
 
     if (tooLarge) {
       setError(
@@ -488,19 +377,26 @@ export default function TutorCreateLesson() {
       return;
     }
 
-    /* -----------------------------------------------------
-       MAX FILE COUNT
-    ----------------------------------------------------- */
+    const existingKeys = new Set(
+      files.map(
+        (file) =>
+          `${file.name}-${file.size}-${file.lastModified}`
+      )
+    );
+
+    const uniqueNewFiles = selectedFiles.filter(
+      (file) =>
+        !existingKeys.has(
+          `${file.name}-${file.size}-${file.lastModified}`
+        )
+    );
 
     const combined = [
       ...files,
-      ...selectedFiles,
+      ...uniqueNewFiles,
     ];
 
-    if (
-      combined.length >
-      MAX_FILES
-    ) {
+    if (combined.length > MAX_FILES) {
       setError(
         `You can upload a maximum of ${MAX_FILES} files.`
       );
@@ -508,26 +404,6 @@ export default function TutorCreateLesson() {
       event.target.value = "";
       return;
     }
-
-    /* -----------------------------------------------------
-       REMOVE DUPLICATES
-    ----------------------------------------------------- */
-
-    const existingKeys =
-      new Set(
-        files.map(
-          (file) =>
-            `${file.name}-${file.size}-${file.lastModified}`
-        )
-      );
-
-    const uniqueNewFiles =
-      selectedFiles.filter(
-        (file) =>
-          !existingKeys.has(
-            `${file.name}-${file.size}-${file.lastModified}`
-          )
-      );
 
     setFiles((previous) => [
       ...previous,
@@ -544,8 +420,7 @@ export default function TutorCreateLesson() {
   const removeFile = (index) => {
     setFiles((previous) =>
       previous.filter(
-        (_file, fileIndex) =>
-          fileIndex !== index
+        (_file, fileIndex) => fileIndex !== index
       )
     );
 
@@ -553,13 +428,8 @@ export default function TutorCreateLesson() {
     setSuccess("");
   };
 
-  /* =======================================================
-     CLEAR FILES
-  ======================================================= */
-
   const clearFiles = () => {
     setFiles([]);
-
     setError("");
     setSuccess("");
   };
@@ -592,34 +462,20 @@ export default function TutorCreateLesson() {
      SUBMIT
   ======================================================= */
 
-  const handleSubmit = async (
-    event
-  ) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     setError("");
     setSuccess("");
 
-    /* -----------------------------------------------------
-       FRONTEND VALIDATION
-    ----------------------------------------------------- */
-
-    const validationError =
-      validate();
+    const validationError = validate();
 
     if (validationError) {
-      setError(
-        validationError
-      );
+      setError(validationError);
       return;
     }
 
-    /* -----------------------------------------------------
-       TUTOR REFERENCE
-    ----------------------------------------------------- */
-
-    const tutorReference =
-      getTutorReference();
+    const tutorReference = getTutorReference();
 
     if (!tutorReference) {
       setError(
@@ -631,174 +487,74 @@ export default function TutorCreateLesson() {
     try {
       setSaving(true);
 
-      /* ---------------------------------------------------
-         FORM DATA
-      --------------------------------------------------- */
+      const formData = new FormData();
 
-      const formData =
-        new FormData();
+      formData.append("reference", tutorReference);
+      formData.append("tutorReference", tutorReference);
+      formData.append("tutor_reference", tutorReference);
 
-      formData.append(
-        "reference",
-        tutorReference
-      );
-
-      formData.append(
-        "tutorReference",
-        tutorReference
-      );
-
-      formData.append(
-        "tutor_reference",
-        tutorReference
-      );
-
-      formData.append(
-        "title",
-        form.title.trim()
-      );
-
+      formData.append("title", form.title.trim());
       formData.append(
         "description",
         form.description.trim()
       );
-
-      formData.append(
-        "content",
-        form.content.trim()
-      );
-
-      formData.append(
-        "subject",
-        form.subject.trim()
-      );
-
+      formData.append("content", form.content.trim());
+      formData.append("subject", form.subject.trim());
       formData.append(
         "class_name",
         form.className.trim()
       );
-
       formData.append(
         "className",
         form.className.trim()
       );
-
-      formData.append(
-        "status",
-        "published"
-      );
+      formData.append("status", "published");
 
       files.forEach((file) => {
-        formData.append(
-          "files",
-          file,
-          file.name
-        );
+        formData.append("files", file, file.name);
       });
 
-      /* ---------------------------------------------------
-         DEBUG
-      --------------------------------------------------- */
-
-      console.log(
-        "Creating Academy lesson..."
-      );
-
-      console.log(
-        "Lesson endpoint:",
-        LESSONS_URL
-      );
-
-      console.log(
-        "Tutor reference:",
-        tutorReference
-      );
-
-      console.log(
-        "Class:",
-        form.className
-      );
-
-      console.log(
-        "Subject:",
-        form.subject
-      );
-
+      console.log("Creating Academy lesson...");
+      console.log("Lesson endpoint:", LESSONS_URL);
+      console.log("Tutor reference:", tutorReference);
+      console.log("Class:", form.className);
+      console.log("Subject:", form.subject);
       console.log(
         "Files:",
-        files.map(
-          (file) => ({
-            name: file.name,
-            type: file.type,
-            size: file.size,
-          })
-        )
+        files.map((file) => ({
+          name: file.name,
+          type: file.type,
+          size: file.size,
+        }))
       );
 
-      /* ---------------------------------------------------
-         REQUEST
-      --------------------------------------------------- */
+      const response = await fetch(LESSONS_URL, {
+        method: "POST",
+        body: formData,
+      });
 
-      const response =
-        await fetch(
-          LESSONS_URL,
-          {
-            method: "POST",
-            body: formData,
-          }
-        );
+      const data = await readResponse(response);
 
-      /* ---------------------------------------------------
-         READ RESPONSE
-      --------------------------------------------------- */
-
-      const data =
-        await readResponse(
-          response
-        );
-
-      console.log(
-        "Lesson create response:",
-        {
-          status:
-            response.status,
-          ok:
-            response.ok,
-          data,
-        }
-      );
-
-      /* ---------------------------------------------------
-         ERROR
-      --------------------------------------------------- */
+      console.log("Lesson create response:", {
+        status: response.status,
+        ok: response.ok,
+        data,
+      });
 
       if (!response.ok) {
         throw new Error(
-          getResponseMessage(
-            data,
-            response
-          )
+          getResponseMessage(data, response)
         );
       }
 
-      if (
-        data?.success === false
-      ) {
+      if (data?.success === false) {
         throw new Error(
-          getResponseMessage(
-            data,
-            response
-          )
+          getResponseMessage(data, response)
         );
       }
-
-      /* ---------------------------------------------------
-         SUCCESS
-      --------------------------------------------------- */
 
       setSuccess(
-        data?.message ||
-          "Lesson created successfully."
+        data?.message || "Lesson created successfully."
       );
 
       setForm({
@@ -811,18 +567,9 @@ export default function TutorCreateLesson() {
 
       setFiles([]);
 
-      /* ---------------------------------------------------
-         REDIRECT
-      --------------------------------------------------- */
-
-      window.setTimeout(
-        () => {
-          navigate(
-            "/academy/tutor/lessons"
-          );
-        },
-        900
-      );
+      window.setTimeout(() => {
+        navigate("/academy/tutor/lessons");
+      }, 900);
     } catch (submitError) {
       console.error(
         "Create lesson error:",
@@ -833,15 +580,7 @@ export default function TutorCreateLesson() {
         submitError?.message ||
         "Unable to create lesson.";
 
-      /*
-        If browser/network error occurs,
-        make it clearer.
-      */
-
-      if (
-        message ===
-        "Failed to fetch"
-      ) {
+      if (message === "Failed to fetch") {
         message =
           `Unable to connect to the Academy server at ${API_BASE_URL}. Make sure the backend is running and VITE_API_URL is correct.`;
       }
@@ -857,146 +596,118 @@ export default function TutorCreateLesson() {
   ======================================================= */
 
   return (
-    <div className="min-h-screen bg-[#020617] text-slate-100">
+    <div className="min-h-screen bg-[#edf3f9] text-[#263b53]">
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
 
-        {/* =================================================
-            TOP BAR
-        ================================================= */}
+        {/* TOP BAR */}
 
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
 
             <button
               type="button"
               onClick={() =>
-                navigate(
-                  "/academy/tutor/lessons"
-                )
+                navigate("/academy/tutor/lessons")
               }
-              className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-[#071426] text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-300"
+              className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#dce5ef] bg-white text-[#52677f] shadow-sm transition hover:border-blue-300 hover:bg-blue-50 hover:text-[#2563eb]"
               aria-label="Back to lessons"
             >
-              <ArrowLeft
-                size={19}
-              />
+              <ArrowLeft size={19} />
             </button>
 
             <div>
-
               <div className="mb-1 flex items-center gap-2">
                 <BookOpen
                   size={18}
-                  className="text-cyan-400"
+                  className="text-[#2563eb]"
                 />
 
-                <span className="text-sm font-medium text-cyan-400">
+                <span className="text-sm font-semibold text-[#2563eb]">
                   Academy Lessons
                 </span>
               </div>
 
-              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              <h1 className="text-2xl font-bold tracking-tight text-[#1e3552] sm:text-3xl">
                 Create Lesson
               </h1>
 
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="mt-1 text-sm text-[#718096]">
                 Create a lesson for a specific class and subject.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#071426] px-4 py-2.5">
-
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-cyan-500/10 text-cyan-400">
-              <BookOpen
-                size={16}
-              />
+          <div className="flex items-center gap-3 rounded-xl border border-[#dce5ef] bg-white px-4 py-2.5 shadow-sm">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-[#2563eb]">
+              <BookOpen size={16} />
             </div>
 
             <div className="min-w-0">
-
-              <p className="text-[11px] uppercase tracking-wider text-slate-500">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#94a3b8]">
                 Tutor
               </p>
 
-              <p className="max-w-[180px] truncate text-sm font-medium text-slate-200">
+              <p className="max-w-[180px] truncate text-sm font-semibold text-[#1e3552]">
                 {tutorName}
               </p>
-
             </div>
           </div>
         </div>
 
-        {/* =================================================
-            ERROR
-        ================================================= */}
+        {/* ERROR */}
 
         {error && (
-          <div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3.5 text-sm text-red-300">
-
+          <div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm text-red-700">
             <X
               size={18}
               className="mt-0.5 shrink-0"
             />
 
             <div className="min-w-0 flex-1">
-
-              <p className="font-medium text-red-200">
+              <p className="font-semibold text-red-800">
                 Unable to create lesson
               </p>
 
-              <p className="mt-1 break-words text-red-300">
+              <p className="mt-1 break-words text-red-700">
                 {error}
               </p>
-
             </div>
           </div>
         )}
 
-        {/* =================================================
-            SUCCESS
-        ================================================= */}
+        {/* SUCCESS */}
 
         {success && (
-          <div className="mb-5 flex items-start gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3.5 text-sm text-emerald-300">
-
+          <div className="mb-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-700">
             <CheckCircle2
               size={18}
               className="mt-0.5 shrink-0"
             />
 
-            <span>
+            <span className="font-medium">
               {success}
             </span>
-
           </div>
         )}
 
-        {/* =================================================
-            FORM
-        ================================================= */}
+        {/* FORM */}
 
         <form
           onSubmit={handleSubmit}
           className="space-y-6"
         >
 
-          {/* =================================================
-              CLASS + SUBJECT
-          ================================================= */}
+          {/* CLASS + SUBJECT */}
 
-          <section className="rounded-2xl border border-slate-800 bg-[#071426] p-5 sm:p-6">
-
+          <section className={sectionClass}>
             <div className="mb-5">
-
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="text-lg font-bold text-[#1e3552]">
                 Lesson Assignment
               </h2>
 
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="mt-1 text-sm text-[#718096]">
                 Choose exactly which class and subject should receive this lesson.
               </p>
-
             </div>
 
             <div className="grid gap-5 md:grid-cols-2">
@@ -1004,149 +715,92 @@ export default function TutorCreateLesson() {
               {/* CLASS */}
 
               <div>
-
                 <label
                   htmlFor="className"
-                  className="mb-2 block text-sm font-medium text-slate-200"
+                  className={labelClass}
                 >
                   Class
-                  <span className="ml-1 text-cyan-400">
-                    *
-                  </span>
+                  <span className="ml-1 text-[#2563eb]">*</span>
                 </label>
 
                 <select
                   id="className"
                   name="className"
-                  value={
-                    form.className
-                  }
-                  onChange={
-                    handleChange
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-[#020b18] px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-500/60 focus:ring-2 focus:ring-cyan-500/10"
+                  value={form.className}
+                  onChange={handleChange}
+                  className={inputClass}
                   required
                 >
-
-                  <option value="">
-                    Select class
-                  </option>
+                  <option value="">Select class</option>
 
                   <optgroup label="Primary">
-
-                    {PRIMARY_GRADES.map(
-                      (grade) => (
-                        <option
-                          key={grade}
-                          value={grade}
-                        >
-                          {grade}
-                        </option>
-                      )
-                    )}
-
+                    {PRIMARY_GRADES.map((grade) => (
+                      <option key={grade} value={grade}>
+                        {grade}
+                      </option>
+                    ))}
                   </optgroup>
 
                   <optgroup label="Junior Secondary">
-
-                    {JSS_CLASSES.map(
-                      (grade) => (
-                        <option
-                          key={grade}
-                          value={grade}
-                        >
-                          {grade}
-                        </option>
-                      )
-                    )}
-
+                    {JSS_CLASSES.map((grade) => (
+                      <option key={grade} value={grade}>
+                        {grade}
+                      </option>
+                    ))}
                   </optgroup>
 
                   <optgroup label="Senior Secondary">
-
-                    {SSS_CLASSES.map(
-                      (grade) => (
-                        <option
-                          key={grade}
-                          value={grade}
-                        >
-                          {grade}
-                        </option>
-                      )
-                    )}
-
+                    {SSS_CLASSES.map((grade) => (
+                      <option key={grade} value={grade}>
+                        {grade}
+                      </option>
+                    ))}
                   </optgroup>
-
                 </select>
-
               </div>
 
               {/* SUBJECT */}
 
               <div>
-
                 <label
                   htmlFor="subject"
-                  className="mb-2 block text-sm font-medium text-slate-200"
+                  className={labelClass}
                 >
                   Subject
-                  <span className="ml-1 text-cyan-400">
-                    *
-                  </span>
+                  <span className="ml-1 text-[#2563eb]">*</span>
                 </label>
 
                 <select
                   id="subject"
                   name="subject"
-                  value={
-                    form.subject
-                  }
-                  onChange={
-                    handleChange
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-[#020b18] px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-500/60 focus:ring-2 focus:ring-cyan-500/10"
+                  value={form.subject}
+                  onChange={handleChange}
+                  className={inputClass}
                   required
                 >
+                  <option value="">Select subject</option>
 
-                  <option value="">
-                    Select subject
-                  </option>
-
-                  {SUBJECTS.map(
-                    (subject) => (
-                      <option
-                        key={subject}
-                        value={subject}
-                      >
-                        {subject}
-                      </option>
-                    )
-                  )}
-
+                  {SUBJECTS.map((subject) => (
+                    <option key={subject} value={subject}>
+                      {subject}
+                    </option>
+                  ))}
                 </select>
-
               </div>
-
             </div>
-
           </section>
 
-          {/* =================================================
-              INFORMATION
-          ================================================= */}
+          {/* LESSON INFORMATION */}
 
-          <section className="rounded-2xl border border-slate-800 bg-[#071426] p-5 sm:p-6">
-
+          <section className={sectionClass}>
             <div className="mb-5">
-
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="text-lg font-bold text-[#1e3552]">
                 Lesson Information
               </h2>
 
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="mt-1 text-sm text-[#718096]">
                 Give students a clear title and introduction to the lesson.
               </p>
-
             </div>
 
             <div className="space-y-5">
@@ -1154,42 +808,33 @@ export default function TutorCreateLesson() {
               {/* TITLE */}
 
               <div>
-
                 <label
                   htmlFor="title"
-                  className="mb-2 block text-sm font-medium text-slate-200"
+                  className={labelClass}
                 >
                   Lesson title
-                  <span className="ml-1 text-cyan-400">
-                    *
-                  </span>
+                  <span className="ml-1 text-[#2563eb]">*</span>
                 </label>
 
                 <input
                   id="title"
                   name="title"
                   type="text"
-                  value={
-                    form.title
-                  }
-                  onChange={
-                    handleChange
-                  }
+                  value={form.title}
+                  onChange={handleChange}
                   placeholder="e.g. Introduction to Quadratic Equations"
-                  className="w-full rounded-xl border border-slate-700 bg-[#020b18] px-4 py-3 text-sm text-white placeholder:text-slate-600 outline-none transition focus:border-cyan-500/60 focus:ring-2 focus:ring-cyan-500/10"
+                  className={inputClass}
                   maxLength={200}
                   required
                 />
-
               </div>
 
               {/* DESCRIPTION */}
 
               <div>
-
                 <label
                   htmlFor="description"
-                  className="mb-2 block text-sm font-medium text-slate-200"
+                  className={labelClass}
                 >
                   Short description
                 </label>
@@ -1197,71 +842,48 @@ export default function TutorCreateLesson() {
                 <textarea
                   id="description"
                   name="description"
-                  value={
-                    form.description
-                  }
-                  onChange={
-                    handleChange
-                  }
+                  value={form.description}
+                  onChange={handleChange}
                   placeholder="Briefly explain what students will learn in this lesson..."
                   rows={4}
                   maxLength={1000}
-                  className="w-full resize-y rounded-xl border border-slate-700 bg-[#020b18] px-4 py-3 text-sm leading-6 text-white placeholder:text-slate-600 outline-none transition focus:border-cyan-500/60 focus:ring-2 focus:ring-cyan-500/10"
+                  className={`${inputClass} resize-y leading-6`}
                 />
 
-                <p className="mt-1.5 text-right text-xs text-slate-600">
-                  {
-                    form.description
-                      .length
-                  }
-                  /1000
+                <p className="mt-1.5 text-right text-xs text-[#94a3b8]">
+                  {form.description.length}/1000
                 </p>
-
               </div>
-
             </div>
-
           </section>
 
-          {/* =================================================
-              CONTENT
-          ================================================= */}
+          {/* LESSON CONTENT */}
 
-          <section className="rounded-2xl border border-slate-800 bg-[#071426] p-5 sm:p-6">
-
+          <section className={sectionClass}>
             <div className="mb-5">
-
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="text-lg font-bold text-[#1e3552]">
                 Lesson Content
               </h2>
 
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="mt-1 text-sm text-[#718096]">
                 Write the main lesson students will read and study.
               </p>
-
             </div>
 
             <div>
-
               <label
                 htmlFor="content"
-                className="mb-2 block text-sm font-medium text-slate-200"
+                className={labelClass}
               >
                 Content
-                <span className="ml-1 text-cyan-400">
-                  *
-                </span>
+                <span className="ml-1 text-[#2563eb]">*</span>
               </label>
 
               <textarea
                 id="content"
                 name="content"
-                value={
-                  form.content
-                }
-                onChange={
-                  handleChange
-                }
+                value={form.content}
+                onChange={handleChange}
                 placeholder={`Write your lesson here...
 
 You can include:
@@ -1272,87 +894,68 @@ You can include:
 • Important notes
 • Study instructions`}
                 rows={18}
-                className="w-full resize-y rounded-xl border border-slate-700 bg-[#020b18] px-4 py-4 text-sm leading-7 text-white placeholder:text-slate-600 outline-none transition focus:border-cyan-500/60 focus:ring-2 focus:ring-cyan-500/10"
+                className={`${inputClass} resize-y px-4 py-4 leading-7`}
                 required
               />
 
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-[#94a3b8]">
                 The lesson content will be displayed to students when they open the lesson.
               </p>
-
             </div>
-
           </section>
 
-          {/* =================================================
-              RESOURCES
-          ================================================= */}
+          {/* LESSON RESOURCES */}
 
-          <section className="rounded-2xl border border-slate-800 bg-[#071426] p-5 sm:p-6">
-
+          <section className={sectionClass}>
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-
               <div>
-
-                <h2 className="text-lg font-semibold text-white">
+                <h2 className="text-lg font-bold text-[#1e3552]">
                   Lesson Resources
                 </h2>
 
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="mt-1 text-sm text-[#718096]">
                   Attach PDFs, Word documents, images or videos for students.
                 </p>
-
               </div>
 
               {files.length > 0 && (
                 <button
                   type="button"
-                  onClick={
-                    clearFiles
-                  }
-                  className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-400 transition hover:bg-red-500/10 hover:text-red-300"
+                  onClick={clearFiles}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50"
                 >
-                  <Trash2
-                    size={14}
-                  />
+                  <Trash2 size={14} />
                   Remove all
                 </button>
               )}
-
             </div>
 
-            {/* UPLOAD */}
+            {/* UPLOAD AREA */}
 
             <button
               type="button"
               onClick={() =>
                 fileInputRef.current?.click()
               }
-              className="group flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-[#020b18] px-5 py-10 text-center transition hover:border-cyan-500/50 hover:bg-cyan-500/[0.03]"
+              className="group flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#c6d5e5] bg-[#f8fafc] px-5 py-10 text-center transition hover:border-[#2563eb] hover:bg-blue-50/70"
             >
-
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-500/10 text-cyan-400 transition group-hover:bg-cyan-500/15">
-                <Upload
-                  size={24}
-                />
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-100 text-[#2563eb] transition group-hover:bg-blue-200">
+                <Upload size={24} />
               </div>
 
-              <p className="text-sm font-semibold text-slate-200">
+              <p className="text-sm font-bold text-[#1e3552]">
                 Upload lesson resources
               </p>
 
-              <p className="mt-1 max-w-md text-xs leading-5 text-slate-500">
+              <p className="mt-1 max-w-md text-xs leading-5 text-[#8292a5]">
                 PDF, DOC, DOCX, JPG, PNG, WEBP, GIF, MP4, WEBM and MOV.
                 Maximum 10 files and 250MB per file.
               </p>
 
-              <span className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#071426] px-4 py-2 text-xs font-medium text-slate-300">
-                <Plus
-                  size={14}
-                />
+              <span className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#d5dfeb] bg-white px-4 py-2 text-xs font-semibold text-[#34516e] shadow-sm transition group-hover:border-blue-200 group-hover:text-[#2563eb]">
+                <Plus size={14} />
                 Choose files
               </span>
-
             </button>
 
             <input
@@ -1360,9 +963,7 @@ You can include:
               type="file"
               multiple
               accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.gif,.mp4,.webm,.mov"
-              onChange={
-                handleFileSelect
-              }
+              onChange={handleFileSelect}
               className="hidden"
             />
 
@@ -1370,157 +971,110 @@ You can include:
 
             {files.length > 0 && (
               <div className="mt-5 space-y-2">
-
                 <div className="mb-2 flex items-center justify-between">
-
-                  <p className="text-sm font-medium text-slate-300">
+                  <p className="text-sm font-semibold text-[#334e68]">
                     Selected files
                   </p>
 
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs font-medium text-[#8292a5]">
                     {files.length}/10 files
                   </p>
-
                 </div>
 
-                {files.map(
-                  (
-                    file,
-                    index
-                  ) => (
-                    <div
-                      key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
-                      className="flex items-center gap-3 rounded-xl border border-slate-800 bg-[#020b18] p-3"
-                    >
-
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-400">
-                        {getFileIcon(
-                          file
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-
-                        <p className="truncate text-sm font-medium text-slate-200">
-                          {file.name}
-                        </p>
-
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          {formatFileSize(
-                            file.size
-                          )}
-                        </p>
-
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          removeFile(
-                            index
-                          )
-                        }
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-500/10 hover:text-red-300"
-                        aria-label={`Remove ${file.name}`}
-                      >
-                        <Trash2
-                          size={16}
-                        />
-                      </button>
-
+                {files.map((file, index) => (
+                  <div
+                    key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
+                    className="flex items-center gap-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 transition hover:border-[#cbd8e6]"
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-[#2563eb]">
+                      {getFileIcon(file)}
                     </div>
-                  )
-                )}
 
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-[#334e68]">
+                        {file.name}
+                      </p>
+
+                      <p className="mt-0.5 text-xs text-[#94a3b8]">
+                        {formatFileSize(file.size)}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => removeFile(index)}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#94a3b8] transition hover:bg-red-50 hover:text-red-600"
+                      aria-label={`Remove ${file.name}`}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
-
           </section>
 
-          {/* =================================================
-              SUMMARY
-          ================================================= */}
+          {/* PUBLISHING SUMMARY */}
 
-          <section className="rounded-2xl border border-cyan-500/10 bg-cyan-500/[0.03] p-5 sm:p-6">
-
+          <section className="rounded-2xl border border-blue-100 bg-[#eff6ff] p-5 sm:p-6">
             <div className="flex items-start gap-3">
-
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-500/10 text-cyan-400">
-                <PlayCircle
-                  size={19}
-                />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#2563eb] shadow-sm">
+                <PlayCircle size={19} />
               </div>
 
               <div>
-
-                <h3 className="text-sm font-semibold text-white">
+                <h3 className="text-sm font-bold text-[#1e3552]">
                   Publishing this lesson
                 </h3>
 
-                <p className="mt-1 text-xs leading-5 text-slate-400">
+                <p className="mt-1 text-xs leading-5 text-[#647b94]">
                   Once created, the lesson is published and can be shown to students whose class and subject match the lesson.
                 </p>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-
                   {form.className && (
-                    <span className="rounded-full border border-slate-700 bg-[#071426] px-3 py-1 text-xs text-slate-300">
+                    <span className="rounded-full border border-[#d5dfeb] bg-white px-3 py-1 text-xs font-medium text-[#52677f]">
                       {form.className}
                     </span>
                   )}
 
                   {form.subject && (
-                    <span className="rounded-full border border-cyan-500/20 bg-cyan-500/5 px-3 py-1 text-xs text-cyan-300">
+                    <span className="rounded-full border border-blue-200 bg-white px-3 py-1 text-xs font-semibold text-[#2563eb]">
                       {form.subject}
                     </span>
                   )}
 
                   {files.length > 0 && (
-                    <span className="rounded-full border border-slate-700 bg-[#071426] px-3 py-1 text-xs text-slate-300">
+                    <span className="rounded-full border border-[#d5dfeb] bg-white px-3 py-1 text-xs font-medium text-[#52677f]">
                       {files.length} resource
-                      {files.length !==
-                      1
-                        ? "s"
-                        : ""}
+                      {files.length !== 1 ? "s" : ""}
                     </span>
                   )}
-
                 </div>
-
               </div>
-
             </div>
-
           </section>
 
-          {/* =================================================
-              ACTIONS
-          ================================================= */}
+          {/* ACTIONS */}
 
-          <div className="flex flex-col-reverse gap-3 border-t border-slate-800 pt-6 sm:flex-row sm:justify-end">
-
+          <div className="flex flex-col-reverse gap-3 border-t border-[#dce5ef] pt-6 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() =>
-                navigate(
-                  "/academy/tutor/lessons"
-                )
+                navigate("/academy/tutor/lessons")
               }
               disabled={saving}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-[#071426] px-5 text-sm font-medium text-slate-300 transition hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#d5dfeb] bg-white px-5 text-sm font-semibold text-[#52677f] shadow-sm transition hover:border-[#bdcad9] hover:bg-[#f8fafc] hover:text-[#1e3552] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <X
-                size={17}
-              />
+              <X size={17} />
               Cancel
             </button>
 
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#2563eb] px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1d4ed8] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
             >
-
               {saving ? (
                 <>
                   <Loader2
@@ -1531,19 +1085,13 @@ You can include:
                 </>
               ) : (
                 <>
-                  <Save
-                    size={18}
-                  />
+                  <Save size={18} />
                   Create Lesson
                 </>
               )}
-
             </button>
-
           </div>
-
         </form>
-
       </div>
     </div>
   );

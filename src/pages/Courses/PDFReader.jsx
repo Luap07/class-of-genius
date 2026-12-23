@@ -359,24 +359,13 @@ export default function PDFReader() {
     [location.search]
   );
 
-  /*
-   * /pdf/123
-   *     = textbook mode
-   *
-   * /pdf/123?source=lesson
-   *     = lesson PDF mode
-   *
-   * /academy/student/pdf/123
-   *     = lesson PDF mode
-   */
+const resourceSource = searchParams.get("source");
 
-  const isLessonResource =
-    searchParams.get("source") === "lesson" ||
-    location.pathname.startsWith("/academy/student/pdf/");
+const isLessonResource = resourceSource === "lesson";
 
-  const sourceLabel = isLessonResource
-    ? "Lesson PDF"
-    : "Textbook";
+const sourceLabel = isLessonResource
+  ? "Lesson PDF"
+  : "Textbook";
 
   /* ==========================================================
      STUDENT
@@ -592,6 +581,15 @@ export default function PDFReader() {
         const requestUrl = params.toString()
           ? `${materialApiUrl}?${params.toString()}`
           : materialApiUrl;
+          console.log("PDF READER ROUTE DIAGNOSTICS:", {
+  routeId: id,
+  resourceSource,
+  isLessonResource,
+  metadataEndpoint: requestUrl,
+  expectedEndpoint: isLessonResource
+    ? "student/lesson-resources/:id"
+    : "student/materials/:id",
+});
 
         const response = await fetch(requestUrl, {
           method: "GET",

@@ -1,79 +1,31 @@
 
-import React, {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-
-import { io } from "socket.io-client";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-
 import {
-  AlertCircle,
   ArrowLeft,
-  BookOpen,
-  CheckCircle2,
-  Loader2,
-  MessageCircle,
-  Monitor,
-  Users,
   Video,
-  X,
-  Pen,
-  ChevronLeft,
-  ChevronRight,
-  Volume2,
-  VolumeX,
+  Users,
+  Clock,
+  CalendarDays,
+  BookOpen,
+  ExternalLink,
+  Copy,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  RefreshCw,
+  Play,
+  Square,
+  UserRound,
+  Link2,
+  GraduationCap,
+  Radio,
 } from "lucide-react";
 
-import LiveVideo from "../../components/live-class/LiveVideo";
-import PresentationViewer from "../../components/live-class/PresentationViewer";
-import Whiteboard from "../../components/live-class/Whiteboard";
-import LiveChat from "../../components/live-class/LiveChat";
-import ParticipantsPanel from "../../components/live-class/ParticipantsPanel";
+const API_BASE =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-/* =========================================================
-   CONFIGURATION
-========================================================= */
-
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000"
-).replace(/\/+$/, "");
-
-const SOCKET_URL = API_BASE_URL;
-const POLL_INTERVAL = 10000;
-
-const ICE_SERVERS = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-  ],
-};
-
-const TOKEN_KEYS = [
-  "scholiqen_academy_token",
-  "scholiqen_token",
-  "academy_token",
-  "admin_token",
-  "access_token",
-  "token",
-];
-
-const getToken = () => {
-  for (const key of TOKEN_KEYS) {
-    try {
-      const value = localStorage.getItem(key);
-      if (value) return value;
-    } catch {
-      return "";
-    }
-  }
-
-  return "";
-};
-
-const readTutor = () => {
+const getStoredTutor = () => {
   const keys = [
     "tutor",
     "academyTutor",
@@ -83,24 +35,39 @@ const readTutor = () => {
 
   for (const key of keys) {
     try {
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-
-      const parsed = JSON.parse(raw);
-
-      if (parsed && typeof parsed === "object") {
-        return parsed.user || parsed;
+      const value = localStorage.getItem(key);
+      if (value) {
+        const parsed = JSON.parse(value);
+        if (parsed && typeof parsed === "object") return parsed;
       }
     } catch {
-      // Ignore invalid stored values.
+      // Ignore invalid stored data.
     }
   }
 
   return {};
 };
 
+const getToken = () => {
+  const keys = [
+    "scholiqen_academy_token",
+    "scholiqen_token",
+    "academy_token",
+    "admin_token",
+    "access_token",
+    "token",
+  ];
+
+  for (const key of keys) {
+    const value = localStorage.getItem(key);
+    if (value) return value;
+  }
+
+  return "";
+};
+
 const getTutorReference = () => {
-  const tutor = readTutor();
+  const tutor = getStoredTutor();
 
   return (
     tutor.tutorReference ||
@@ -114,2208 +81,1622 @@ const getTutorReference = () => {
   );
 };
 
-const getTutorName = () => {
-  const tutor = readTutor();
+const getMeetUrl = (room) =>
+  room?.google_meet_url ||
+  room?.googleMeetUrl ||
+  room?.meeting_url ||
+  room?.meetingUrl ||
+  room?.meet_url ||
+  room?.meetUrl ||
+  "";
 
-  return (
-    tutor.fullName ||
-    tutor.full_name ||
-    tutor.name ||
-    tutor.tutorName ||
-    tutor.tutor_name ||
-    "Tutor"
-  );
-};
-
-const getTutorProfileImage = () => {
-  const tutor = readTutor();
-
-  return (
-    tutor.profile_image_url ||
-    tutor.profileImageUrl ||
-    tutor.profileImage ||
-    tutor.profile_picture_url ||
-    tutor.profile_picture ||
-    tutor.avatar_url ||
-    tutor.avatar ||
-    ""
-  );
-};
-
-const getHeaders = () => {
-  const token = getToken();
-  const reference = getTutorReference();
-
-  return {
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(reference
-      ? {
-          "x-tutor-reference": reference,
-          "x-tutor-ref": reference,
-          "x-academy-tutor-reference": reference,
-        }
-      : {}),
-  };
-};
-
-const apiRequest = async (endpoint, options = {}) => {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    credentials: "include",
-    ...options,
-    headers: {
-      ...getHeaders(),
-      ...(options.headers || {}),
-    },
-  });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new Error(
-      data.message ||
-        data.error ||
-        `Request failed (${response.status})`
+const isValidMeetUrl = (value) => {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "meet.google.com"
     );
+  } catch {
+    return false;
   }
-
-  return data;
 };
 
-const extractList = (data) => {
-  if (Array.isArray(data)) return data;
-
-  return (
-    data?.participants ||
-    data?.messages ||
-    data?.data ||
-    data?.items ||
-    []
-  );
-};
-
-const getParticipantName = (participant) =>
-  participant.student_name ||
-  participant.studentName ||
-  participant.name ||
-  participant.full_name ||
-  "Student";
-
-const getRoomFromResponse = (data) =>
+const unwrapRoom = (data) =>
   data?.classroom ||
   data?.liveClass ||
   data?.live_class ||
+  data?.data?.classroom ||
+  data?.data?.liveClass ||
   data?.data ||
   data;
 
-/* =========================================================
-   PANEL CONFIGURATION
-========================================================= */
+const unwrapAttendance = (data) => {
+  const result =
+    data?.attendance ||
+    data?.participants ||
+    data?.students ||
+    data?.data?.attendance ||
+    data?.data?.participants ||
+    data?.data?.students ||
+    data?.data;
 
-const PANEL_TITLES = {
-  video: "Video",
-  presentation: "Presentation",
-  whiteboard: "Whiteboard",
-  chat: "Chat",
-  participants: "People",
+  if (Array.isArray(result)) return result;
+
+  if (Array.isArray(result?.rows)) return result.rows;
+  if (Array.isArray(result?.records)) return result.records;
+  if (Array.isArray(result?.students)) return result.students;
+
+  return [];
 };
 
-const CONTROL_ITEMS = [
-  { id: "video", label: "Video", icon: Video },
-  { id: "presentation", label: "Presentation", icon: BookOpen },
-  { id: "whiteboard", label: "Whiteboard", icon: Pen },
-  { id: "chat", label: "Chat", icon: MessageCircle },
-  { id: "participants", label: "People", icon: Users },
-];
+const formatDate = (value) => {
+  if (!value) return "Not scheduled";
 
-const getPanelIcon = (panel) => {
-  switch (panel) {
-    case "presentation":
-      return BookOpen;
-    case "whiteboard":
-      return Pen;
-    case "chat":
-      return MessageCircle;
-    case "participants":
-      return Users;
-    default:
-      return Video;
-  }
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Not scheduled";
+
+  return date.toLocaleDateString("en-NG", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 };
 
-/* =========================================================
-   REMOTE VIDEO
-========================================================= */
+const formatTime = (value) => {
+  if (!value) return "Not specified";
 
-const RemoteVideoTile = ({ stream, socketId }) => {
-  const videoRef = useRef(null);
+  const date = new Date(value);
 
-  useEffect(() => {
-    const video = videoRef.current;
+  if (Number.isNaN(date.getTime())) return String(value);
 
-    if (!video || !stream) return;
-
-    video.srcObject = stream;
-    video.muted = true;
-
-    video.play().catch((error) => {
-      console.warn("REMOTE VIDEO AUTOPLAY:", error);
-    });
-
-    return () => {
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
-    };
-  }, [stream]);
-
-  return (
-    <video
-      ref={videoRef}
-      autoPlay
-      muted
-      playsInline
-      className="h-full w-full object-cover"
-      data-peer={socketId}
-    />
-  );
+  return date.toLocaleTimeString("en-NG", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 };
 
-/* =========================================================
-   REMOTE AUDIO PLAYER
-========================================================= */
+const getStudentName = (student) =>
+  student?.student_name ||
+  student?.studentName ||
+  student?.full_name ||
+  student?.fullName ||
+  student?.name ||
+  "Unnamed student";
 
-const RemoteAudioPlayer = ({ stream, socketId }) => {
-  const audioRef = useRef(null);
-  const [blocked, setBlocked] = useState(false);
+const getStudentReference = (student) =>
+  student?.student_reference ||
+  student?.studentReference ||
+  student?.reference ||
+  student?.enrollment_id ||
+  "Reference unavailable";
 
-  const playAudio = useCallback(async () => {
-    const audio = audioRef.current;
+const getJoinedTime = (student) =>
+  student?.first_joined_at ||
+  student?.joined_at ||
+  student?.joinedAt ||
+  student?.created_at ||
+  student?.createdAt ||
+  null;
+  
+const getStatus = (room) =>
+  String(room?.status || room?.class_status || "scheduled").toLowerCase();
 
-    if (!audio || !stream) return;
-
-    audio.srcObject = stream;
-    audio.muted = false;
-    audio.volume = 1;
-
-    try {
-      await audio.play();
-      setBlocked(false);
-    } catch (error) {
-      console.warn("STUDENT AUDIO PLAYBACK BLOCKED:", socketId, error);
-      setBlocked(true);
-    }
-  }, [stream, socketId]);
-
-  useEffect(() => {
-    playAudio();
-
-    const audio = audioRef.current;
-
-    return () => {
-      if (audio) {
-        audio.pause();
-        audio.srcObject = null;
-      }
-    };
-  }, [playAudio]);
-
-  return (
-    <>
-      <audio
-        ref={audioRef}
-        autoPlay
-        playsInline
-        className="hidden"
-      />
-
-      {blocked && (
-        <button
-          type="button"
-          onClick={playAudio}
-          className="fixed bottom-5 right-5 z-[100] flex items-center gap-2 rounded-xl border border-white/10 bg-blue-600 px-4 py-3 text-xs font-bold text-white shadow-2xl hover:bg-blue-500"
-        >
-          <Volume2 size={16} />
-          Enable student audio
-        </button>
-      )}
-    </>
-  );
-};
-
-/* =========================================================
-   MAIN CLASSROOM
-========================================================= */
-
-const TutorLiveClassroom = () => {
+export default function TutorLiveClassroom() {
   const navigate = useNavigate();
-  const params = useParams();
+  const { id } = useParams();
 
-  const classId =
-    params.id ||
-    params.classId ||
-    params.liveClassId ||
-    "";
+  const [room, setRoom] = useState(null);
+  const [attendance, setAttendance] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const [error, setError] = useState("");
+  const [attendanceError, setAttendanceError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const tutorReference = getTutorReference();
-  const tutorName = getTutorName();
 
-  const socketRef = useRef(null);
-  const peersRef = useRef(new Map());
-  const iceQueuesRef = useRef(new Map());
-  const mediaRef = useRef(null);
-  const mountedRef = useRef(true);
-  const pollingRef = useRef(null);
+  const token = getToken();
 
-  const offerLocksRef = useRef(new Set());
-  const remoteMediaStreamsRef = useRef(new Map());
-
-  const [classroom, setClassroom] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const [isLive, setIsLive] = useState(false);
-  const [startingClass, setStartingClass] = useState(false);
-  const [endingClass, setEndingClass] = useState(false);
-
-  const [socketConnected, setSocketConnected] = useState(false);
-
-  const [participants, setParticipants] = useState([]);
-  const [messages, setMessages] = useState([]);
-
-  const [activePanel, setActivePanel] = useState("video");
-  const [controlPanelOpen, setControlPanelOpen] = useState(false);
-
-  const [screenSharing, setScreenSharing] = useState(false);
-  const [presentation, setPresentation] = useState(null);
-
-  const [remoteStreams, setRemoteStreams] = useState({});
-  const [connectedStudents, setConnectedStudents] = useState([]);
-
-  const [notice, setNotice] = useState("");
-
-  const isToolPanel = activePanel !== "video";
-
-  /* =======================================================
-     REMOTE STREAMS
-  ======================================================= */
-
-  const updateRemoteStream = useCallback((socketId, stream) => {
-    if (!socketId || !stream) return;
-
-    setRemoteStreams((previous) => ({
-      ...previous,
-      [socketId]: stream,
-    }));
-  }, []);
-
-  const removeRemoteStream = useCallback((socketId) => {
-    setRemoteStreams((previous) => {
-      const next = { ...previous };
-      delete next[socketId];
-      return next;
-    });
-
-    setConnectedStudents((previous) =>
-      previous.filter((id) => id !== socketId)
-    );
-  }, []);
-
-  const handleStudentTrack = useCallback(
-    (socketId, event) => {
-      if (!socketId || !event?.track) return;
-
-      let stream = remoteMediaStreamsRef.current.get(socketId);
-
-      if (!stream) {
-        stream = new MediaStream();
-        remoteMediaStreamsRef.current.set(socketId, stream);
-      }
-
-      const alreadyAdded = stream
-        .getTracks()
-        .some((track) => track.id === event.track.id);
-
-      if (!alreadyAdded) {
-        stream.addTrack(event.track);
-      }
-
-      event.track.onunmute = () => {
-        updateRemoteStream(socketId, stream);
-      };
-
-      event.track.onended = () => {
-        console.log(
-          "STUDENT TRACK ENDED:",
-          socketId,
-          event.track.kind
-        );
-
-        updateRemoteStream(socketId, stream);
-      };
-
-      updateRemoteStream(socketId, stream);
-
-      console.log(
-        "STUDENT MEDIA RECEIVED:",
-        socketId,
-        event.track.kind,
-        event.track.readyState
-      );
-    },
-    [updateRemoteStream]
+  const headers = useMemo(
+    () => ({
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(tutorReference
+        ? { "x-tutor-reference": tutorReference }
+        : {}),
+    }),
+    [token, tutorReference]
   );
 
-  /* =======================================================
-     LOAD CLASSROOM
-  ======================================================= */
-
-  const loadClassroom = useCallback(async () => {
-    if (!classId) {
-      throw new Error("Live classroom ID is missing.");
-    }
-
-    const data = await apiRequest(
-      `/api/academy/tutor/live-classes/${encodeURIComponent(classId)}`
-    );
-
-    const room = getRoomFromResponse(data);
-
-    if (!room || (!room.id && !room.live_class_id)) {
-      throw new Error("The live classroom could not be found.");
-    }
-
-    if (mountedRef.current) {
-      setClassroom(room);
-
-      setIsLive(
-        room.status === "live" ||
-        room.status === "active"
-      );
-
-      setPresentation(
-        room.presentation ||
-        room.current_presentation ||
-        null
-      );
-    }
-
-    return room;
-  }, [classId]);
-
-  /* =======================================================
-     LOAD CLASSROOM DATA
-  ======================================================= */
-
-  const loadClassroomData = useCallback(async () => {
-    if (!classId) return;
-
-    const results = await Promise.allSettled([
-      apiRequest(
-        `/api/academy/tutor/live-classes/${encodeURIComponent(classId)}/participants`
-      ),
-      apiRequest(
-        `/api/academy/tutor/live-classes/${encodeURIComponent(classId)}/chat`
-      ),
-      apiRequest(
-        `/api/academy/tutor/live-classes/${encodeURIComponent(classId)}`
-      ),
-    ]);
-
-    if (!mountedRef.current) return;
-
-    if (results[0].status === "fulfilled") {
-      setParticipants(extractList(results[0].value));
-    }
-
-    if (results[1].status === "fulfilled") {
-      setMessages((previous) => {
-        const latest = extractList(results[1].value);
-        const combined = [...previous];
-
-        latest.forEach((item) => {
-          const id =
-            item.id ||
-            item.message_id ||
-            item.created_at ||
-            `${item.sender_name || item.senderName}-${item.message}`;
-
-          const exists = combined.some((entry) => {
-            const entryId =
-              entry.id ||
-              entry.message_id ||
-              entry.created_at ||
-              `${entry.sender_name || entry.senderName}-${entry.message}`;
-
-            return String(entryId) === String(id);
-          });
-
-          if (!exists) combined.push(item);
-        });
-
-        return combined;
-      });
-    }
-
-    if (results[2].status === "fulfilled") {
-      const room = getRoomFromResponse(results[2].value);
-
-      if (room) {
-        setClassroom(room);
-
-        setIsLive(
-          room.status === "live" ||
-          room.status === "active"
-        );
-
-        setPresentation(
-          room.presentation ||
-          room.current_presentation ||
-          null
-        );
-      }
-    }
-  }, [classId]);
-
-  /* =======================================================
-     WEBRTC PEER CLEANUP
-  ======================================================= */
-
-  const closePeer = useCallback(
-    (socketId) => {
-      const peer = peersRef.current.get(socketId);
-
-      if (peer) {
-        peer.ontrack = null;
-        peer.onicecandidate = null;
-        peer.onconnectionstatechange = null;
-        peer.close();
-        peersRef.current.delete(socketId);
-      }
-
-      iceQueuesRef.current.delete(socketId);
-      offerLocksRef.current.delete(socketId);
-      remoteMediaStreamsRef.current.delete(socketId);
-
-      removeRemoteStream(socketId);
-    },
-    [removeRemoteStream]
-  );
-
-  const closeAllPeers = useCallback(() => {
-    peersRef.current.forEach((peer) => {
-      peer.ontrack = null;
-      peer.onicecandidate = null;
-      peer.onconnectionstatechange = null;
-      peer.close();
-    });
-
-    peersRef.current.clear();
-    iceQueuesRef.current.clear();
-    offerLocksRef.current.clear();
-    remoteMediaStreamsRef.current.clear();
-
-    setRemoteStreams({});
-    setConnectedStudents([]);
-  }, []);
-
-  /* =======================================================
-     OUTGOING MEDIA TRACKS
-     FIX: microphoneStream is independent of cameraStream.
-  ======================================================= */
-
-  const getOutgoingTracks = useCallback(() => {
-    const media = mediaRef.current;
-
-    if (!media) return [];
-
-    const cameraStream = media.cameraStream;
-    const microphoneStream = media.microphoneStream;
-    const screenStream = media.screenStream;
-
-    const videoTrack =
-      screenStream?.getVideoTracks()?.find(
-        (track) => track.readyState === "live"
-      ) ||
-      cameraStream?.getVideoTracks()?.find(
-        (track) => track.readyState === "live"
-      );
-
-    const audioTrack =
-      microphoneStream?.getAudioTracks()?.find(
-        (track) => track.readyState === "live"
-      ) ||
-      cameraStream?.getAudioTracks()?.find(
-        (track) => track.readyState === "live"
-      ) ||
-      screenStream?.getAudioTracks()?.find(
-        (track) => track.readyState === "live"
-      );
-
-    console.log("TUTOR OUTGOING MEDIA:", {
-      microphoneStreamExists: Boolean(microphoneStream),
-      microphoneTrackExists: Boolean(audioTrack),
-      microphoneTrackState: audioTrack?.readyState || "missing",
-      microphoneEnabled: audioTrack?.enabled ?? false,
-      cameraTrackExists: Boolean(videoTrack),
-    });
-
-    return [audioTrack, videoTrack].filter(
-      (track) => track && track.readyState === "live"
-    );
-  }, []);
-
-  /* =======================================================
-     SYNC PEER TRACKS
-  ======================================================= */
-
-  const syncPeerTracks = useCallback(
-    async (peer, socketId) => {
-      if (!peer || peer.connectionState === "closed") return;
-
-      const tracks = getOutgoingTracks();
-
-      const desired = {
-        audio: tracks.find((track) => track.kind === "audio") || null,
-        video: tracks.find((track) => track.kind === "video") || null,
-      };
-
-      let addedNewTrack = false;
-
-      for (const kind of ["audio", "video"]) {
-        const transceiver = peer
-          .getTransceivers()
-          .find((item) => item.receiver?.track?.kind === kind);
-
-        const sender =
-          transceiver?.sender ||
-          peer.getSenders().find(
-            (item) => item.track?.kind === kind
-          );
-
-        if (sender) {
-          if (sender.track !== desired[kind]) {
-            try {
-              await sender.replaceTrack(desired[kind]);
-
-              console.log(
-                `TUTOR ${kind.toUpperCase()} TRACK UPDATED:`,
-                socketId,
-                desired[kind]?.readyState || "removed"
-              );
-            } catch (replaceError) {
-              console.error(
-                `REPLACE ${kind.toUpperCase()} TRACK ERROR:`,
-                socketId,
-                replaceError
-              );
-            }
-          }
-        } else if (desired[kind]) {
-          peer.addTrack(
-            desired[kind],
-            new MediaStream([desired[kind]])
-          );
-
-          addedNewTrack = true;
-        }
-      }
-
-      if (
-        addedNewTrack &&
-        peer.signalingState === "stable" &&
-        peer.connectionState !== "closed"
-      ) {
-        try {
-          const offer = await peer.createOffer();
-
-          await peer.setLocalDescription(offer);
-
-          socketRef.current?.emit("webrtc:offer", {
-            liveClassId: classId,
-            targetSocketId: socketId,
-            offer: peer.localDescription,
-          });
-
-          console.log("UPDATED MEDIA OFFER SENT:", socketId);
-        } catch (offerError) {
-          console.error(
-            "UPDATED MEDIA OFFER ERROR:",
-            socketId,
-            offerError
-          );
-        }
-      }
-    },
-    [classId, getOutgoingTracks]
-  );
-
-  /* =======================================================
-     ICE CANDIDATE QUEUE
-  ======================================================= */
-
-  const addRemoteIceCandidate = useCallback(
-    async (socketId, candidate) => {
-      if (!socketId || !candidate) return;
-
-      let iceCandidate;
-
-      try {
-        iceCandidate = new RTCIceCandidate(candidate);
-      } catch (candidateError) {
-        console.error(
-          "INVALID REMOTE ICE CANDIDATE:",
-          candidateError
-        );
-        return;
-      }
-
-      const peer = peersRef.current.get(socketId);
-
-      if (!peer || !peer.remoteDescription) {
-        const queue = iceQueuesRef.current.get(socketId) || [];
-
-        queue.push(iceCandidate);
-        iceQueuesRef.current.set(socketId, queue);
-
-        return;
-      }
-
-      try {
-        await peer.addIceCandidate(iceCandidate);
-      } catch (candidateError) {
-        console.error(
-          "ADD ICE CANDIDATE ERROR:",
-          socketId,
-          candidateError
-        );
-      }
-    },
-    []
-  );
-
-  const flushIceCandidates = useCallback(
-    async (socketId) => {
-      const peer = peersRef.current.get(socketId);
-
-      if (!peer || !peer.remoteDescription) return;
-
-      const queue = iceQueuesRef.current.get(socketId) || [];
-
-      iceQueuesRef.current.delete(socketId);
-
-      for (const candidate of queue) {
-        try {
-          await peer.addIceCandidate(candidate);
-        } catch (candidateError) {
-          console.error(
-            "FLUSH ICE CANDIDATE ERROR:",
-            socketId,
-            candidateError
-          );
-        }
-      }
-    },
-    []
-  );
-
-  /* =======================================================
-     CONFIGURE PEER EVENTS
-  ======================================================= */
-
-  const configurePeer = useCallback(
-    (peer, socketId, socket = socketRef.current) => {
-      peer.onicecandidate = (event) => {
-        if (!event.candidate) return;
-
-        socket?.emit("webrtc:ice-candidate", {
-          liveClassId: classId,
-          targetSocketId: socketId,
-          candidate: event.candidate,
-        });
-      };
-
-      peer.ontrack = (event) => {
-        handleStudentTrack(socketId, event);
-      };
-
-      peer.onconnectionstatechange = () => {
-        console.log(
-          "TUTOR PEER CONNECTION:",
-          socketId,
-          peer.connectionState
-        );
-
-        if (peer.connectionState === "connected") {
-          setConnectedStudents((previous) =>
-            previous.includes(socketId)
-              ? previous
-              : [...previous, socketId]
-          );
-        }
-
-        if (
-          peer.connectionState === "failed" ||
-          peer.connectionState === "disconnected" ||
-          peer.connectionState === "closed"
-        ) {
-          removeRemoteStream(socketId);
-        }
-      };
-
-      peer.oniceconnectionstatechange = () => {
-        console.log(
-          "TUTOR ICE CONNECTION:",
-          socketId,
-          peer.iceConnectionState
-        );
-      };
-    },
-    [classId, handleStudentTrack, removeRemoteStream]
-  );
-
-  /* =======================================================
-     CREATE STUDENT PEER
-  ======================================================= */
-
-  const createPeerForStudent = useCallback(
-    async (socketId) => {
-      if (!socketId) return null;
-
-      if (peersRef.current.has(socketId)) {
-        return peersRef.current.get(socketId);
-      }
-
-      const peer = new RTCPeerConnection(ICE_SERVERS);
-
-      peersRef.current.set(socketId, peer);
-
-      if (!iceQueuesRef.current.has(socketId)) {
-        iceQueuesRef.current.set(socketId, []);
-      }
-
-      configurePeer(peer, socketId);
-
-      peer.addTransceiver("audio", {
-        direction: "sendrecv",
-      });
-
-      peer.addTransceiver("video", {
-        direction: "sendrecv",
-      });
-
-      const tracks = getOutgoingTracks();
-
-      for (const track of tracks) {
-        const transceiver = peer
-          .getTransceivers()
-          .find(
-            (item) =>
-              item.receiver?.track?.kind === track.kind
-          );
-
-        if (transceiver?.sender) {
-          await transceiver.sender.replaceTrack(track);
-        }
-      }
-
-      try {
-        const offer = await peer.createOffer();
-
-        await peer.setLocalDescription(offer);
-
-        socketRef.current?.emit("webrtc:offer", {
-          liveClassId: classId,
-          targetSocketId: socketId,
-          offer: peer.localDescription,
-        });
-
-        console.log("TUTOR OFFER SENT:", socketId);
-
-        return peer;
-      } catch (peerError) {
-        console.error(
-          "CREATE STUDENT OFFER ERROR:",
-          socketId,
-          peerError
-        );
-
-        closePeer(socketId);
-        throw peerError;
-      }
-    },
-    [
-      classId,
-      configurePeer,
-      getOutgoingTracks,
-      closePeer,
-    ]
-  );
-
-  /* =======================================================
-     PUBLISH TUTOR MEDIA STATE
-     FIX: read the independent microphone stream.
-  ======================================================= */
-
-  const publishTutorMediaState = useCallback(
-    (mediaOverride = null) => {
-      const media = mediaOverride || mediaRef.current || {};
-
-      const microphoneTrack =
-        media.microphoneStream?.getAudioTracks?.()?.find(
-          (track) => track.readyState === "live"
-        ) ||
-        media.cameraStream?.getAudioTracks?.()?.find(
-          (track) => track.readyState === "live"
-        );
-
-      const cameraTrack =
-        media.cameraStream?.getVideoTracks?.()?.find(
-          (track) => track.readyState === "live"
-        );
-
-      const screenTrack =
-        media.screenStream?.getVideoTracks?.()?.find(
-          (track) => track.readyState === "live"
-        );
-
-      const mediaState = {
-        cameraEnabled: Boolean(
-          media.cameraEnabled ?? cameraTrack?.enabled
-        ),
-
-        microphoneEnabled: Boolean(
-          media.microphoneEnabled ?? microphoneTrack?.enabled
-        ),
-
-        screenSharing: Boolean(
-          media.screenSharing ?? screenTrack
-        ),
-      };
-
-      socketRef.current?.emit("live:media-state", {
-        liveClassId: classId,
-        mediaState,
-      });
-
-      return mediaState;
-    },
-    [classId]
-  );
-
-  /* =======================================================
-     PUBLISH ACTIVE TUTOR CLASSROOM STAGE
-  ======================================================= */
-
-  const publishTutorStage = useCallback(
-    (panelOverride = null) => {
-      const panel = panelOverride || activePanel;
-
-      const stageByPanel = {
-        video: "waiting",
-        whiteboard: "whiteboard",
-        presentation: "presentation",
-      };
-
-      const stage = stageByPanel[panel];
-
-      if (!stage || !classId) return null;
-
-      const tutorProfileImage = getTutorProfileImage();
-
-      const payload = {
-        liveClassId: classId,
-        live_class_id: classId,
-        stage,
-        activeStage: stage,
-        active_stage: stage,
-        tool: stage,
-        tutorName,
-        tutorProfileImage,
-        tutor_profile_image: tutorProfileImage,
-        tutor_profile_image_url: tutorProfileImage,
-      };
-
-      apiRequest(
-        `/api/academy/live-classes/${encodeURIComponent(classId)}/stage`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            stage,
-            activeStage: stage,
-            active_stage: stage,
-            stage_state: {
-              stage,
-              activeStage: stage,
-              presentation:
-                panel === "presentation" ? presentation : undefined,
-            },
-            stageState: {
-              stage,
-              activeStage: stage,
-              presentation:
-                panel === "presentation" ? presentation : undefined,
-            },
-            tutorReference,
-            tutor_reference: tutorReference,
-          }),
-        }
-      ).catch((error) => {
-        console.warn(
-          "Unable to persist live classroom stage:",
-          error.message
-        );
-      });
-
-      socketRef.current?.emit("live:stage-update", payload);
-
-      socketRef.current?.emit("live:classroom-state", {
-        ...payload,
-        classroomState: {
-          stage,
-          activeStage: stage,
-          presentation:
-            panel === "presentation" ? presentation : null,
+  const request = useCallback(
+    async (path, options = {}) => {
+      const response = await fetch(`${API_BASE}${path}`, {
+        credentials: "include",
+        ...options,
+        headers: {
+          ...headers,
+          ...(options.headers || {}),
         },
       });
 
-      return stage;
+      const text = await response.text();
+
+      let data = {};
+
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { message: text };
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message ||
+            data?.error ||
+            `Request failed (${response.status})`
+        );
+      }
+
+      return data;
     },
-    [activePanel, classId, presentation, tutorName, tutorReference]
+    [headers]
   );
 
-  /* =======================================================
-     SOCKET CONNECTION
-  ======================================================= */
-
-  const connectSocket = useCallback(() => {
-    const token = getToken();
-
-    if (!token) {
-      throw new Error("Your tutor login session has expired.");
-    }
-
-    if (!tutorReference) {
-      throw new Error("Tutor reference is missing.");
-    }
-
-    if (socketRef.current?.connected) {
-      return socketRef.current;
-    }
-
-    socketRef.current?.disconnect();
-
-    const socket = io(SOCKET_URL, {
-      transports: ["websocket", "polling"],
-      auth: {
-        token,
-        liveClassId: classId,
-        role: "tutor",
-        tutorReference,
-      },
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
-    });
-
-    socketRef.current = socket;
-
-    socket.on("connect", () => {
-      console.log("TUTOR SOCKET CONNECTED:", socket.id);
-
-      setSocketConnected(true);
-
-      socket.emit("live:join", {
-        liveClassId: classId,
-        role: "tutor",
-        tutorReference,
-        tutorName,
-      });
-    });
-
-    socket.on("live:joined", (payload) => {
-      if (payload?.success === false) {
-        setError(
-          payload.message ||
-          "Unable to join classroom signaling."
-        );
+  const loadClass = useCallback(
+    async (showLoader = true) => {
+      if (!id) {
+        setError("The live-class ID is missing.");
+        setLoading(false);
         return;
       }
 
-      setSocketConnected(true);
-      publishTutorMediaState();
-      publishTutorStage();
-    });
-
-    socket.on("connect_error", (socketError) => {
-      console.error("TUTOR SOCKET ERROR:", socketError);
-      setSocketConnected(false);
-    });
-
-    socket.on("disconnect", (reason) => {
-      console.warn("TUTOR SOCKET DISCONNECTED:", reason);
-      setSocketConnected(false);
-    });
-
-    socket.on("live:peer-joined", async (payload) => {
-      const socketId =
-        payload?.socketId ||
-        payload?.socket_id ||
-        payload?.studentSocketId ||
-        payload?.id;
-
-      if (!socketId) return;
-
-      if (payload.role && payload.role !== "student") {
-        return;
-      }
+      if (showLoader) setLoading(true);
 
       try {
-        await createPeerForStudent(socketId);
-      } catch (peerError) {
-        console.error(
-          "CREATE STUDENT PEER ERROR:",
-          peerError
-        );
-      }
-    });
+        setError("");
 
-    socket.on("live:student-ready", async (payload) => {
-      const socketId =
-        payload?.socketId ||
-        payload?.socket_id ||
-        payload?.studentSocketId ||
-        payload?.id;
+       const data = await request(
+  `/api/academy/live-classes/${encodeURIComponent(id)}/attendance`
+);
 
-      publishTutorMediaState();
-      publishTutorStage();
+        const result = unwrapRoom(data);
 
-      if (socketId && !peersRef.current.has(socketId)) {
-        try {
-          await createPeerForStudent(socketId);
-        } catch (peerError) {
-          console.error(
-            "CREATE STUDENT PEER ERROR:",
-            peerError
-          );
-        }
-      }
-    });
-
-    socket.on("live:peer-left", (payload) => {
-      const socketId =
-        payload?.socketId ||
-        payload?.socket_id ||
-        payload?.studentSocketId ||
-        payload?.id;
-
-      if (socketId) {
-        closePeer(socketId);
-      }
-    });
-
-    socket.on("webrtc:answer", async (payload) => {
-      try {
-        const socketId =
-          payload?.fromSocketId ||
-          payload?.senderSocketId ||
-          payload?.from ||
-          payload?.socketId ||
-          payload?.socket_id;
-
-        const peer = peersRef.current.get(socketId);
-
-        if (!peer || !payload?.answer) return;
-
-        if (peer.signalingState !== "have-local-offer") {
-          console.warn(
-            "Ignoring answer because peer is not waiting for an answer:",
-            socketId,
-            peer.signalingState
-          );
-
-          return;
+        if (!result || typeof result !== "object") {
+          throw new Error("The live class could not be found.");
         }
 
-        await peer.setRemoteDescription(
-          new RTCSessionDescription(payload.answer)
-        );
-
-        await flushIceCandidates(socketId);
-
-        console.log("STUDENT ANSWER RECEIVED:", socketId);
-      } catch (peerError) {
-        console.error("TUTOR ANSWER ERROR:", peerError);
+        setRoom(result);
+      } catch (err) {
+        setError(err.message || "Unable to load this live class.");
+      } finally {
+        setLoading(false);
       }
-    });
+    },
+    [id, request]
+  );
 
-    socket.on("webrtc:offer", async (payload) => {
-      const socketId =
-        payload?.fromSocketId ||
-        payload?.senderSocketId ||
-        payload?.from ||
-        payload?.socketId ||
-        payload?.socket_id;
+  const loadAttendance = useCallback(
+    async (showLoader = false) => {
+      if (!id) return;
 
-      if (!socketId || !payload?.offer) return;
-
-      if (offerLocksRef.current.has(socketId)) {
-        console.warn(
-          "STUDENT OFFER ALREADY PROCESSING:",
-          socketId
-        );
-        return;
-      }
-
-      offerLocksRef.current.add(socketId);
+      if (showLoader) setAttendanceLoading(true);
 
       try {
-        let peer = peersRef.current.get(socketId);
+        setAttendanceError("");
 
-        if (!peer) {
-          peer = new RTCPeerConnection(ICE_SERVERS);
-          peersRef.current.set(socketId, peer);
-
-          if (!iceQueuesRef.current.has(socketId)) {
-            iceQueuesRef.current.set(socketId, []);
-          }
-
-          configurePeer(peer, socketId, socket);
-        }
-
-        if (peer.signalingState === "have-local-offer") {
-          await peer.setLocalDescription({
-            type: "rollback",
-          });
-        } else if (peer.signalingState !== "stable") {
-          console.warn(
-            "Ignoring student offer in signaling state:",
-            socketId,
-            peer.signalingState
-          );
-
-          return;
-        }
-
-        await peer.setRemoteDescription(
-          new RTCSessionDescription(payload.offer)
+        const data = await request(
+          `/api/academy/tutor/live-classes/${encodeURIComponent(id)}/attendance`
         );
 
-        // Attach the tutor's independent microphone stream.
-        const tracks = getOutgoingTracks();
-
-        for (const track of tracks) {
-          const transceiver = peer
-            .getTransceivers()
-            .find(
-              (item) =>
-                item.receiver?.track?.kind === track.kind
-            );
-
-          if (transceiver?.sender) {
-            await transceiver.sender.replaceTrack(track);
-          }
-        }
-
-        await flushIceCandidates(socketId);
-
-        const answer = await peer.createAnswer();
-
-        await peer.setLocalDescription(answer);
-
-        socket.emit("webrtc:answer", {
-          liveClassId: classId,
-          targetSocketId: socketId,
-          answer: peer.localDescription,
-        });
-
-        console.log("TUTOR ANSWER SENT:", socketId);
-      } catch (peerError) {
-        console.error(
-          "TUTOR OFFER ERROR:",
-          socketId,
-          peerError
+        setAttendance(unwrapAttendance(data));
+      } catch (err) {
+        setAttendanceError(
+          err.message || "Unable to load attendance."
         );
       } finally {
-        offerLocksRef.current.delete(socketId);
-      }
-    });
-
-    socket.on("webrtc:ice-candidate", async (payload) => {
-      const socketId =
-        payload?.fromSocketId ||
-        payload?.senderSocketId ||
-        payload?.from ||
-        payload?.socketId ||
-        payload?.socket_id;
-
-      if (!socketId || !payload?.candidate) return;
-
-      await addRemoteIceCandidate(
-        socketId,
-        payload.candidate
-      );
-    });
-
-    socket.on("live:chat-message", (payload) => {
-      const item =
-        payload?.message ||
-        payload?.data ||
-        payload;
-
-      if (!item) return;
-
-      setMessages((previous) => {
-        const id =
-          item.id ||
-          item.message_id ||
-          item.created_at ||
-          `${item.sender_name || item.senderName}-${item.message}`;
-
-        const exists = previous.some((entry) => {
-          const entryId =
-            entry.id ||
-            entry.message_id ||
-            entry.created_at ||
-            `${entry.sender_name || entry.senderName}-${entry.message}`;
-
-          return String(entryId) === String(id);
-        });
-
-        return exists ? previous : [...previous, item];
-      });
-    });
-
-    socket.on("live:participant-update", (payload) => {
-      const participant = payload?.participant || payload;
-
-      if (!participant) return;
-
-      setParticipants((previous) => {
-        const id =
-          participant.id ||
-          participant.student_id ||
-          participant.enrollment_id;
-
-        const exists = previous.some(
-          (item) =>
-            String(
-              item.id ||
-              item.student_id ||
-              item.enrollment_id
-            ) === String(id)
-        );
-
-        if (exists) {
-          return previous.map((item) =>
-            String(
-              item.id ||
-              item.student_id ||
-              item.enrollment_id
-            ) === String(id)
-              ? { ...item, ...participant }
-              : item
-          );
-        }
-
-        return [...previous, participant];
-      });
-    });
-
-    return socket;
-  }, [
-    classId,
-    tutorReference,
-    tutorName,
-    createPeerForStudent,
-    closePeer,
-    configurePeer,
-    getOutgoingTracks,
-    publishTutorMediaState,
-    publishTutorStage,
-    addRemoteIceCandidate,
-    flushIceCandidates,
-  ]);
-
-  /* =======================================================
-     MEDIA HANDLERS
-  ======================================================= */
-
-  const handleMediaStreamChange = useCallback(
-    async (media) => {
-      mediaRef.current = media || {};
-
-      const mediaState = publishTutorMediaState(
-        mediaRef.current
-      );
-
-      setScreenSharing(mediaState.screenSharing);
-
-      const peers = [...peersRef.current.entries()];
-
-      for (const [socketId, peer] of peers) {
-        try {
-          await syncPeerTracks(peer, socketId);
-        } catch (mediaError) {
-          console.error(
-            "SYNC STUDENT MEDIA ERROR:",
-            socketId,
-            mediaError
-          );
-        }
+        setAttendanceLoading(false);
       }
     },
-    [syncPeerTracks, publishTutorMediaState]
+    [id, request]
   );
 
-  const handleScreenShareChange = useCallback(
-    async (enabled) => {
-      const nextMedia = {
-        ...(mediaRef.current || {}),
-        screenSharing: Boolean(enabled),
-      };
+  useEffect(() => {
+    loadClass();
+    loadAttendance(true);
+  }, [loadClass, loadAttendance]);
 
-      mediaRef.current = nextMedia;
+  // Refresh attendance automatically.
+  useEffect(() => {
+    if (!id) return;
 
-      setScreenSharing(Boolean(enabled));
+    const interval = window.setInterval(() => {
+      loadAttendance(false);
+    }, 10000);
 
-      publishTutorMediaState(nextMedia);
+    return () => window.clearInterval(interval);
+  }, [id, loadAttendance]);
 
-      const peers = [...peersRef.current.entries()];
+  const meetUrl = getMeetUrl(room);
+  const validMeetUrl = isValidMeetUrl(meetUrl);
 
-      for (const [socketId, peer] of peers) {
-        try {
-          await syncPeerTracks(peer, socketId);
-        } catch (mediaError) {
-          console.error(
-            "SCREEN SHARE TRACK SYNC ERROR:",
-            socketId,
-            mediaError
-          );
-        }
-      }
-    },
-    [publishTutorMediaState, syncPeerTracks]
-  );
+  const status = getStatus(room);
 
-  /* =======================================================
-     PRESENTATION
-  ======================================================= */
+  const isLive = ["live", "active", "started"].includes(status);
 
-  const handlePresentationChange = useCallback(
-    (nextPresentation) => {
-      setPresentation(nextPresentation);
+  const isEnded = ["ended", "completed", "finished"].includes(status);
 
-      const payload = {
-        liveClassId: classId,
-        live_class_id: classId,
-        presentation: nextPresentation,
-        stage: "presentation",
-        activeStage: "presentation",
-      };
+  const studentsCount = attendance.length;
 
-      socketRef.current?.emit(
-        "live:presentation-update",
-        payload
-      );
+  const handleJoinMeet = () => {
+    if (!validMeetUrl) {
+      setNotice("A valid Google Meet link has not been added to this class.");
+      return;
+    }
 
-      publishTutorStage("presentation");
-    },
-    [classId, publishTutorStage]
-  );
+    window.open(meetUrl, "_blank", "noopener,noreferrer");
+  };
 
-  /* =======================================================
-     CHAT
-  ======================================================= */
-
-  const handleNewMessage = useCallback((incoming) => {
-    if (!incoming) return;
-
-    setMessages((previous) => {
-      const item =
-        incoming.message ||
-        incoming.data ||
-        incoming;
-
-      const id =
-        item.id ||
-        item.message_id ||
-        item.created_at ||
-        `${item.sender_name || item.senderName}-${item.message}`;
-
-      const exists = previous.some((entry) => {
-        const entryId =
-          entry.id ||
-          entry.message_id ||
-          entry.created_at ||
-          `${entry.sender_name || entry.senderName}-${entry.message}`;
-
-        return String(entryId) === String(id);
-      });
-
-      return exists ? previous : [...previous, item];
-    });
-  }, []);
-
-  /* =======================================================
-     PARTICIPANTS
-  ======================================================= */
-
-  const handleParticipantUpdate = useCallback((incoming) => {
-    if (!incoming) return;
-
-    const participant =
-      incoming.participant ||
-      incoming.data ||
-      incoming;
-
-    setParticipants((previous) => {
-      const id =
-        participant.id ||
-        participant.student_id ||
-        participant.enrollment_id;
-
-      const exists = previous.some(
-        (item) =>
-          String(
-            item.id ||
-            item.student_id ||
-            item.enrollment_id
-          ) === String(id)
-      );
-
-      if (exists) {
-        return previous.map((item) =>
-          String(
-            item.id ||
-            item.student_id ||
-            item.enrollment_id
-          ) === String(id)
-            ? { ...item, ...participant }
-            : item
-        );
-      }
-
-      return [...previous, participant];
-    });
-  }, []);
-
-  /* =======================================================
-     PANEL NAVIGATION
-  ======================================================= */
-
-  const handlePanelChange = useCallback(
-    (panel) => {
-      const aliases = {
-        people: "participants",
-        participants: "participants",
-        board: "whiteboard",
-        whiteboard: "whiteboard",
-        presentation: "presentation",
-        chat: "chat",
-        video: "video",
-      };
-
-      const selectedPanel = aliases[panel] || panel;
-
-      const validPanels = [
-        "video",
-        "presentation",
-        "whiteboard",
-        "chat",
-        "participants",
-      ];
-
-      if (!validPanels.includes(selectedPanel)) return;
-
-      setActivePanel(selectedPanel);
-      publishTutorStage(selectedPanel);
-    },
-    [publishTutorStage]
-  );
-
-  /* =======================================================
-     START CLASS
-  ======================================================= */
-
-  const startClass = useCallback(async () => {
-    if (startingClass || isLive) return;
-
-    setStartingClass(true);
-    setError("");
+  const handleCopyLink = async () => {
+    if (!validMeetUrl) return;
 
     try {
-      await apiRequest(
-        `/api/academy/tutor/live-classes/${encodeURIComponent(classId)}/start`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            tutorReference,
-            tutor_reference: tutorReference,
-          }),
-        }
-      );
+      await navigator.clipboard.writeText(meetUrl);
+      setCopied(true);
+      setNotice("Google Meet link copied.");
 
-      setIsLive(true);
-
-      await loadClassroom();
-
-      if (!socketRef.current) {
-        connectSocket();
-      }
-
-      setNotice("Your live classroom has started.");
-    } catch (startError) {
-      console.error("START CLASS ERROR:", startError);
-
-      setError(
-        startError.message ||
-        "Unable to start classroom."
-      );
-    } finally {
-      setStartingClass(false);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setNotice("Unable to copy the link. Please copy it manually.");
     }
-  }, [
-    startingClass,
-    isLive,
-    classId,
-    tutorReference,
-    loadClassroom,
-    connectSocket,
-  ]);
+  };
 
-  /* =======================================================
-     END CLASS
-  ======================================================= */
-
-  const endClass = useCallback(async () => {
-    if (endingClass) return;
+  const handleStartClass = async () => {
+    if (!validMeetUrl) {
+      setNotice(
+        "Add a valid Google Meet link before starting this class."
+      );
+      return;
+    }
 
     const confirmed = window.confirm(
-      "Are you sure you want to end this live classroom?"
+      "Start this class now? Students will be able to join through the Google Meet link."
     );
 
     if (!confirmed) return;
 
-    setEndingClass(true);
-    setError("");
+    setActionLoading(true);
+    setNotice("");
 
     try {
-      await apiRequest(
-        `/api/academy/tutor/live-classes/${encodeURIComponent(classId)}/end`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            tutorReference,
-            tutor_reference: tutorReference,
-          }),
-        }
+      await request(
+        `/api/academy/tutor/live-classes/${encodeURIComponent(id)}/start`,
+        { method: "POST" }
       );
 
-      socketRef.current?.emit("live:end", {
-        liveClassId: classId,
-        tutorReference,
-      });
+      setNotice("Class started successfully.");
 
-      socketRef.current?.disconnect();
-      socketRef.current = null;
-
-      closeAllPeers();
-
-      setIsLive(false);
-      setNotice("The live classroom has ended.");
-
-      await loadClassroom();
-    } catch (endError) {
-      console.error("END CLASS ERROR:", endError);
-
-      setError(
-        endError.message ||
-        "Unable to end classroom."
-      );
+      await loadClass(false);
+      await loadAttendance(false);
+    } catch (err) {
+      setNotice(err.message || "Unable to start the class.");
     } finally {
-      setEndingClass(false);
+      setActionLoading(false);
     }
-  }, [
-    endingClass,
-    classId,
-    tutorReference,
-    closeAllPeers,
-    loadClassroom,
-  ]);
+  };
 
-  /* =======================================================
-     INITIALIZE CLASSROOM
-  ======================================================= */
-
-  useEffect(() => {
-    mountedRef.current = true;
-
-    const initialise = async () => {
-      try {
-        const room = await loadClassroom();
-
-        const live =
-          room.status === "live" ||
-          room.status === "active";
-
-        if (live) {
-          connectSocket();
-        }
-      } catch (loadError) {
-        setError(
-          loadError.message ||
-          "Unable to load classroom."
-        );
-      } finally {
-        if (mountedRef.current) {
-          setLoading(false);
-        }
-      }
-    };
-
-    initialise();
-
-    return () => {
-      mountedRef.current = false;
-    };
-  }, [loadClassroom, connectSocket]);
-
-  /* =======================================================
-     CLASSROOM POLLING
-  ======================================================= */
-
-  useEffect(() => {
-    if (!classId) return;
-
-    pollingRef.current = window.setInterval(() => {
-      loadClassroomData();
-    }, POLL_INTERVAL);
-
-    return () => {
-      if (pollingRef.current) {
-        window.clearInterval(pollingRef.current);
-        pollingRef.current = null;
-      }
-    };
-  }, [classId, loadClassroomData]);
-
-  /* =======================================================
-     FINAL CLEANUP
-  ======================================================= */
-
-  useEffect(() => {
-    return () => {
-      mountedRef.current = false;
-
-      if (pollingRef.current) {
-        window.clearInterval(pollingRef.current);
-        pollingRef.current = null;
-      }
-
-      socketRef.current?.disconnect();
-      socketRef.current = null;
-
-      closeAllPeers();
-    };
-  }, [closeAllPeers]);
-
-  /* =======================================================
-     REMOTE VIDEO DISPLAY
-  ======================================================= */
-
-  const renderRemoteVideos = () => {
-    const entries = Object.entries(remoteStreams);
-
-    if (entries.length === 0) return null;
-
-    return (
-      <div className="absolute bottom-4 left-4 z-20 flex max-w-[70%] flex-wrap gap-2">
-        {entries.map(([socketId, stream]) => (
-          <div
-            key={socketId}
-            className="relative h-24 w-36 overflow-hidden rounded-xl border border-white/20 bg-black shadow-xl"
-          >
-            <RemoteVideoTile
-              stream={stream}
-              socketId={socketId}
-            />
-
-            <div className="absolute bottom-1 left-2 right-2 truncate text-[9px] font-semibold text-white drop-shadow">
-              {getParticipantName(
-                participants.find(
-                  (person) =>
-                    person.socket_id === socketId ||
-                    person.socketId === socketId
-                ) || {}
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+  const handleEndClass = async () => {
+    const confirmed = window.confirm(
+      "Are you sure you want to end this class?"
     );
-  };
 
-  /* =======================================================
-     VIDEO STAGE
-  ======================================================= */
+    if (!confirmed) return;
 
-  const renderVideoStage = (compact = false) => (
-    <div
-      className={`relative h-full min-h-0 w-full overflow-hidden rounded-2xl border border-white/10 bg-[#071426] ${
-        compact ? "min-h-[180px]" : "min-h-[300px]"
-      }`}
-    >
-      <div className="absolute inset-0 bg-gradient-to-br from-[#0b1930] via-[#071426] to-[#020617]" />
+    setActionLoading(true);
+    setNotice("");
 
-      <div className="relative z-10 flex h-full w-full items-center justify-center p-2 md:p-3">
-        <div className="h-full w-full">
-          <LiveVideo
-            liveClassId={classId}
-            tutorReference={tutorReference}
-            tutorName={tutorName}
-            isLive={isLive}
-            compact={compact}
-            onScreenShareChange={handleScreenShareChange}
-            onMediaStreamChange={handleMediaStreamChange}
-          />
-        </div>
-      </div>
+    try {
+      await request(
+        `/api/academy/tutor/live-classes/${encodeURIComponent(id)}/end`,
+        { method: "POST" }
+      );
 
-      {!compact && (
-        <>
-          {renderRemoteVideos()}
+      setNotice("Class ended successfully.");
 
-          <div className="absolute right-3 top-3 z-30 flex flex-col gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-[10px] text-white backdrop-blur">
-              <Users size={13} />
-              {participants.length} participant(s)
-            </div>
-
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-[10px] text-white backdrop-blur">
-              <Video size={13} />
-              {connectedStudents.length} media connection(s)
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-
-  /* =======================================================
-     PANEL CONTENT
-  ======================================================= */
-
-  const renderPanelContent = () => {
-    switch (activePanel) {
-      case "whiteboard":
-        return (
-          <div className="h-full min-h-0 w-full overflow-hidden bg-white">
-            <Whiteboard
-              liveClassId={classId}
-              tutorReference={tutorReference}
-            />
-          </div>
-        );
-
-      case "chat":
-        return (
-          <div className="h-full min-h-0 w-full overflow-hidden">
-            <LiveChat
-              liveClassId={classId}
-              tutorReference={tutorReference}
-              tutorName={tutorName}
-              messages={messages}
-              onNewMessage={handleNewMessage}
-            />
-          </div>
-        );
-
-      case "participants":
-        return (
-          <div className="h-full min-h-0 w-full overflow-hidden">
-            <ParticipantsPanel
-              liveClassId={classId}
-              participants={participants}
-              onParticipantUpdate={handleParticipantUpdate}
-            />
-          </div>
-        );
-
-      case "presentation":
-        return (
-          <div className="h-full min-h-0 w-full overflow-hidden">
-            <PresentationViewer
-              liveClassId={classId}
-              tutorReference={tutorReference}
-              presentation={presentation}
-              onPresentationChange={handlePresentationChange}
-            />
-          </div>
-        );
-
-      default:
-        return null;
+      await loadClass(false);
+      await loadAttendance(false);
+    } catch (err) {
+      setNotice(err.message || "Unable to end the class.");
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  /* =======================================================
-     LOADING
-  ======================================================= */
+  const classTitle =
+    room?.title ||
+    room?.class_title ||
+    room?.className ||
+    room?.topic ||
+    "Live Classroom";
+
+  const subject =
+    room?.subject ||
+    room?.subject_name ||
+    "Subject not specified";
+
+  const className =
+    room?.class_name ||
+    room?.className ||
+    room?.grade ||
+    "Class not specified";
+
+  const scheduledDate =
+    room?.scheduled_at ||
+    room?.scheduledAt ||
+    room?.scheduled_date ||
+    room?.scheduledDate ||
+    room?.start_time ||
+    room?.startTime;
+
+  const tutorName =
+    room?.tutor_name ||
+    room?.tutorName ||
+    getStoredTutor()?.name ||
+    getStoredTutor()?.fullName ||
+    "Tutor";
+
+  const statusLabel = isLive
+    ? "Live now"
+    : isEnded
+      ? "Ended"
+      : status === "cancelled"
+        ? "Cancelled"
+        : "Scheduled";
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#020617] text-white">
-        <div className="flex items-center gap-3 text-sm text-slate-300">
-          <Loader2 size={20} className="animate-spin" />
-          Loading tutor classroom...
-        </div>
+      <div className="tlc-loading">
+        <Loader2 className="tlc-spinner" size={34} />
+        <p>Loading your classroom...</p>
+
+        <style>{styles}</style>
       </div>
     );
   }
 
-  /* =======================================================
-     CLASSROOM ERROR
-  ======================================================= */
-
-  if (!classroom) {
+  if (error && !room) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#020617] p-5">
-        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0b1220] p-6">
-          <AlertCircle
-            className="mb-3 text-red-400"
-            size={28}
-          />
+      <div className="tlc-page">
+        <div className="tlc-error-screen">
+          <AlertCircle size={38} />
+          <h2>Unable to open classroom</h2>
+          <p>{error}</p>
 
-          <h2 className="text-lg font-bold text-white">
-            Classroom unavailable
-          </h2>
-
-          <p className="mt-2 text-sm text-slate-400">
-            {error || "This live classroom could not be loaded."}
-          </p>
-
-          <button
-            onClick={() => navigate(-1)}
-            className="mt-5 rounded-xl bg-blue-600 px-4 py-2 text-sm text-white"
-          >
+          <button onClick={() => navigate(-1)} className="tlc-secondary">
+            <ArrowLeft size={17} />
             Go back
           </button>
         </div>
+
+        <style>{styles}</style>
       </div>
     );
   }
 
-  /* =======================================================
-     MAIN RENDER
-  ======================================================= */
-
-  const ActivePanelIcon = getPanelIcon(activePanel);
-
   return (
-    <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-[#020617] text-white">
+    <div className="tlc-page">
+      <header className="tlc-header">
+        <button
+          className="tlc-back"
+          onClick={() => navigate(-1)}
+          aria-label="Go back"
+        >
+          <ArrowLeft size={19} />
+        </button>
 
-      {/* REMOTE AUDIO PLAYERS */}
+        <div className="tlc-brand">
+          <div className="tlc-brand-icon">
+            <GraduationCap size={21} />
+          </div>
 
-      {Object.entries(remoteStreams).map(([socketId, stream]) => (
-        <RemoteAudioPlayer
-          key={`audio-${socketId}`}
-          socketId={socketId}
-          stream={stream}
-        />
-      ))}
-
-      {/* HEADER */}
-
-      <header className="flex h-[68px] shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-[#071426] px-4 md:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <button
-            onClick={() => navigate(-1)}
-            className="rounded-xl p-2 text-slate-300 hover:bg-white/10"
-            title="Go back"
-          >
-            <ArrowLeft size={19} />
-          </button>
-
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-bold md:text-base">
-              {classroom.title ||
-                classroom.subject ||
-                "Live Classroom"}
-            </h1>
-
-            <p className="truncate text-[11px] text-slate-400">
-              {classroom.class_name ||
-                classroom.className ||
-                "Class"}{" "}
-              {classroom.subject ? `• ${classroom.subject}` : ""}
-            </p>
+          <div>
+            <strong>Scholiqen Academy</strong>
+            <span>Teaching Studio / Live Classes</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              socketConnected ? "bg-emerald-400" : "bg-amber-400"
-            }`}
-          />
-
-          <span className="hidden text-[11px] text-slate-400 md:inline">
-            {socketConnected
-              ? "Signaling connected"
-              : "Signaling disconnected"}
-          </span>
-
-          {isLive ? (
-            <span className="rounded-full bg-red-600/20 px-2.5 py-1 text-[10px] font-bold text-red-300">
-              LIVE
-            </span>
-          ) : (
-            <span className="rounded-full bg-slate-700 px-2.5 py-1 text-[10px] font-bold text-slate-300">
-              NOT LIVE
-            </span>
-          )}
+        <div className="tlc-header-status">
+          <span className={`tlc-status-dot ${isLive ? "live" : ""}`} />
+          {statusLabel}
         </div>
       </header>
 
-      {/* NOTICES */}
+      <main className="tlc-main">
+        <div className="tlc-heading">
+          <div>
+            <div className="tlc-eyebrow">
+              <Video size={15} />
+              GOOGLE MEET CLASSROOM
+            </div>
 
-      {(error || notice) && (
-        <div
-          className={`mx-4 mt-3 flex shrink-0 items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs ${
-            error
-              ? "border border-red-500/20 bg-red-950/40 text-red-200"
-              : "border border-emerald-500/20 bg-emerald-950/30 text-emerald-200"
-          }`}
-        >
-          <span>{error || notice}</span>
+            <h1>{classTitle}</h1>
+
+            <p>
+              Manage your live class and monitor students who click
+              the meeting link.
+            </p>
+          </div>
 
           <button
+            className="tlc-refresh"
             onClick={() => {
-              setError("");
-              setNotice("");
+              loadClass();
+              loadAttendance(true);
             }}
           >
-            <X size={14} />
+            <RefreshCw size={16} />
+            Refresh
           </button>
         </div>
-      )}
 
-      {/* WORKSPACE */}
+        {notice && (
+          <div className="tlc-notice">
+            <CheckCircle2 size={17} />
+            {notice}
+          </div>
+        )}
 
-      <main className="flex min-h-0 flex-1 overflow-hidden">
+        {error && (
+          <div className="tlc-warning">
+            <AlertCircle size={17} />
+            {error}
+          </div>
+        )}
 
-        {/* LEFT CONTROL PANEL */}
-
-        <aside
-          className={`relative z-40 h-full shrink-0 border-r border-white/10 bg-[#071426] transition-[width] duration-300 ease-in-out ${
-            controlPanelOpen
-              ? "w-[220px]"
-              : "w-0 border-r-0"
-          }`}
-        >
-          {controlPanelOpen && (
-            <div className="flex h-full w-[220px] min-h-0 flex-col">
-
-              <div className="border-b border-white/10 p-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Classroom controls
-                </p>
-
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Manage your classroom tools
-                </p>
-              </div>
-
-              <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
-                {CONTROL_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  const selected = activePanel === item.id;
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handlePanelChange(item.id)}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${
-                        selected
-                          ? "border border-white/10 bg-white/10 text-white"
-                          : "text-slate-400 hover:bg-white/5 hover:text-white"
-                      }`}
-                    >
-                      <Icon
-                        size={17}
-                        className={
-                          selected
-                            ? "text-blue-300"
-                            : "text-slate-400"
-                        }
-                      />
-
-                      <span className="flex-1 text-xs font-semibold">
-                        {item.label}
-                      </span>
-
-                      {selected && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-
-              <div className="border-t border-white/10 p-3">
-                <div className="flex items-center gap-2 rounded-xl bg-[#0B1930] p-3">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      screenSharing
-                        ? "bg-emerald-400"
-                        : "bg-slate-500"
-                    }`}
-                  />
-
-                  <span className="text-[10px] font-medium text-slate-300">
-                    {screenSharing
-                      ? "Screen sharing active"
-                      : "Screen sharing inactive"}
-                  </span>
-                </div>
-
-                <div className="mt-2 flex items-center justify-between px-1 text-[10px] text-slate-500">
-                  <span>Participants</span>
-                  <span>{participants.length}</span>
-                </div>
-              </div>
+        <section className="tlc-hero">
+          <div className="tlc-hero-content">
+            <div className="tlc-hero-label">
+              <span className="tlc-google-dot" />
+              GOOGLE MEET
             </div>
-          )}
 
-          <button
-            type="button"
-            onClick={() =>
-              setControlPanelOpen((previous) => !previous)
-            }
-            title={
-              controlPanelOpen
-                ? "Close control panel"
-                : "Open control panel"
-            }
-            aria-label={
-              controlPanelOpen
-                ? "Close control panel"
-                : "Open control panel"
-            }
-            aria-expanded={controlPanelOpen}
-            className="absolute -right-4 top-1/2 z-50 flex h-12 w-8 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-white/15 bg-[#10213a] text-slate-200 shadow-xl transition hover:bg-[#1b3555] hover:text-white"
-          >
-            {controlPanelOpen ? (
-              <ChevronLeft size={19} />
-            ) : (
-              <ChevronRight size={19} />
-            )}
-          </button>
-        </aside>
+            <h2>Your classroom is ready.</h2>
 
-        {/* MAIN CLASSROOM STAGE */}
+            <p>
+              Open your Google Meet session directly. Students can
+              join using the meeting link provided on their dashboard.
+            </p>
 
-        <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#071426]">
-
-          <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-
-            {isToolPanel ? (
-              <div className="flex h-full min-h-0 w-full flex-col">
-
-                <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 bg-[#0B1930] px-4">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <ActivePanelIcon
-                      size={16}
-                      className="shrink-0 text-blue-300"
-                    />
-
-                    <span className="truncate text-xs font-bold text-white">
-                      {PANEL_TITLES[activePanel] || activePanel}
-                    </span>
-                  </div>
-
-                  <button
-                    onClick={() => handlePanelChange("video")}
-                    className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-slate-400 transition hover:bg-white/10 hover:text-white"
-                    title="Return to video"
-                  >
-                    <Video size={13} />
-                    <span>Back to video</span>
-                  </button>
-                </div>
-
-                <div
-                  className={`min-h-0 w-full flex-1 ${
-                    activePanel === "whiteboard"
-                      ? "overflow-hidden bg-white"
-                      : "overflow-hidden bg-[#071426]"
-                  }`}
-                >
-                  {renderPanelContent()}
-                </div>
+            {!validMeetUrl && (
+              <div className="tlc-meet-warning">
+                <AlertCircle size={18} />
+                <span>
+                  Google Meet link has not been added to this class.
+                  Return to the live-class schedule and add a valid
+                  Google Meet link.
+                </span>
               </div>
-            ) : (
-              <div className="absolute inset-0">
-                {renderVideoStage(false)}
+            )}
+
+            <div className="tlc-hero-actions">
+              <button
+                className="tlc-primary"
+                onClick={handleJoinMeet}
+                disabled={!validMeetUrl}
+              >
+                <Video size={18} />
+                Open Google Meet
+                <ExternalLink size={15} />
+              </button>
+
+              <button
+                className="tlc-copy"
+                onClick={handleCopyLink}
+                disabled={!validMeetUrl}
+              >
+                {copied ? <CheckCircle2 size={17} /> : <Copy size={17} />}
+                {copied ? "Copied" : "Copy Meet Link"}
+              </button>
+            </div>
+
+            {validMeetUrl && (
+              <div className="tlc-link-preview">
+                <Link2 size={15} />
+                <span>{meetUrl}</span>
               </div>
             )}
           </div>
 
-          {/* START / END CLASS CONTROLS */}
-
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#071426] p-3">
-
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="text-[11px] text-slate-400">
-                {screenSharing ? (
-                  <span className="flex items-center gap-1.5 text-blue-300">
-                    <Monitor size={14} />
-                    Screen sharing active
-                  </span>
-                ) : (
-                  "Classroom controls"
-                )}
-              </span>
+          <div className="tlc-hero-visual">
+            <div className="tlc-visual-circle">
+              <Video size={56} />
             </div>
-
-            <div className="flex items-center gap-2">
-              {!isLive ? (
-                <button
-                  onClick={startClass}
-                  disabled={startingClass}
-                  className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
-                >
-                  {startingClass ? (
-                    <Loader2 size={15} className="animate-spin" />
-                  ) : (
-                    <CheckCircle2 size={15} />
-                  )}
-
-                  Start class
-                </button>
-              ) : (
-                <button
-                  onClick={endClass}
-                  disabled={endingClass}
-                  className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-red-500 disabled:opacity-50"
-                >
-                  {endingClass ? (
-                    <Loader2 size={15} className="animate-spin" />
-                  ) : (
-                    <X size={15} />
-                  )}
-
-                  End class
-                </button>
-              )}
+            <div className="tlc-visual-caption">
+              <span className="tlc-status-dot live" />
+              Direct Google Meet connection
             </div>
           </div>
         </section>
+
+        <section className="tlc-stats">
+          <div className="tlc-stat-card">
+            <div className="tlc-stat-icon blue">
+              <Users size={21} />
+            </div>
+            <div>
+              <span>Students who clicked</span>
+              <strong>{studentsCount}</strong>
+              <small>Recorded link clicks</small>
+            </div>
+          </div>
+
+          <div className="tlc-stat-card">
+            <div className="tlc-stat-icon green">
+              <Radio size={21} />
+            </div>
+            <div>
+              <span>Class status</span>
+              <strong className="tlc-stat-status">{statusLabel}</strong>
+              <small>Current classroom status</small>
+            </div>
+          </div>
+
+          <div className="tlc-stat-card">
+            <div className="tlc-stat-icon purple">
+              <CalendarDays size={21} />
+            </div>
+            <div>
+              <span>Scheduled date</span>
+              <strong className="tlc-stat-date">
+                {scheduledDate ? formatDate(scheduledDate) : "Not set"}
+              </strong>
+              <small>
+                {scheduledDate ? formatTime(scheduledDate) : "No time set"}
+              </small>
+            </div>
+          </div>
+        </section>
+
+        <section className="tlc-details-grid">
+          <div className="tlc-panel">
+            <div className="tlc-panel-heading">
+              <div>
+                <h3>Class information</h3>
+                <p>Details about this scheduled lesson.</p>
+              </div>
+              <BookOpen size={21} />
+            </div>
+
+            <div className="tlc-detail-row">
+              <span>Subject</span>
+              <strong>{subject}</strong>
+            </div>
+
+            <div className="tlc-detail-row">
+              <span>Class</span>
+              <strong>{className}</strong>
+            </div>
+
+            <div className="tlc-detail-row">
+              <span>Tutor</span>
+              <strong>{tutorName}</strong>
+            </div>
+
+            <div className="tlc-detail-row">
+              <span>Scheduled date</span>
+              <strong>{formatDate(scheduledDate)}</strong>
+            </div>
+
+            <div className="tlc-detail-row">
+              <span>Scheduled time</span>
+              <strong>{formatTime(scheduledDate)}</strong>
+            </div>
+          </div>
+
+          <div className="tlc-panel tlc-control-panel">
+            <div className="tlc-panel-heading">
+              <div>
+                <h3>Class controls</h3>
+                <p>Manage your classroom session.</p>
+              </div>
+              <Video size={21} />
+            </div>
+
+            {!isLive && !isEnded && (
+              <button
+                className="tlc-start-button"
+                onClick={handleStartClass}
+                disabled={actionLoading || !validMeetUrl}
+              >
+                {actionLoading ? (
+                  <Loader2 className="tlc-spinner-small" size={18} />
+                ) : (
+                  <Play size={18} />
+                )}
+                Start Class
+              </button>
+            )}
+
+            {isLive && (
+              <button
+                className="tlc-end-button"
+                onClick={handleEndClass}
+                disabled={actionLoading}
+              >
+                {actionLoading ? (
+                  <Loader2 className="tlc-spinner-small" size={18} />
+                ) : (
+                  <Square size={17} />
+                )}
+                End Class
+              </button>
+            )}
+
+            {isEnded && (
+              <div className="tlc-ended-message">
+                <CheckCircle2 size={19} />
+                This class has ended.
+              </div>
+            )}
+
+            <div className="tlc-control-note">
+              <AlertCircle size={16} />
+              Starting or ending the class updates its Scholiqen
+              classroom status. Google Meet itself opens separately.
+            </div>
+          </div>
+        </section>
+
+        <section className="tlc-panel tlc-attendance-panel">
+          <div className="tlc-attendance-heading">
+            <div className="tlc-attendance-title">
+              <div className="tlc-attendance-icon">
+                <Users size={22} />
+              </div>
+
+              <div>
+                <h3>Students who joined</h3>
+                <p>
+                  Students recorded after clicking the Google Meet
+                  link from Scholiqen.
+                </p>
+              </div>
+            </div>
+
+            <div className="tlc-attendance-actions">
+              <span className="tlc-count">
+                {studentsCount} {studentsCount === 1 ? "student" : "students"}
+              </span>
+
+              <button
+                className="tlc-refresh-icon"
+                onClick={() => loadAttendance(true)}
+                disabled={attendanceLoading}
+                title="Refresh attendance"
+              >
+                <RefreshCw
+                  size={17}
+                  className={attendanceLoading ? "tlc-spinning" : ""}
+                />
+              </button>
+            </div>
+          </div>
+
+          {attendanceError && (
+            <div className="tlc-attendance-error">
+              <AlertCircle size={16} />
+              {attendanceError}
+            </div>
+          )}
+
+          {attendanceLoading && attendance.length === 0 ? (
+            <div className="tlc-empty">
+              <Loader2 className="tlc-spinner" size={26} />
+              <p>Loading attendance...</p>
+            </div>
+          ) : attendance.length === 0 ? (
+            <div className="tlc-empty">
+              <div className="tlc-empty-icon">
+                <UserRound size={29} />
+              </div>
+
+              <h4>No students have joined yet</h4>
+
+              <p>
+                When a student clicks the Google Meet link from their
+                Scholiqen dashboard, their attendance record will
+                appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="tlc-table-wrap">
+              <table className="tlc-table">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Student reference</th>
+                    <th>Link clicked</th>
+                    <th>Record</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {attendance.map((student, index) => {
+                    const joinedTime = getJoinedTime(student);
+
+                    return (
+                      <tr
+                        key={
+                          student.id ||
+                          student.student_id ||
+                          student.student_reference ||
+                          index
+                        }
+                      >
+                        <td>
+                          <div className="tlc-student-cell">
+                            <div className="tlc-student-avatar">
+                              {getStudentName(student)
+                                .charAt(0)
+                                .toUpperCase()}
+                            </div>
+
+                            <strong>{getStudentName(student)}</strong>
+                          </div>
+                        </td>
+
+                        <td>{getStudentReference(student)}</td>
+
+                        <td>
+                          {joinedTime
+                            ? `${formatDate(joinedTime)} · ${formatTime(joinedTime)}`
+                            : "Time unavailable"}
+                        </td>
+
+                        <td>
+                          <span className="tlc-recorded">
+                            <CheckCircle2 size={14} />
+                            Recorded
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="tlc-attendance-footnote">
+            <Clock size={14} />
+            Attendance refreshes automatically every 10 seconds.
+          </div>
+        </section>
       </main>
+
+      <style>{styles}</style>
     </div>
   );
-};
+}
 
-export default TutorLiveClassroom;
+const styles = `
+* {
+  box-sizing: border-box;
+}
+
+.tlc-page {
+  min-height: 100vh;
+  background: #f1f5fa;
+  color: #14243a;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.tlc-loading,
+.tlc-error-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #f1f5fa;
+  color: #24364d;
+  text-align: center;
+  padding: 24px;
+}
+
+.tlc-spinner {
+  animation: tlc-spin 1s linear infinite;
+  color: #2877df;
+}
+
+.tlc-spinner-small {
+  animation: tlc-spin 1s linear infinite;
+}
+
+@keyframes tlc-spin {
+  to { transform: rotate(360deg); }
+}
+
+.tlc-header {
+  min-height: 76px;
+  background: #fff;
+  border-bottom: 1px solid #e4eaf2;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 5%;
+}
+
+.tlc-back,
+.tlc-refresh,
+.tlc-refresh-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: 1px solid #e0e7f0;
+  background: #fff;
+  color: #33465e;
+  border-radius: 11px;
+}
+
+.tlc-back {
+  width: 40px;
+  height: 40px;
+}
+
+.tlc-back:hover,
+.tlc-refresh:hover,
+.tlc-refresh-icon:hover {
+  background: #f0f6ff;
+  border-color: #b9d4f7;
+}
+
+.tlc-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.tlc-brand-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, #1765c5, #3397ef);
+}
+
+.tlc-brand strong,
+.tlc-brand span {
+  display: block;
+}
+
+.tlc-brand strong {
+  font-size: 14px;
+  color: #172a43;
+}
+
+.tlc-brand span {
+  margin-top: 3px;
+  color: #8997aa;
+  font-size: 11px;
+}
+
+.tlc-header-status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #52647a;
+  background: #f3f6fa;
+  padding: 9px 13px;
+  border-radius: 30px;
+}
+
+.tlc-status-dot {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.tlc-status-dot.live {
+  background: #12b981;
+  box-shadow: 0 0 0 4px #d9f8ed;
+}
+
+.tlc-main {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 36px 28px 70px;
+}
+
+.tlc-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+  margin-bottom: 25px;
+}
+
+.tlc-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #2475d5;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+  margin-bottom: 10px;
+}
+
+.tlc-heading h1 {
+  margin: 0;
+  font-size: clamp(25px, 3vw, 34px);
+  color: #152943;
+  letter-spacing: -1px;
+}
+
+.tlc-heading p {
+  margin: 9px 0 0;
+  font-size: 13px;
+  color: #7c8ba0;
+}
+
+.tlc-refresh {
+  padding: 11px 15px;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tlc-notice,
+.tlc-warning,
+.tlc-attendance-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 13px 16px;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+
+.tlc-notice {
+  background: #e5f8ef;
+  color: #137a4d;
+}
+
+.tlc-warning,
+.tlc-attendance-error {
+  background: #fff3e6;
+  color: #a65b14;
+}
+
+.tlc-hero {
+  min-height: 310px;
+  display: grid;
+  grid-template-columns: 1.5fr 0.8fr;
+  overflow: hidden;
+  position: relative;
+  border-radius: 22px;
+  background: linear-gradient(120deg, #102c50, #164c82 68%, #1766a7);
+  color: #fff;
+  box-shadow: 0 15px 35px rgba(20, 56, 96, .12);
+}
+
+.tlc-hero-content {
+  padding: 36px 38px;
+  position: relative;
+  z-index: 1;
+}
+
+.tlc-hero-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #a9d6ff;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  font-weight: 800;
+}
+
+.tlc-google-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #36d59b;
+  box-shadow: 0 0 0 4px rgba(54,213,155,.14);
+}
+
+.tlc-hero h2 {
+  margin: 20px 0 10px;
+  font-size: clamp(25px, 3vw, 35px);
+  letter-spacing: -.9px;
+}
+
+.tlc-hero-content > p {
+  max-width: 570px;
+  color: #c1d6ed;
+  line-height: 1.7;
+  font-size: 13px;
+}
+
+.tlc-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 11px;
+  margin-top: 23px;
+}
+
+.tlc-primary,
+.tlc-copy {
+  min-height: 45px;
+  padding: 0 17px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: .2s;
+}
+
+.tlc-primary {
+  border: 0;
+  color: #14365c;
+  background: #fff;
+}
+
+.tlc-primary:hover:not(:disabled) {
+  background: #dceeff;
+  transform: translateY(-1px);
+}
+
+.tlc-copy {
+  border: 1px solid rgba(255,255,255,.25);
+  background: rgba(255,255,255,.08);
+  color: #fff;
+}
+
+.tlc-copy:hover:not(:disabled) {
+  background: rgba(255,255,255,.16);
+}
+
+.tlc-primary:disabled,
+.tlc-copy:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.tlc-link-preview {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #c5d9ed;
+  font-size: 11px;
+  margin-top: 17px;
+  overflow-wrap: anywhere;
+}
+
+.tlc-hero-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  background: radial-gradient(circle, rgba(89,174,245,.22), transparent 67%);
+}
+
+.tlc-visual-circle {
+  width: 155px;
+  height: 155px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #bce1ff;
+  border: 1px solid rgba(181,221,255,.25);
+  background: rgba(255,255,255,.07);
+  box-shadow: 0 0 0 19px rgba(255,255,255,.025),
+              0 0 0 40px rgba(255,255,255,.018);
+}
+
+.tlc-visual-caption {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #c2d8ee;
+  font-size: 11px;
+}
+
+.tlc-meet-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #ffdfaa;
+  font-size: 12px;
+  line-height: 1.6;
+  max-width: 580px;
+  margin-top: 18px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(255, 179, 71, .12);
+  border: 1px solid rgba(255, 179, 71, .25);
+}
+
+.tlc-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.tlc-stat-card {
+  background: #fff;
+  border: 1px solid #e7edf4;
+  border-radius: 16px;
+  padding: 19px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tlc-stat-icon {
+  width: 45px;
+  height: 45px;
+  border-radius: 13px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.tlc-stat-icon.blue {
+  color: #2678d7;
+  background: #e8f2ff;
+}
+
+.tlc-stat-icon.green {
+  color: #169b6b;
+  background: #e5f8ef;
+}
+
+.tlc-stat-icon.purple {
+  color: #8156d9;
+  background: #f0eaff;
+}
+
+.tlc-stat-card span,
+.tlc-stat-card strong,
+.tlc-stat-card small {
+  display: block;
+}
+
+.tlc-stat-card span {
+  font-size: 11px;
+  color: #8492a5;
+  margin-bottom: 5px;
+}
+
+.tlc-stat-card strong {
+  font-size: 22px;
+  color: #1a2c45;
+}
+
+.tlc-stat-card .tlc-stat-status,
+.tlc-stat-card .tlc-stat-date {
+  font-size: 14px;
+}
+
+.tlc-stat-card small {
+  margin-top: 5px;
+  font-size: 10px;
+  color: #a1adbb;
+}
+
+.tlc-details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 17px;
+  margin-bottom: 20px;
+}
+
+.tlc-panel {
+  background: #fff;
+  border: 1px solid #e6edf4;
+  border-radius: 17px;
+  padding: 23px;
+}
+
+.tlc-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  color: #347fc9;
+  margin-bottom: 19px;
+}
+
+.tlc-panel-heading h3,
+.tlc-attendance-title h3 {
+  color: #1c304a;
+  font-size: 15px;
+  margin: 0;
+}
+
+.tlc-panel-heading p,
+.tlc-attendance-title p {
+  color: #8b98a9;
+  font-size: 11px;
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+
+.tlc-detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 13px 0;
+  border-bottom: 1px solid #f0f3f7;
+  font-size: 12px;
+}
+
+.tlc-detail-row:last-child {
+  border-bottom: 0;
+}
+
+.tlc-detail-row span {
+  color: #8a98a9;
+}
+
+.tlc-detail-row strong {
+  color: #263a54;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.tlc-start-button,
+.tlc-end-button {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tlc-start-button {
+  background: #137bdb;
+  color: #fff;
+}
+
+.tlc-start-button:hover:not(:disabled) {
+  background: #0868c1;
+}
+
+.tlc-end-button {
+  background: #fff0f0;
+  color: #d13e4b;
+  border: 1px solid #ffd6d9;
+}
+
+.tlc-end-button:hover:not(:disabled) {
+  background: #ffe3e5;
+}
+
+.tlc-start-button:disabled,
+.tlc-end-button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.tlc-control-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #8b98a8;
+  background: #f5f8fc;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 10px;
+  line-height: 1.6;
+  margin-top: 15px;
+}
+
+.tlc-ended-message {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #e9f8f0;
+  color: #168153;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tlc-attendance-panel {
+  padding: 24px;
+}
+
+.tlc-attendance-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 23px;
+}
+
+.tlc-attendance-title {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.tlc-attendance-icon {
+  width: 43px;
+  height: 43px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #eaf3ff;
+  color: #2878d2;
+}
+
+.tlc-attendance-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tlc-count {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2475ce;
+  background: #eaf3ff;
+  padding: 8px 12px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+.tlc-refresh-icon {
+  width: 36px;
+  height: 36px;
+}
+
+.tlc-spinning {
+  animation: tlc-spin 1s linear infinite;
+}
+
+.tlc-empty {
+  min-height: 210px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 25px;
+  color: #8190a4;
+}
+
+.tlc-empty-icon {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #7b9dc3;
+  background: #eff5fc;
+  margin-bottom: 14px;
+}
+
+.tlc-empty h4 {
+  margin: 0;
+  color: #30445d;
+  font-size: 14px;
+}
+
+.tlc-empty p {
+  max-width: 430px;
+  font-size: 11px;
+  line-height: 1.7;
+  margin: 8px 0 0;
+  color: #93a0b0;
+}
+
+.tlc-table-wrap {
+  overflow-x: auto;
+}
+
+.tlc-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  min-width: 650px;
+}
+
+.tlc-table th {
+  background: #f6f8fb;
+  color: #8291a4;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  padding: 14px;
+  font-weight: 800;
+}
+
+.tlc-table th:first-child {
+  border-radius: 9px 0 0 9px;
+}
+
+.tlc-table th:last-child {
+  border-radius: 0 9px 9px 0;
+}
+
+.tlc-table td {
+  border-bottom: 1px solid #edf1f6;
+  padding: 14px;
+  color: #64758b;
+  font-size: 11px;
+}
+
+.tlc-student-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tlc-student-cell strong {
+  color: #293e58;
+  font-size: 12px;
+}
+
+.tlc-student-avatar {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eaf3ff;
+  color: #2877d3;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.tlc-recorded {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #168458;
+  background: #e7f8ef;
+  padding: 6px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.tlc-attendance-footnote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 17px;
+  color: #98a4b3;
+  font-size: 10px;
+}
+
+.tlc-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #dce5ef;
+  border-radius: 9px;
+  padding: 11px 16px;
+  background: #fff;
+  color: #30445d;
+  cursor: pointer;
+}
+
+@media (max-width: 850px) {
+  .tlc-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .tlc-hero-visual {
+    display: none;
+  }
+
+  .tlc-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .tlc-details-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .tlc-header {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+
+  .tlc-brand span {
+    display: none;
+  }
+
+  .tlc-header-status {
+    font-size: 10px;
+    padding: 8px 10px;
+  }
+
+  .tlc-main {
+    padding: 25px 15px 45px;
+  }
+
+  .tlc-heading {
+    align-items: flex-start;
+  }
+
+  .tlc-heading h1 {
+    font-size: 25px;
+  }
+
+  .tlc-refresh {
+    padding: 10px;
+    font-size: 0;
+  }
+
+  .tlc-hero {
+    border-radius: 16px;
+  }
+
+  .tlc-hero-content {
+    padding: 25px 20px;
+  }
+
+  .tlc-hero h2 {
+    font-size: 27px;
+  }
+
+  .tlc-hero-actions {
+    flex-direction: column;
+  }
+
+  .tlc-primary,
+  .tlc-copy {
+    width: 100%;
+  }
+
+  .tlc-panel {
+    padding: 18px;
+  }
+
+  .tlc-attendance-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .tlc-attendance-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+`;

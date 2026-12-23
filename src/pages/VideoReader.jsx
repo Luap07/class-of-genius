@@ -42,8 +42,26 @@ const API_URL = (
   "http://localhost:5000"
 ).replace(/\/+$/, "");
 
-const ACADEMY_TOKEN_KEY = "scholiqen_academy_token";
-const ACADEMY_USER_KEY = "scholiqen_academy_user";
+const ACADEMY_API_BASE = API_URL.endsWith("/api/academy")
+  ? API_URL
+  : API_URL.endsWith("/api")
+    ? `${API_URL}/academy`
+    : `${API_URL}/api/academy`;
+    
+const ACADEMY_TOKEN_KEYS = [
+  "scholiqen_academy_token",
+  "academy_token",
+  "scholiqen_token",
+  "access_token",
+  "token",
+];
+
+const ACADEMY_USER_KEYS = [
+  "scholiqen_academy_user",
+  "scholiqen_user",
+  "academy_user",
+  "currentUser",
+];
 
 /* =========================================================
    HELPERS
@@ -60,7 +78,10 @@ const resolveMediaUrl = (url) => {
       : cleanUrl;
   }
 
-  if (cleanUrl.startsWith("blob:") || cleanUrl.startsWith("data:")) {
+  if (
+    cleanUrl.startsWith("blob:") ||
+    cleanUrl.startsWith("data:")
+  ) {
     return cleanUrl;
   }
 
@@ -72,6 +93,7 @@ const getResourceVideoUrl = (resource) => {
 
   return (
     resource.file_url ||
+    resource.fileUrl ||
     resource.videoUrl ||
     resource.video_url ||
     resource.youtube_url ||
@@ -168,7 +190,7 @@ const formatDate = (date) => {
 };
 
 /* =========================================================
-   SMALL UI COMPONENTS
+   SMALL UI COMPONENT
 ========================================================= */
 
 const InfoItem = ({ icon: Icon, label, value }) => {
@@ -203,6 +225,7 @@ const VideoReader = () => {
 
   const videoRef = useRef(null);
   const playerContainerRef = useRef(null);
+  const requestRef = useRef(null);
 
   const [resource, setResource] = useState(null);
 
@@ -230,8 +253,15 @@ const VideoReader = () => {
 
   const getAcademyToken = useCallback(() => {
     try {
-      const token = localStorage.getItem(ACADEMY_TOKEN_KEY);
-      return token ? token.trim() : "";
+      for (const key of ACADEMY_TOKEN_KEYS) {
+        const token = localStorage.getItem(key);
+
+        if (token && token.trim()) {
+          return token.trim();
+        }
+      }
+
+      return "";
     } catch (err) {
       console.warn("Unable to read Academy token:", err);
       return "";
@@ -240,11 +270,23 @@ const VideoReader = () => {
 
   const getAcademyUser = useCallback(() => {
     try {
-      const rawUser = localStorage.getItem(ACADEMY_USER_KEY);
+      for (const key of ACADEMY_USER_KEYS) {
+        const rawUser = localStorage.getItem(key);
 
-      if (!rawUser) return null;
+        if (!rawUser) continue;
 
-      return JSON.parse(rawUser);
+        try {
+          const parsed = JSON.parse(rawUser);
+
+          if (parsed && typeof parsed === "object") {
+            return parsed;
+          }
+        } catch {
+          // Continue checking other possible user keys.
+        }
+      }
+
+      return null;
     } catch (err) {
       console.warn("Unable to read Academy user:", err);
       return null;
@@ -264,8 +306,7 @@ const VideoReader = () => {
     if (!resource) return false;
 
     return (
-      resource.resource_type === "youtube" ||
-      resource.resource_type === "YouTube" ||
+      String(resource.resource_type || "").toLowerCase() === "youtube" ||
       isYouTubeUrl(resourceSource)
     );
   }, [resource, resourceSource]);
@@ -295,121 +336,174 @@ const VideoReader = () => {
 
   /* =========================================================
      FETCH STUDENT RESOURCE
-  ========================================================= */
+    ======================================================== */
+const fetchResource = useCallback(async () => {
+  if (requestRef.current) {
+    requestRef.current.abort();
+  }
 
-  const fetchResource = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    setResource(null);
+  const controller = new AbortController();
+  requestRef.current = controller;
 
-    try {
-      if (!id) {
-        throw new Error("No video resource ID was provided.");
-      }
+  setLoading(true);
+  setError("");
+  setResource(null);
 
-      const token = getAcademyToken();
-      const academyUser = getAcademyUser();
+  try {
+    if (!id) {
+      throw new Error("No video resource ID was provided.");
+    }
 
-      if (!token) {
-        throw new Error(
-          "Your student session has expired. Please log in again."
-        );
-      }
+    const token = getAcademyToken();
 
-      if (
-        academyUser?.userType &&
-        academyUser.userType.toLowerCase() !== "student"
-      ) {
-        throw new Error(
-          "Please log in with your student account to watch this lesson."
-        );
-      }
+    const academyUser = getAcademyUser();
 
-      console.log("ACADEMY VIDEO REQUEST", {
-        hasToken: Boolean(token),
-        userType: academyUser?.userType,
-        resourceId: id,
+    const userType = String(
+      academyUser?.userType ||
+        academyUser?.user_type ||
+        academyUser?.role ||
+        ""
+    )
+      .toLowerCase()
+      .trim();
+
+    const acceptedStudentTypes = [
+      "",
+      "student",
+      "academy_student",
+      "academystudent",
+    ];
+
+    if (!acceptedStudentTypes.includes(userType)) {
+      throw new Error(
+        "Please log in with your student account to watch this lesson."
+      );
+    }
+
+    // Academy Lessons resource endpoint.
+    // The resource ID must be academy_lesson_resources.id.
+    const endpoint =
+      `${ACADEMY_API_BASE}/student/lesson-resources/${encodeURIComponent(id)}`;
+
+    console.log("SCHOLIQEN ACADEMY VIDEO REQUEST:", {
+      resourceId: id,
+      endpoint,
+      hasToken: Boolean(token),
+      userType,
+    });
+
+    const headers = {
+      Accept: "application/json",
+    };
+
+    // The endpoint can receive these headers if the session has a token.
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+      headers["x-academy-token"] = token;
+    }
+
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers,
+      signal: controller.signal,
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (response.status === 401) {
+      throw new Error(
+        "Your student authentication token is invalid or has expired. Please log in again."
+      );
+    }
+
+    if (response.status === 403) {
+      throw new Error(
+        data?.message ||
+          "You are not authorized to access this video."
+      );
+    }
+
+    if (response.status === 404) {
+      throw new Error(
+        data?.message ||
+          "This video could not be found. Make sure the resource belongs to a published lesson."
+      );
+    }
+
+    if (!response.ok) {
+      console.error("Academy video resource API error:", {
+        status: response.status,
+        endpoint,
+        response: data,
       });
 
-      /*
-       * IMPORTANT:
-       * Use the Academy student endpoint.
-       * Do not use /api/resources/:id here.
-       */
+      throw new Error(
+        data?.message ||
+          data?.error ||
+          `Failed to load video (${response.status}).`
+      );
+    }
 
-      const response = await fetch(
-        `${API_URL}/api/academy/student/resources/${encodeURIComponent(id)}`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-            "x-academy-token": token,
-          },
-        }
+    const item =
+      data?.resource ||
+      data?.data?.resource ||
+      data?.data ||
+      data;
+
+    if (!item || item.id === undefined || item.id === null) {
+      console.error(
+        "Unexpected Academy video resource response:",
+        data
       );
 
-      const data = await response.json().catch(() => null);
-
-      if (response.status === 401) {
-        throw new Error(
-          "Your student authentication token is invalid or has expired. Please log in again."
-        );
-      }
-
-      if (response.status === 403) {
-        throw new Error(
-          data?.message ||
-            "You are not authorized to access this video. Check that it belongs to your registered class and subject."
-        );
-      }
-
-      if (response.status === 404) {
-        throw new Error(
-          data?.message || "This video could not be found."
-        );
-      }
-
-      if (!response.ok) {
-        throw new Error(
-          data?.message ||
-            data?.error ||
-            `Failed to load video (${response.status}).`
-        );
-      }
-
-      const item =
-        data?.resource ||
-        data?.data?.resource ||
-        data?.data ||
-        data;
-
-      if (!item?.id) {
-        throw new Error("Video resource was not found.");
-      }
-
-      const videoSource = getResourceVideoUrl(item);
-
-      if (!videoSource) {
-        throw new Error(
-          "This resource does not have a valid video URL."
-        );
-      }
-
-      setResource(item);
-    } catch (err) {
-      console.error("VideoReader error:", err);
-
-      setError(
-        err?.message || "Unable to load this video."
+      throw new Error(
+        "The server responded, but the video resource was not returned."
       );
-    } finally {
+    }
+
+    const videoSource = getResourceVideoUrl(item);
+
+    if (!videoSource) {
+      throw new Error(
+        "This resource does not have a valid video URL. Check the uploaded video file."
+      );
+    }
+
+    console.log("SCHOLIQEN VIDEO RESOURCE LOADED:", {
+      id: item.id,
+      title: item.title,
+      resourceType: item.resource_type || item.resourceType,
+      videoSource,
+    });
+
+    setResource(item);
+  } catch (err) {
+    if (err.name === "AbortError") return;
+
+    console.error("VideoReader error:", err);
+
+    setError(
+      err?.message || "Unable to load this video."
+    );
+  } finally {
+    if (!controller.signal.aborted) {
       setLoading(false);
     }
-  }, [id, getAcademyToken, getAcademyUser]);
+  }
+}, [id, getAcademyToken, getAcademyUser]);
+
+/* =========================================================
+     LOAD RESOURCE WHEN PAGE OPENS
+  ========================================================= */
 
   useEffect(() => {
     fetchResource();
+
+    return () => {
+      if (requestRef.current) {
+        requestRef.current.abort();
+      }
+    };
   }, [fetchResource]);
 
   /* =========================================================
@@ -548,14 +642,23 @@ const VideoReader = () => {
   ========================================================= */
 
   const handleVideoError = (event) => {
-    console.error(
-      "HTML video playback error:",
-      event?.currentTarget?.error
-    );
+    const mediaError = event?.currentTarget?.error;
 
-    setError(
-      "The video file could not be played. Check that the uploaded file exists and that the server can serve it."
-    );
+    console.error("HTML video playback error:", mediaError);
+
+    let message =
+      "The video file could not be played. Check that the uploaded file exists and that the server can serve it.";
+
+    if (mediaError?.code === 2) {
+      message = "A network error occurred while loading the video.";
+    } else if (mediaError?.code === 3) {
+      message = "The video file could not be decoded.";
+    } else if (mediaError?.code === 4) {
+      message =
+        "The video format is not supported or the video file URL is incorrect.";
+    }
+
+    setError(message);
   };
 
   /* =========================================================
@@ -863,7 +966,6 @@ const VideoReader = () => {
 
   return (
     <div className="min-h-screen bg-[#f5f7fb] text-slate-800">
-
       {/* TOP NAVIGATION */}
 
       <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur-xl">
@@ -908,7 +1010,6 @@ const VideoReader = () => {
       {/* PAGE CONTENT */}
 
       <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-
         {/* BREADCRUMB */}
 
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -939,15 +1040,12 @@ const VideoReader = () => {
         {/* MAIN GRID */}
 
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-
           {/* LEFT: VIDEO AND LESSON INFORMATION */}
 
           <section className="min-w-0 space-y-5">
-
             {/* VIDEO PLAYER */}
 
             <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#080b12] shadow-[0_18px_55px_rgba(15,23,42,0.16)]">
-
               {/* PLAYER HEADER */}
 
               <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#10141e] px-4 py-3 sm:px-5">
@@ -979,7 +1077,6 @@ const VideoReader = () => {
                 className="group relative overflow-hidden bg-black"
               >
                 <div className="relative aspect-video w-full bg-black">
-
                   {isYouTube ? (
                     mediaUrl ? (
                       <iframe
@@ -1034,7 +1131,6 @@ const VideoReader = () => {
 
                 {!isYouTube && (
                   <div className="border-t border-white/10 bg-[#10141e] px-3 py-3 sm:px-5">
-
                     {/* TIMELINE */}
 
                     <div className="group/timeline relative mb-3">
@@ -1056,7 +1152,6 @@ const VideoReader = () => {
                     </div>
 
                     <div className="flex items-center gap-1 sm:gap-2">
-
                       {/* PLAY / PAUSE */}
 
                       <button
@@ -1153,35 +1248,29 @@ const VideoReader = () => {
                               </p>
                             </div>
 
-                            {[
-                              0.5,
-                              0.75,
-                              1,
-                              1.25,
-                              1.5,
-                              1.75,
-                              2,
-                            ].map((rate) => (
-                              <button
-                                key={rate}
-                                onClick={() =>
-                                  changePlaybackRate(rate)
-                                }
-                                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition ${
-                                  playbackRate === rate
-                                    ? "bg-blue-500/15 text-blue-300"
-                                    : "text-slate-300 hover:bg-white/5 hover:text-white"
-                                }`}
-                              >
-                                <span>
-                                  {rate === 1 ? "Normal" : `${rate}×`}
-                                </span>
+                            {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(
+                              (rate) => (
+                                <button
+                                  key={rate}
+                                  onClick={() =>
+                                    changePlaybackRate(rate)
+                                  }
+                                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition ${
+                                    playbackRate === rate
+                                      ? "bg-blue-500/15 text-blue-300"
+                                      : "text-slate-300 hover:bg-white/5 hover:text-white"
+                                  }`}
+                                >
+                                  <span>
+                                    {rate === 1 ? "Normal" : `${rate}×`}
+                                  </span>
 
-                                {playbackRate === rate && (
-                                  <CheckCircle2 className="h-4 w-4" />
-                                )}
-                              </button>
-                            ))}
+                                  {playbackRate === rate && (
+                                    <CheckCircle2 className="h-4 w-4" />
+                                  )}
+                                </button>
+                              )
+                            )}
                           </div>
                         )}
                       </div>
@@ -1365,7 +1454,6 @@ const VideoReader = () => {
           {/* RIGHT: COURSE SIDEBAR */}
 
           <aside className="space-y-5">
-
             {/* COURSE OVERVIEW */}
 
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -1399,9 +1487,7 @@ const VideoReader = () => {
                   </span>
 
                   <span className="text-sm font-extrabold text-blue-600">
-                    {isYouTube
-                      ? "—"
-                      : `${Math.round(progressPercent)}%`}
+                    {isYouTube ? "—" : `${Math.round(progressPercent)}%`}
                   </span>
                 </div>
 
@@ -1423,9 +1509,7 @@ const VideoReader = () => {
 
                   <span
                     className={`font-bold ${
-                      completed
-                        ? "text-emerald-600"
-                        : "text-blue-600"
+                      completed ? "text-emerald-600" : "text-blue-600"
                     }`}
                   >
                     {completed ? "Completed" : "In progress"}

@@ -50,6 +50,7 @@ const API_URL = (
 ========================================================= */
 
 const STUDENT_STORAGE_KEYS = [
+  "scholiqen_academy_user",
   "scholiqen_student",
   "academyStudent",
   "student",
@@ -99,6 +100,27 @@ const getFirstValue = (...values) => {
 };
 
 /* =========================================================
+   STUDENT PROFILE IMAGE
+========================================================= */
+
+const getStudentProfileImage = (student) =>
+  cleanValue(
+    getFirstValue(
+      student?.profileImage,
+      student?.profile_image,
+      student?.avatar,
+      student?.avatarUrl,
+      student?.avatar_url,
+      student?.photo,
+      student?.photoUrl,
+      student?.photo_url,
+      student?.image,
+      student?.imageUrl,
+      student?.image_url
+    )
+  );
+
+/* =========================================================
    STORED STUDENT
 ========================================================= */
 
@@ -106,14 +128,18 @@ const getStoredStudent = () => {
   if (typeof window === "undefined") return null;
 
   for (const key of STUDENT_STORAGE_KEYS) {
-    const stored = window.localStorage.getItem(key);
+    try {
+      const stored = window.localStorage.getItem(key);
 
-    if (!stored) continue;
+      if (!stored) continue;
 
-    const parsed = safeParse(stored);
+      const parsed = safeParse(stored);
 
-    if (parsed && typeof parsed === "object") {
-      return parsed.student || parsed.user || parsed;
+      if (parsed && typeof parsed === "object") {
+        return parsed.student || parsed.user || parsed;
+      }
+    } catch (error) {
+      console.warn("Unable to read student storage:", error);
     }
   }
 
@@ -412,10 +438,28 @@ export default function StudentLearningPortal() {
         remoteStudent &&
         typeof remoteStudent === "object"
       ) {
-        setStudent((current) => ({
-          ...(current || {}),
-          ...remoteStudent,
-        }));
+        setStudent((current) => {
+          const currentImage =
+            getStudentProfileImage(current);
+
+          const remoteImage =
+            getStudentProfileImage(remoteStudent);
+
+          const mergedStudent = {
+            ...(current || {}),
+            ...remoteStudent,
+          };
+
+          // Preserve the locally uploaded photo when
+          // the API response does not contain a photo.
+          if (currentImage && !remoteImage) {
+            mergedStudent.profileImage = currentImage;
+            mergedStudent.profile_image = currentImage;
+            mergedStudent.avatar = currentImage;
+          }
+
+          return mergedStudent;
+        });
       }
     } catch (error) {
       console.warn(
@@ -434,6 +478,68 @@ export default function StudentLearningPortal() {
   useEffect(() => {
     loadStudent();
   }, [loadStudent]);
+
+  /* =======================================================
+     LISTEN FOR PROFILE PHOTO UPDATES
+  ======================================================= */
+
+  useEffect(() => {
+    const handleStudentProfileUpdate = (event) => {
+      const updatedStudent = event.detail;
+
+      if (
+        !updatedStudent ||
+        typeof updatedStudent !== "object"
+      ) {
+        return;
+      }
+
+      setStudent((current) => ({
+        ...(current || {}),
+        ...updatedStudent,
+      }));
+    };
+
+    window.addEventListener(
+      "student-profile-updated",
+      handleStudentProfileUpdate
+    );
+
+    return () => {
+      window.removeEventListener(
+        "student-profile-updated",
+        handleStudentProfileUpdate
+      );
+    };
+  }, []);
+
+  /* =======================================================
+     SYNC PROFILE FROM OTHER TABS
+  ======================================================= */
+
+  useEffect(() => {
+    const handleStorageChange = (event) => {
+      if (
+        event.key &&
+        STUDENT_STORAGE_KEYS.includes(event.key)
+      ) {
+        const updatedStudent = getStoredStudent();
+
+        if (updatedStudent) {
+          setStudent(updatedStudent);
+        }
+      }
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+
+    return () => {
+      window.removeEventListener(
+        "storage",
+        handleStorageChange
+      );
+    };
+  }, []);
 
   useEffect(() => {
     setMobileSidebarOpen(false);
@@ -472,6 +578,11 @@ export default function StudentLearningPortal() {
 
   const initials = useMemo(
     () => getInitials(student),
+    [student]
+  );
+
+  const studentProfileImage = useMemo(
+    () => getStudentProfileImage(student),
     [student]
   );
 
@@ -551,6 +662,42 @@ export default function StudentLearningPortal() {
   const sidebarWidth = sidebarCollapsed ? 82 : 270;
 
   /* =======================================================
+     PROFILE AVATAR
+  ======================================================= */
+
+  const StudentAvatar = ({
+    size = "sidebar",
+  }) => {
+    const isTopbar = size === "topbar";
+
+    return (
+      <div
+        className={[
+          "flex shrink-0 items-center justify-center overflow-hidden border border-[#C8DCF6] bg-[#DCEAFE] font-extrabold text-[#173B67] ring-1 ring-[#C8DCF6]",
+          isTopbar
+            ? "h-8 w-8 rounded-lg text-xs"
+            : "h-10 w-10 rounded-xl text-sm",
+        ].join(" ")}
+      >
+        {studentProfileImage ? (
+          <img
+            src={studentProfileImage}
+            alt={`${studentName} profile`}
+            className="h-full w-full object-cover"
+            onError={(event) => {
+              event.currentTarget.style.display = "none";
+              event.currentTarget.parentElement.textContent =
+                initials;
+            }}
+          />
+        ) : (
+          initials
+        )}
+      </div>
+    );
+  };
+
+  /* =======================================================
      SIDEBAR CONTENT
   ======================================================= */
 
@@ -623,9 +770,7 @@ export default function StudentLearningPortal() {
             sidebarCollapsed && !mobile ? "w-auto" : "",
           ].join(" ")}
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#DCEAFE] text-sm font-bold text-[#173B67] ring-1 ring-[#C8DCF6]">
-            {initials}
-          </div>
+          <StudentAvatar size="sidebar" />
 
           {!sidebarCollapsed || mobile ? (
             <div className="ml-3 min-w-0 flex-1 text-left">
@@ -921,9 +1066,7 @@ export default function StudentLearningPortal() {
               onClick={handleProfile}
               className="ml-1 flex h-10 items-center gap-2 rounded-xl border border-[#DCE6F1] bg-white px-2 transition hover:border-[#B9CDE5] hover:bg-[#F4F8FD]"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#DCEAFE] text-xs font-extrabold text-[#173B67] ring-1 ring-[#C8DCF6]">
-                {initials}
-              </div>
+              <StudentAvatar size="topbar" />
 
               <span className="hidden max-w-[130px] truncate text-xs font-bold text-[#34516F] md:block">
                 {studentName}

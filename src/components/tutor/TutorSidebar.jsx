@@ -16,11 +16,11 @@ import {
   GraduationCap,
   CalendarDays,
   X,
+  Bell,
   Sparkles,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  FolderOpen,
   BookOpen,
   BookPlus,
 } from "lucide-react";
@@ -72,7 +72,6 @@ const menuItems = [
 
   // ==========================================================
   // TEACHING STUDIO
-  // All teaching materials will be managed inside lessons.
   // ==========================================================
 
   {
@@ -81,11 +80,6 @@ const menuItems = [
     icon: Presentation,
     description: "Manage lessons and teaching content",
     children: [
-      {
-        label: "Studio Overview",
-        path: "/academy/tutor/teaching-studio",
-        icon: FolderOpen,
-      },
       {
         label: "My Lessons",
         path: "/academy/tutor/lessons",
@@ -139,24 +133,15 @@ const menuItems = [
     ],
   },
 
+  // ==========================================================
+  // LIVE CLASSES
+  // ==========================================================
+
   {
     id: "live-classes",
     label: "Live Classes",
     icon: Video,
-    children: [
-      {
-        label: "Upcoming",
-        path: "/academy/tutor/live",
-      },
-      {
-        label: "Start Live Class",
-        path: "/academy/tutor/live/start",
-      },
-      {
-        label: "Live Classroom",
-        path: "/academy/tutor/live/classroom",
-      },
-    ],
+    path: "/academy/tutor/live",
   },
 
   {
@@ -171,6 +156,13 @@ const menuItems = [
     label: "Calendar",
     icon: CalendarDays,
     path: "/academy/tutor/calendar",
+  },
+
+  {
+    id: "announcements",
+    label: "Announcements",
+    icon: Bell,
+    path: "/academy/tutor/announcements",
   },
 
   {
@@ -289,9 +281,7 @@ export default function TutorSidebar({
   const location = useLocation();
 
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-
   const [expandedMenus, setExpandedMenus] = useState({});
-
   const [tutor, setTutor] = useState(initialTutor || null);
 
   const [profileImage, setProfileImage] = useState(

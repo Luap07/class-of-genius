@@ -32,6 +32,9 @@ import tutorAssignmentsRouter from "./routes/academyTutorAssignments.js";
 // ACADEMY ROUTES
 // ============================================================
 
+import academyCertificateRoutes, {
+  ensureCertificateTables,
+} from "./routes/academyCertificateRoutes.js";
 import academyStudentOverviewRoutes from "./routes/academyStudentOverviewRoutes.js";
 import academyChallengeRoutes from "./routes/academyChallengeRoutes.js";
 import academySlidePresentationsRoutes from "./routes/academySlidePresentations.js";
@@ -1642,7 +1645,6 @@ app.use(
   "/api/academy",
   academyChallengeRoutes
 );
-app.use("/api/academy", academyStudentOverviewRoutes);
 
 // ============================================================
 // REQUEST LOGGER

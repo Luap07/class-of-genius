@@ -24,6 +24,10 @@ import {
   ClipboardList,
   Image as ImageIcon,
   Library,
+  Award,
+  Trophy,
+  FileBadge,
+  ShieldCheck,
 } from "lucide-react";
 
 /* ============================================================
@@ -47,6 +51,30 @@ const menuItems = [
     title: "Tasks",
     icon: ClipboardList,
     path: "/admin/lms/tasks",
+  },
+
+  {
+    title: "Achievements & Certificates",
+    icon: Award,
+    collapsible: true,
+    children: [
+      {
+        title: "Overview",
+        path: "/admin/achievements",
+      },
+      {
+        title: "Achievements",
+        path: "/admin/achievements/manage",
+      },
+      {
+        title: "Certificates",
+        path: "/admin/certificates",
+      },
+      {
+        title: "Issued Certificates",
+        path: "/admin/certificates/issued",
+      },
+    ],
   },
 
   {
@@ -96,10 +124,6 @@ const menuItems = [
     icon: FlaskConical,
     path: "/admin/labs",
   },
-
-  /* ==========================================================
-     CBT
-  ========================================================== */
 
   {
     title: "CBT",
@@ -159,10 +183,6 @@ const menuItems = [
     path: "/admin/analytics",
   },
 
-  /* ==========================================================
-     LANGUAGES
-  ========================================================== */
-
   {
     title: "Languages",
     icon: Languages,
@@ -208,58 +228,20 @@ const menuItems = [
 
 const AdminSidebar = () => {
   const [isCollapsed, setIsCollapsed] = useState(true);
+  const [footerCollapsed, setFooterCollapsed] = useState(false);
 
-  const [footerCollapsed, setFooterCollapsed] =
-    useState(false);
-
-  const [languagesOpen, setLanguagesOpen] =
-    useState(false);
-
-  const [cbtOpen, setCbtOpen] =
-    useState(false);
-
-  const [schoolsOpen, setSchoolsOpen] =
-    useState(false);
-
-  /* ==========================================================
-     COLLAPSIBLE STATE
-  ========================================================== */
+  const [openMenus, setOpenMenus] = useState({});
 
   const getOpenState = (title) => {
-    if (title === "Languages") {
-      return languagesOpen;
-    }
-
-    if (title === "CBT") {
-      return cbtOpen;
-    }
-
-    if (title === "Schools") {
-      return schoolsOpen;
-    }
-
-    return false;
+    return Boolean(openMenus[title]);
   };
 
   const toggleMenu = (title) => {
-    if (title === "Languages") {
-      setLanguagesOpen((previous) => !previous);
-      return;
-    }
-
-    if (title === "CBT") {
-      setCbtOpen((previous) => !previous);
-      return;
-    }
-
-    if (title === "Schools") {
-      setSchoolsOpen((previous) => !previous);
-    }
+    setOpenMenus((previous) => ({
+      ...previous,
+      [title]: !previous[title],
+    }));
   };
-
-  /* ==========================================================
-     RENDER
-  ========================================================== */
 
   return (
     <aside
@@ -267,9 +249,7 @@ const AdminSidebar = () => {
         isCollapsed ? "w-20" : "w-72"
       }`}
     >
-      {/* ======================================================
-          HEADER
-      ====================================================== */}
+      {/* HEADER */}
 
       <div
         className={`flex items-center border-b border-slate-800 py-5 ${
@@ -289,11 +269,9 @@ const AdminSidebar = () => {
             </p>
           </div>
         ) : (
-          <div>
-            <h1 className="text-lg font-extrabold text-blue-500">
-              SQ
-            </h1>
-          </div>
+          <h1 className="text-lg font-extrabold text-blue-500">
+            SQ
+          </h1>
         )}
 
         <button
@@ -316,43 +294,30 @@ const AdminSidebar = () => {
         </button>
       </div>
 
-      {/* ======================================================
-          NAVIGATION
-      ====================================================== */}
+      {/* NAVIGATION */}
 
       <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-6 scrollbar-thin scrollbar-thumb-slate-800">
         {menuItems.map((item) => {
           const Icon = item.icon;
 
-          /* ==================================================
-             COLLAPSIBLE ITEMS
-          ================================================== */
-
           if (item.collapsible) {
-            /* ================================================
-               COLLAPSED SIDEBAR
-            ================================================= */
+            const isOpen = getOpenState(item.title);
+
+            const collapsedPath = item.title === "CBT"
+              ? "/admin/cbt"
+              : item.title === "Languages"
+                ? "/admin/languages"
+                : item.title === "Schools"
+                  ? "/admin/schools"
+                  : item.title === "Achievements & Certificates"
+                    ? "/admin/achievements"
+                    : item.children[0].path;
 
             if (isCollapsed) {
-              let collapsedPath = "/admin";
-
-              if (item.title === "CBT") {
-                collapsedPath = "/admin/cbt";
-              }
-
-              if (item.title === "Languages") {
-                collapsedPath = "/admin/languages";
-              }
-
-              if (item.title === "Schools") {
-                collapsedPath = "/admin/schools";
-              }
-
               return (
                 <NavLink
                   key={item.title}
                   to={collapsedPath}
-                  end={collapsedPath === "/admin/cbt"}
                   className={({ isActive }) =>
                     `flex items-center justify-center rounded-xl p-3 transition-all duration-200 ${
                       isActive
@@ -366,12 +331,6 @@ const AdminSidebar = () => {
                 </NavLink>
               );
             }
-
-            /* ================================================
-               EXPANDED SIDEBAR
-            ================================================= */
-
-            const isOpen = getOpenState(item.title);
 
             return (
               <div
@@ -409,14 +368,11 @@ const AdminSidebar = () => {
                   )}
                 </button>
 
-                {/* CHILDREN */}
-
                 {isOpen && (
                   <div className="ml-5 space-y-1 border-l border-slate-800 pl-3">
                     {item.children.map((child) => {
                       const isQuestionImporter =
-                        child.path ===
-                        "/admin/cbt/questions/upload";
+                        child.path === "/admin/cbt/questions/upload";
 
                       return (
                         <NavLink
@@ -425,7 +381,9 @@ const AdminSidebar = () => {
                           end={
                             child.path === "/admin/cbt" ||
                             child.path === "/admin/schools" ||
-                            child.path === "/admin/languages"
+                            child.path === "/admin/languages" ||
+                            child.path === "/admin/achievements" ||
+                            child.path === "/admin/certificates"
                           }
                           className={({ isActive }) =>
                             `flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm transition-all duration-200 ${
@@ -444,6 +402,18 @@ const AdminSidebar = () => {
                             />
                           )}
 
+                          {child.title === "Achievements" && (
+                            <Trophy size={15} />
+                          )}
+
+                          {child.title === "Certificates" && (
+                            <FileBadge size={15} />
+                          )}
+
+                          {child.title === "Issued Certificates" && (
+                            <ShieldCheck size={15} />
+                          )}
+
                           <span>{child.title}</span>
                         </NavLink>
                       );
@@ -453,10 +423,6 @@ const AdminSidebar = () => {
               </div>
             );
           }
-
-          /* ==================================================
-             STANDARD ITEMS
-          ================================================== */
 
           return (
             <NavLink
@@ -488,9 +454,7 @@ const AdminSidebar = () => {
         })}
       </nav>
 
-      {/* ======================================================
-          FOOTER
-      ====================================================== */}
+      {/* FOOTER */}
 
       {!isCollapsed && (
         <div className="border-t border-slate-800 p-4">

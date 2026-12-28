@@ -306,8 +306,7 @@ export default function StudentAchievements() {
     setError("");
 
     try {
-      const response = await apiRequest("/student/certificates");
-      const data = await response.json();
+const response = await apiRequest("/certificates/student/certificates");      const data = await response.json();
 
       const records = Array.isArray(data)
         ? data
@@ -371,8 +370,7 @@ export default function StudentAchievements() {
 
     try {
       const response = await apiRequest(
-        `/student/certificates/${encodeURIComponent(id)}/download`,
-        {
+`/certificates/student/certificates/${encodeURIComponent(id)}/download`,        {
           headers: {
             Accept: "application/pdf, application/octet-stream",
           },
@@ -407,46 +405,45 @@ export default function StudentAchievements() {
   /* =======================================================
      PREVIEW CERTIFICATE
   ======================================================= */
+const handlePreview = async (certificate) => {
+  const id = getCertificateId(certificate);
 
-  const handlePreview = async (certificate) => {
-    const id = getCertificateId(certificate);
+  if (!id) {
+    setError("This certificate does not have a valid ID.");
+    return;
+  }
 
-    if (!id) {
-      setError("This certificate does not have a valid ID.");
-      return;
-    }
+  setSelectedCertificate(certificate);
+  setPreviewLoading(true);
+  setPreviewUrl("");
+  setError("");
 
-    setSelectedCertificate(certificate);
-    setPreviewLoading(true);
-    setPreviewUrl("");
-    setError("");
-
-    try {
-      const response = await apiRequest(
-        `/student/certificates/${encodeURIComponent(id)}/download`,
-        {
-          headers: {
-            Accept: "application/pdf, application/octet-stream",
-          },
-        }
-      );
-
-      const blob = await response.blob();
-
-      if (!blob.size) {
-        throw new Error("The certificate preview is empty.");
+  try {
+    const response = await apiRequest(
+      `/certificates/student/certificates/${encodeURIComponent(id)}/image`,
+      {
+        headers: {
+          Accept: "image/png, image/jpeg, image/webp",
+        },
       }
+    );
 
-      const url = window.URL.createObjectURL(blob);
-      setPreviewUrl(url);
-    } catch (err) {
-      console.error("Certificate preview error:", err);
-      setError(err.message || "Unable to preview this certificate.");
-      setSelectedCertificate(null);
-    } finally {
-      setPreviewLoading(false);
+    const blob = await response.blob();
+
+    if (!blob.size || !blob.type.startsWith("image/")) {
+      throw new Error("The certificate image is unavailable or invalid.");
     }
-  };
+
+    const url = window.URL.createObjectURL(blob);
+    setPreviewUrl(url);
+  } catch (err) {
+    console.error("Certificate image preview error:", err);
+    setError(err.message || "Unable to preview this certificate image.");
+    setSelectedCertificate(null);
+  } finally {
+    setPreviewLoading(false);
+  }
+};
 
   /* =======================================================
      CLOSE PREVIEW
@@ -734,26 +731,26 @@ export default function StudentAchievements() {
                 </div>
               </div>
 
-              <div className="min-h-[350px] flex-1 bg-slate-100">
-                {previewLoading ? (
-                  <div className="flex h-[60vh] flex-col items-center justify-center">
-                    <Loader2 size={35} className="animate-spin text-blue-600" />
-                    <p className="mt-3 text-sm text-slate-500">
-                      Preparing certificate preview...
-                    </p>
-                  </div>
-                ) : previewUrl ? (
-                  <iframe
-                    title="Certificate preview"
-                    src={previewUrl}
-                    className="h-[75vh] w-full border-0"
-                  />
-                ) : (
-                  <div className="flex h-[60vh] items-center justify-center text-sm text-slate-500">
-                    Certificate preview is unavailable.
-                  </div>
-                )}
-              </div>
+            <div className="flex min-h-[350px] flex-1 items-center justify-center overflow-auto bg-[#e8eef6] p-3 sm:p-6">
+  {previewLoading ? (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center">
+      <Loader2 size={35} className="animate-spin text-blue-600" />
+      <p className="mt-3 text-sm font-medium text-slate-500">
+        Preparing certificate image...
+      </p>
+    </div>
+  ) : previewUrl ? (
+    <img
+      src={previewUrl}
+      alt={getCertificateTitle(selectedCertificate)}
+      className="block h-auto max-h-[75vh] w-full max-w-full rounded-lg object-contain shadow-xl"
+    />
+  ) : (
+    <div className="flex min-h-[60vh] items-center justify-center text-sm text-slate-500">
+      Certificate image is unavailable.
+    </div>
+  )}
+</div>
             </motion.div>
           </motion.div>
         )}

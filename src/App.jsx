@@ -802,6 +802,12 @@ const AnimatedRoutes = () => {
 
           <Route path="tasks" element={<StudentTasks />} />
 
+            {/* STUDENT TASK SUBMISSION AND RESULT */}
+
+<Route
+  path="task/:id"
+  element={<StudentTaskSubmission />}
+/>
           <Route
             path="assignments"
             element={<StudentAssignments />}

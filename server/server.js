@@ -1664,6 +1664,12 @@ app.use(
   academySlidePresentationsRoutes
 );
 
+// Register certificate API
+app.use(
+  "/api/academy/certificates",
+  academyCertificateRoutes
+);
+
 // ============================================================
 // ACADEMY CLASS GROUP CHAT
 // ============================================================

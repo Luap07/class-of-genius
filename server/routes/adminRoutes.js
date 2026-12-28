@@ -953,4 +953,515 @@ router.delete(
   }
 );
 
+// =========================================================
+// CHALLENGE + SCHOOL CBT RESULTS MONITOR
+// GET /api/admin/learning-results
+// =========================================================
+
+router.get(
+  "/learning-results",
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const [challengeResult, cbtResult] = await Promise.all([
+        pool.query(`
+          SELECT
+            a.id AS attempt_id,
+            a.challenge_id AS assessment_id,
+            'challenge' AS assessment_type,
+
+            COALESCE(c.title, 'Untitled Challenge') AS assessment_title,
+
+            COALESCE(
+              NULLIF(TRIM(a.student_name), ''),
+              NULLIF(TRIM(u.full_name), ''),
+              NULLIF(TRIM(u.name), ''),
+              NULLIF(TRIM(u.student_name), ''),
+              TRIM(CONCAT_WS(' ', u.first_name, u.last_name)),
+              'Unknown Student'
+            ) AS student_name,
+
+            COALESCE(
+              NULLIF(TRIM(
+                to_jsonb(en)->>'student_reference'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'studentReference'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'reference'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'student_ref'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'reference_number'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'admission_number'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(u)->>'student_reference'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(u)->>'reference'
+              ), '')
+            ) AS student_reference,
+
+            a.student_id,
+            a.enrollment_id,
+            a.student_email,
+
+            COALESCE(
+              NULLIF(TRIM(a.student_class), ''),
+              c.class_name,
+              ''
+            ) AS class_name,
+
+            COALESCE(a.subject, c.subject, '') AS subject,
+
+            a.total_questions,
+            a.answered_questions,
+            a.correct_answers,
+            a.incorrect_answers,
+            a.unanswered,
+
+            a.total_marks,
+            a.obtained_marks,
+            a.score,
+
+            a.status,
+            a.started_at,
+            a.submitted_at,
+            a.created_at,
+
+            a.expires_at
+
+          FROM academy_challenge_attempts a
+
+          LEFT JOIN academy_challenges c
+            ON c.id = a.challenge_id
+
+          LEFT JOIN academy_student_enrollments en
+            ON en.enrollment_id::text = a.enrollment_id::text
+
+          LEFT JOIN academy_users u
+            ON u.id::text = a.student_id::text
+
+          ORDER BY
+            a.submitted_at DESC NULLS LAST,
+            a.created_at DESC
+
+          LIMIT 1000
+        `),
+
+        pool.query(`
+          SELECT
+            a.id AS attempt_id,
+            a.exam_id AS assessment_id,
+            'cbt' AS assessment_type,
+
+            COALESCE(e.title, 'Untitled Examination') AS assessment_title,
+
+            COALESCE(
+              NULLIF(TRIM(a.student_name), ''),
+              NULLIF(TRIM(u.full_name), ''),
+              NULLIF(TRIM(u.name), ''),
+              NULLIF(TRIM(u.student_name), ''),
+              TRIM(CONCAT_WS(' ', u.first_name, u.last_name)),
+              'Unknown Student'
+            ) AS student_name,
+
+            COALESCE(
+              NULLIF(TRIM(
+                to_jsonb(en)->>'student_reference'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'studentReference'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'reference'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'student_ref'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'reference_number'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(en)->>'admission_number'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(u)->>'student_reference'
+              ), ''),
+              NULLIF(TRIM(
+                to_jsonb(u)->>'reference'
+              ), '')
+            ) AS student_reference,
+
+            a.student_id,
+            a.enrollment_id,
+            a.student_email,
+
+            COALESCE(
+              NULLIF(TRIM(a.student_class), ''),
+              e.class_name,
+              ''
+            ) AS class_name,
+
+            COALESCE(a.subject, e.subject, '') AS subject,
+
+            a.total_questions,
+            (
+              COALESCE(a.correct_answers, 0) +
+              COALESCE(a.incorrect_answers, 0)
+            ) AS answered_questions,
+
+            a.correct_answers,
+            a.incorrect_answers,
+            a.unanswered,
+
+            a.total_marks,
+            a.obtained_marks,
+            a.score,
+
+            a.status,
+            a.started_at,
+            a.submitted_at,
+            a.created_at,
+
+            a.expires_at
+
+          FROM school_exam_attempts a
+
+          LEFT JOIN school_exams e
+            ON e.id = a.exam_id
+
+          LEFT JOIN academy_student_enrollments en
+            ON en.enrollment_id::text = a.enrollment_id::text
+
+          LEFT JOIN academy_users u
+            ON u.id::text = a.student_id::text
+
+          ORDER BY
+            a.submitted_at DESC NULLS LAST,
+            a.created_at DESC
+
+          LIMIT 1000
+        `),
+      ]);
+
+      const challenges = challengeResult.rows.map((row) => ({
+        ...row,
+        score: Number(row.score) || 0,
+        total_marks: Number(row.total_marks) || 0,
+        obtained_marks: Number(row.obtained_marks) || 0,
+        total_questions: Number(row.total_questions) || 0,
+        answered_questions: Number(row.answered_questions) || 0,
+        correct_answers: Number(row.correct_answers) || 0,
+        incorrect_answers: Number(row.incorrect_answers) || 0,
+        unanswered: Number(row.unanswered) || 0,
+      }));
+
+      const cbt = cbtResult.rows.map((row) => ({
+        ...row,
+        score: Number(row.score) || 0,
+        total_marks: Number(row.total_marks) || 0,
+        obtained_marks: Number(row.obtained_marks) || 0,
+        total_questions: Number(row.total_questions) || 0,
+        answered_questions: Number(row.answered_questions) || 0,
+        correct_answers: Number(row.correct_answers) || 0,
+        incorrect_answers: Number(row.incorrect_answers) || 0,
+        unanswered: Number(row.unanswered) || 0,
+      }));
+
+      const allAttempts = [...challenges, ...cbt];
+
+      const completed = allAttempts.filter((item) =>
+        ["submitted", "expired"].includes(
+          String(item.status || "").toLowerCase()
+        )
+      );
+
+      const averageScore = completed.length
+        ? Number((
+            completed.reduce(
+              (total, item) => total + item.score,
+              0
+            ) / completed.length
+          ).toFixed(2))
+        : 0;
+
+      return res.json({
+        success: true,
+
+        summary: {
+          challengeAttempts: challenges.length,
+          cbtAttempts: cbt.length,
+          totalAttempts: allAttempts.length,
+          completedAttempts: completed.length,
+          inProgressAttempts: allAttempts.filter(
+            (item) => item.status === "in_progress"
+          ).length,
+          averageScore,
+        },
+
+        challenges,
+        cbt,
+      });
+    } catch (error) {
+      console.error("Admin learning results error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load Challenge and CBT results.",
+        error:
+          process.env.NODE_ENV === "development"
+            ? error.message
+            : undefined,
+      });
+    }
+  }
+);
+
+// =========================================================
+// ADMIN LEARNING RESULTS — CBT + CHALLENGES
+// GET /api/admin/learning-results
+// =========================================================
+
+router.get("/learning-results", requireAdmin, async (req, res) => {
+  try {
+    const [cbtTable, challengeTable] = await Promise.all([
+      pool.query(
+        `SELECT to_regclass('public.academy_cbt_attempts') AS table_name`
+      ),
+      pool.query(
+        `SELECT to_regclass('public.academy_challenge_attempts') AS table_name`
+      ),
+    ]);
+
+    const cbtExists = Boolean(cbtTable.rows[0]?.table_name);
+    const challengeExists = Boolean(challengeTable.rows[0]?.table_name);
+
+    let cbt = [];
+    let challenges = [];
+
+    // -----------------------------------------------------
+    // CBT RESULTS
+    // -----------------------------------------------------
+
+    if (cbtExists) {
+      const result = await pool.query(`
+        SELECT
+          a.id,
+          a.exam_id,
+          a.student_id,
+          a.enrollment_id,
+          a.student_name,
+          a.student_email,
+          a.subjects,
+          a.started_at,
+          a.submitted_at,
+          a.duration_seconds,
+          a.total_questions,
+          a.correct_answers,
+          a.incorrect_answers,
+          a.unanswered,
+          a.score,
+          a.status,
+          en.first_name,
+          en.middle_name,
+          en.last_name,
+          en.grade,
+          en.school_level
+        FROM academy_cbt_attempts a
+        LEFT JOIN academy_student_enrollments en
+          ON en.enrollment_id::text = a.enrollment_id::text
+        ORDER BY
+          COALESCE(a.submitted_at, a.started_at, a.created_at) DESC
+        LIMIT 2000
+      `);
+
+      cbt = result.rows.map((row) => {
+        const enrollmentName = [
+          row.first_name,
+          row.middle_name,
+          row.last_name,
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        return {
+          id: row.id,
+          exam_id: row.exam_id,
+          assessment: `CBT Exam #${row.exam_id}`,
+          student_id: row.student_id || "",
+          student_reference: null,
+          enrollment_id: row.enrollment_id || "",
+          student_name:
+            row.student_name ||
+            enrollmentName ||
+            "Unknown student",
+          student_email: row.student_email || "",
+          class_name: row.grade || row.school_level || "Not available",
+          subjects: Array.isArray(row.subjects) ? row.subjects : [],
+          subject: Array.isArray(row.subjects)
+            ? row.subjects.join(", ")
+            : "",
+          total_questions: Number(row.total_questions || 0),
+          correct_answers: Number(row.correct_answers || 0),
+          incorrect_answers: Number(row.incorrect_answers || 0),
+          unanswered: Number(row.unanswered || 0),
+          score: Number(row.score || 0),
+          duration_seconds: Number(row.duration_seconds || 0),
+          status: row.status || "unknown",
+          started_at: row.started_at,
+          submitted_at: row.submitted_at,
+          assessment_type: "CBT",
+        };
+      });
+    }
+
+    // -----------------------------------------------------
+    // CHALLENGE RESULTS
+    // -----------------------------------------------------
+
+    if (challengeExists) {
+      const result = await pool.query(`
+        SELECT
+          a.id,
+          a.challenge_id,
+          a.student_id,
+          a.enrollment_id,
+          a.student_name,
+          a.student_email,
+          a.student_class,
+          a.subject,
+          a.started_at,
+          a.submitted_at,
+          a.total_questions,
+          a.answered_questions,
+          a.correct_answers,
+          a.incorrect_answers,
+          a.unanswered,
+          a.total_marks,
+          a.obtained_marks,
+          a.score,
+          a.status,
+          c.title AS challenge_title,
+          c.class_name AS challenge_class,
+          c.subject AS challenge_subject,
+          en.first_name,
+          en.middle_name,
+          en.last_name,
+          en.grade,
+          en.school_level
+        FROM academy_challenge_attempts a
+        LEFT JOIN academy_challenges c
+          ON c.id = a.challenge_id
+        LEFT JOIN academy_student_enrollments en
+          ON en.enrollment_id::text = a.enrollment_id::text
+        ORDER BY
+          COALESCE(a.submitted_at, a.started_at, a.created_at) DESC
+        LIMIT 2000
+      `);
+
+      challenges = result.rows.map((row) => {
+        const enrollmentName = [
+          row.first_name,
+          row.middle_name,
+          row.last_name,
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        return {
+          id: row.id,
+          challenge_id: row.challenge_id,
+          assessment: row.challenge_title || "Challenge",
+          student_id: row.student_id || "",
+          student_reference: null,
+          enrollment_id: row.enrollment_id || "",
+          student_name:
+            row.student_name ||
+            enrollmentName ||
+            "Unknown student",
+          student_email: row.student_email || "",
+          class_name:
+            row.student_class ||
+            row.challenge_class ||
+            row.grade ||
+            row.school_level ||
+            "Not available",
+          subject:
+            row.subject ||
+            row.challenge_subject ||
+            "Not available",
+          total_questions: Number(row.total_questions || 0),
+          answered_questions: Number(row.answered_questions || 0),
+          correct_answers: Number(row.correct_answers || 0),
+          incorrect_answers: Number(row.incorrect_answers || 0),
+          unanswered: Number(row.unanswered || 0),
+          total_marks: Number(row.total_marks || 0),
+          obtained_marks: Number(row.obtained_marks || 0),
+          score: Number(row.score || 0),
+          status: row.status || "unknown",
+          started_at: row.started_at,
+          submitted_at: row.submitted_at,
+          assessment_type: "Challenge",
+        };
+      });
+    }
+
+    // -----------------------------------------------------
+    // SUMMARY
+    // -----------------------------------------------------
+
+    const allResults = [...cbt, ...challenges];
+
+    const submitted = allResults.filter((item) =>
+      ["submitted", "completed"].includes(
+        String(item.status).toLowerCase()
+      )
+    );
+
+    const averageScore = submitted.length
+      ? submitted.reduce(
+          (total, item) => total + Number(item.score || 0),
+          0
+        ) / submitted.length
+      : 0;
+
+    res.json({
+      success: true,
+      summary: {
+        total_attempts: allResults.length,
+        total_cbt_attempts: cbt.length,
+        total_challenge_attempts: challenges.length,
+        submitted_attempts: submitted.length,
+        in_progress_attempts: allResults.filter(
+          (item) =>
+            String(item.status).toLowerCase() === "in_progress"
+        ).length,
+        average_score: Number(averageScore.toFixed(2)),
+      },
+      cbt,
+      challenges,
+    });
+  } catch (error) {
+    console.error("Admin learning results error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Unable to load learning results.",
+      error:
+        process.env.NODE_ENV === "development"
+          ? error.message
+          : undefined,
+    });
+  }
+});
+
+
+export { requireAdmin };
 export default router;

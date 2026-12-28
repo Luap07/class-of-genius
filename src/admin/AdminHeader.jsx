@@ -1,63 +1,106 @@
+
 import React, { useEffect, useState } from "react";
-import { Search, Bell, Settings, UserCircle2, Sun, Moon } from "lucide-react";
+import {
+  Search,
+  Bell,
+  Settings,
+  UserCircle2,
+  Sun,
+  Moon,
+} from "lucide-react";
 
 const AdminHeader = () => {
   const [dateTime, setDateTime] = useState(new Date());
-  const [darkMode, setDarkMode] = useState(true);
+  const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
-    const timer = setInterval(() => setDateTime(new Date()), 60000); // Update once per minute
+    const timer = setInterval(() => {
+      setDateTime(new Date());
+    }, 60000);
+
     return () => clearInterval(timer);
   }, []);
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-white/10 bg-[#0f172a]/80 backdrop-blur-md">
+    <header className="sticky top-0 z-40 w-full border-b border-blue-100 bg-[#dce6fa]/95  backdrop-blur-md">
       <div className="flex h-20 items-center justify-between px-6">
-        
-        {/* Left Section: Title & Time */}
+
+        {/* Left Section */}
         <div className="flex flex-col">
-          <h1 className="text-xl font-bold text-white tracking-tight">Admin Dashboard</h1>
-          <p className="text-xs text-slate-400 font-medium">
-            {dateTime.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} • {dateTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            Admin Dashboard
+          </h1>
+
+          <p className="text-xs font-medium text-slate-500">
+            {dateTime.toLocaleDateString(undefined, {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+            })}
+            {" • "}
+            {dateTime.toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
           </p>
         </div>
 
-        {/* Center Section: Search Bar */}
-        <div className="hidden lg:flex flex-1 max-w-md mx-8">
-          <div className="relative w-full group">
-            <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-blue-400 transition-colors" />
+        {/* Search Bar */}
+        <div className="mx-8 hidden max-w-md flex-1 lg:flex">
+          <div className="group relative w-full">
+            <Search
+              size={18}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-600"
+            />
+
             <input
               type="text"
               placeholder="Search data..."
-              className="w-full rounded-full border border-slate-700 bg-slate-950/50 py-2.5 pl-11 pr-4 text-sm text-slate-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/50 transition-all placeholder:text-slate-600"
+              className="w-full rounded-full border border-blue-100 bg-white/80 py-2.5 pl-11 pr-4 text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
             />
           </div>
         </div>
 
-        {/* Right Section: Actions */}
+        {/* Right Section */}
         <div className="flex items-center gap-2">
           {[
-            { icon: darkMode ? Sun : Moon, onClick: () => setDarkMode(!darkMode) },
-            { icon: Bell, badge: true },
-            { icon: Settings }
+            {
+              icon: darkMode ? Sun : Moon,
+              onClick: () => setDarkMode(!darkMode),
+            },
+            { icon: Bell },
+            { icon: Settings },
           ].map((item, idx) => (
             <button
               key={idx}
+              type="button"
               onClick={item.onClick}
-              className="relative p-2.5 rounded-full bg-slate-800/50 text-slate-300 hover:bg-slate-700 hover:text-white transition-all"
+              className="relative rounded-full border border-blue-100 bg-white/80 p-2.5 text-slate-600 transition-all hover:bg-blue-600 hover:text-white"
             >
               <item.icon size={20} />
-              {item.badge && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-blue-500 ring-2 ring-[#0f172a]"></span>}
+
+              {idx === 1 && (
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-blue-600 ring-2 ring-[#eef3ff]" />
+              )}
             </button>
           ))}
 
-          {/* Profile Section */}
-          <div className="flex items-center gap-3 ml-2 pl-4 border-l border-slate-700">
-            <div className="text-right hidden md:block">
-              <p className="text-sm font-semibold text-white">Scholiqen Admin</p>
-              <p className="text-[10px] uppercase tracking-wider text-blue-400 font-bold">Super Admin</p>
+          {/* Profile */}
+          <div className="ml-2 flex items-center gap-3 border-l border-blue-200 pl-4">
+            <div className="hidden text-right md:block">
+              <p className="text-sm font-semibold text-slate-900">
+                Scholiqen Admin
+              </p>
+
+              <p className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
+                Super Admin
+              </p>
             </div>
-            <UserCircle2 size={36} className="text-slate-600 hover:text-blue-400 transition-colors cursor-pointer" />
+
+            <UserCircle2
+              size={36}
+              className="cursor-pointer text-slate-500 transition-colors hover:text-blue-600"
+            />
           </div>
         </div>
       </div>

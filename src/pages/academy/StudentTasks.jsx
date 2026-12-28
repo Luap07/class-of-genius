@@ -475,13 +475,25 @@ const StudentTasks = () => {
   /* =======================================================
      AUTH TOKEN
   ======================================================= */
+const getToken = useCallback(() => {
+  const tokenKeys = [
+    "scholiqen_academy_token",
+    "academy_token",
+    "scholiqen_token",
+    "access_token",
+    "token",
+  ];
 
-  const getToken = useCallback(() => {
-    return localStorage.getItem(
-      ACADEMY_TOKEN_KEY
-    );
-  }, []);
+  for (const key of tokenKeys) {
+    const token = localStorage.getItem(key);
 
+    if (token && token.trim()) {
+      return token.trim().replace(/^Bearer\s+/i, "");
+    }
+  }
+
+  return null;
+}, []);
   /* =======================================================
      LOAD TASKS
   ======================================================= */

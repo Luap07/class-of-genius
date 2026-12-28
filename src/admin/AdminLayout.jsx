@@ -1,3 +1,4 @@
+
 import React from "react";
 import { Outlet } from "react-router-dom";
 
@@ -6,7 +7,7 @@ import AdminHeader from "./AdminHeader";
 
 const AdminLayout = () => {
   return (
-    <div className="flex h-screen bg-slate-950 text-white overflow-hidden">
+    <div className="flex h-screen overflow-hidden bg-[#eef3ff] text-slate-900">
 
       {/* Sidebar */}
       <AdminSidebar />
@@ -18,7 +19,7 @@ const AdminLayout = () => {
         <AdminHeader />
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto bg-slate-950 p-6">
+        <main className="flex-1 overflow-y-auto bg-[#eef3ff] p-6">
 
           <div className="mx-auto max-w-7xl">
             <Outlet />

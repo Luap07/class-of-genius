@@ -55,7 +55,7 @@ import CourseCategories from "../pages/admin/lms/CourseCategories";
 import TopicsAdmin from "../pages/admin/lms/TopicsAdmin";
 import CreateTopic from "../pages/admin/lms/CreateTopic";
 import EditTopic from "../pages/admin/lms/EditTopic";
-
+import AdminCertificates from "./achievements/AdminCertificates";
 import ResourcesAdmin from "../pages/admin/lms/ResourcesAdmin";
 import CreateResource from "../pages/admin/lms/CreateResource";
 import EditResource from "../pages/admin/lms/EditResource";
@@ -187,6 +187,7 @@ const AdminRoutes = () => {
           element={<AdminDashboard />}
         />
 
+
         {/* ====================================================
             LMS
         ==================================================== */}
@@ -195,6 +196,9 @@ const AdminRoutes = () => {
           path="lms"
           element={<CoursesAdmin />}
         />
+
+        <Route path="certificates" element={<AdminCertificates />}
+/>
 
         {/* ====================================================
             MAIN TASKS PAGE

@@ -5,6 +5,10 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 
+import {
+  resolveAuthenticatedStudent,
+} from "./academyEnrollmentRoutes.js";
+
 const router = express.Router();
 
 /* =========================================================
@@ -28,49 +32,41 @@ if (!fs.existsSync(uploadDirectory)) {
 ========================================================= */
 
 const ALLOWED_MIME_TYPES = new Set([
-  // Documents
   "application/pdf",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 
-  // Presentations
   "application/vnd.ms-powerpoint",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 
-  // Spreadsheets
   "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 
-  // Text
   "text/plain",
   "text/csv",
 
-  // Images
   "image/jpeg",
   "image/png",
   "image/webp",
   "image/gif",
 
-  // Audio
   "audio/mpeg",
   "audio/mp3",
   "audio/wav",
   "audio/ogg",
   "audio/webm",
 
-  // Video
   "video/mp4",
   "video/webm",
   "video/ogg",
   "video/quicktime",
 
-  // Archives
   "application/zip",
   "application/x-zip-compressed",
 ]);
 
 /* =========================================================
-   FILE EXTENSIONS
+   ALLOWED FILE EXTENSIONS
 ========================================================= */
 
 const ALLOWED_EXTENSIONS = new Set([
@@ -114,7 +110,9 @@ const storage = multer.diskStorage({
   },
 
   filename: (req, file, cb) => {
-    const extension = path.extname(file.originalname);
+    const extension = path.extname(
+      file.originalname
+    );
 
     const baseName = path
       .basename(file.originalname, extension)
@@ -143,8 +141,9 @@ const fileFilter = (req, file, cb) => {
     file.mimetype
   );
 
-  const validExtension =
-    ALLOWED_EXTENSIONS.has(extension);
+  const validExtension = ALLOWED_EXTENSIONS.has(
+    extension
+  );
 
   if (!validMimeType && !validExtension) {
     return cb(
@@ -154,7 +153,7 @@ const fileFilter = (req, file, cb) => {
     );
   }
 
-  cb(null, true);
+  return cb(null, true);
 };
 
 /* =========================================================
@@ -180,9 +179,11 @@ function buildAttachment(file) {
   return {
     name: file.originalname,
     filename: file.filename,
+
     url: `/uploads/tasks/${encodeURIComponent(
       file.filename
     )}`,
+
     type: file.mimetype,
     size: file.size,
   };
@@ -241,7 +242,7 @@ function deleteUploadedFiles(attachments = []) {
 }
 
 /* =========================================================
-   AUTH
+   ADMIN AUTHENTICATION
 ========================================================= */
 
 const requireAdmin = (req, res, next) => {
@@ -251,80 +252,128 @@ const requireAdmin = (req, res, next) => {
 
     if (!authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
+        success: false,
         message: "Authentication required.",
       });
     }
 
-    const token = authHeader.slice(7);
+    const token = authHeader.slice(7).trim();
+
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication token is missing.",
+      });
+    }
+
+    const jwtSecret =
+      process.env.JWT_SECRET?.trim();
+
+    if (!jwtSecret) {
+      console.error(
+        "JWT_SECRET is not configured."
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Authentication configuration error.",
+      });
+    }
 
     const decoded = jwt.verify(
       token,
-      process.env.JWT_SECRET
+      jwtSecret
     );
 
     if (decoded.role !== "admin") {
       return res.status(403).json({
+        success: false,
         message: "Admin access required.",
       });
     }
 
     req.user = decoded;
 
-    next();
+    return next();
   } catch (error) {
-    console.error("Task auth error:", error);
+    console.error(
+      "Task admin authentication error:",
+      error.message
+    );
 
     return res.status(401).json({
-      message:
-        "Invalid or expired authentication token.",
+      success: false,
+      message: "Invalid or expired authentication token.",
     });
   }
 };
 
 /* =========================================================
-   USER AUTH
+   STUDENT AUTHENTICATION
+
+   Uses the same resolver as academyEnrollmentRoutes.js.
+
+   Important:
+   resolveAuthenticatedStudent accepts req only.
 ========================================================= */
 
-const requireAuth = (req, res, next) => {
+const requireAuth = async (req, res, next) => {
   try {
-    const authHeader =
-      req.headers.authorization || "";
+    const authenticated =
+      await resolveAuthenticatedStudent(req);
 
-    if (!authHeader.startsWith("Bearer ")) {
+    if (
+      !authenticated ||
+      !authenticated.student
+    ) {
       return res.status(401).json({
-        message: "Authentication required.",
+        success: false,
+        message: "Student authentication required.",
       });
     }
 
-    const token = authHeader.slice(7);
+    req.studentAuth = authenticated;
 
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
+    req.student = authenticated.student;
 
-    req.user = decoded;
+    req.studentColumns =
+      authenticated.columns || [];
 
-    next();
+    req.studentClass =
+      authenticated.studentClass || null;
+
+    req.user =
+      authenticated.decoded ||
+      authenticated.student;
+
+    return next();
   } catch (error) {
     console.error(
-      "Task user auth error:",
-      error
+      "STUDENT TASK AUTH ERROR:",
+      {
+        message: error.message,
+        status: error.status,
+      }
     );
 
-    return res.status(401).json({
+    return res.status(
+      error.status || 401
+    ).json({
+      success: false,
+
       message:
-        "Invalid or expired authentication token.",
+        error.message ||
+        "Student authentication failed.",
     });
   }
 };
 
 /* =========================================================
-   TEST
+   TEST TASK API
 ========================================================= */
 
 router.get("/test", (req, res) => {
-  res.json({
+  return res.json({
     success: true,
     message: "Task API is working.",
   });
@@ -332,7 +381,14 @@ router.get("/test", (req, res) => {
 
 /* =========================================================
    GET ALL TASKS
-   Student Tasks.jsx
+   STUDENT TASKS PAGE
+
+   Returns:
+   - tasks
+   - weeklyTasks
+   - monthlyTasks
+
+   The student authentication resolver is required.
 ========================================================= */
 
 router.get("/", requireAuth, async (req, res) => {
@@ -369,20 +425,16 @@ router.get("/", requireAuth, async (req, res) => {
         wt.created_at ASC
     `);
 
-    /*
-      Monthly quizzes are included if the table exists.
-      If you haven't migrated monthly_quizzes yet,
-      we simply return an empty array.
-    */
-
     let monthlyTasks = [];
 
     try {
       const monthlyResult = await pool.query(`
         SELECT
           mq.*,
+
           ct.title AS topic_title,
           ct.course_id,
+
           c.title AS course_title
 
         FROM monthly_quizzes mq
@@ -393,7 +445,8 @@ router.get("/", requireAuth, async (req, res) => {
         LEFT JOIN courses c
           ON c.id = ct.course_id
 
-        ORDER BY mq.quiz_number ASC
+        ORDER BY
+          mq.quiz_number ASC
       `);
 
       monthlyTasks =
@@ -407,19 +460,31 @@ router.get("/", requireAuth, async (req, res) => {
       monthlyTasks = [];
     }
 
-    res.json({
-      weeklyTasks:
-        weeklyResult.rows || [],
+    const weeklyTasks =
+      weeklyResult.rows || [];
+
+    return res.json({
+      success: true,
+
+      // StudentTasks.jsx compatibility
+      tasks: weeklyTasks,
+
+      // Existing response properties
+      weeklyTasks,
+
       monthlyTasks,
     });
   } catch (error) {
     console.error(
-      "Get tasks error:",
+      "Get student tasks error:",
       error
     );
 
-    res.status(500).json({
+    return res.status(500).json({
+      success: false,
+
       message: "Failed to load tasks.",
+
       error:
         process.env.NODE_ENV === "development"
           ? error.message
@@ -430,7 +495,7 @@ router.get("/", requireAuth, async (req, res) => {
 
 /* =========================================================
    GET TASKS FOR A TOPIC
-   Admin WeeklyTasksAdmin
+   ADMIN WEEKLY TASKS PAGE
 ========================================================= */
 
 router.get(
@@ -442,6 +507,7 @@ router.get(
 
       if (!topicId) {
         return res.status(400).json({
+          success: false,
           message: "Topic ID is required.",
         });
       }
@@ -452,6 +518,7 @@ router.get(
           ct.id,
           ct.title,
           ct.course_id,
+
           c.title AS course_title
 
         FROM course_topics ct
@@ -468,6 +535,7 @@ router.get(
 
       if (topicResult.rows.length === 0) {
         return res.status(404).json({
+          success: false,
           message: "Topic not found.",
         });
       }
@@ -498,7 +566,8 @@ router.get(
         [topicId]
       );
 
-      res.json({
+      return res.json({
+        success: true,
         topic: topicResult.rows[0],
         tasks: tasksResult.rows,
       });
@@ -508,9 +577,9 @@ router.get(
         error
       );
 
-      res.status(500).json({
-        message:
-          "Failed to load weekly tasks.",
+      return res.status(500).json({
+        success: false,
+        message: "Failed to load weekly tasks.",
       });
     }
   }
@@ -554,21 +623,29 @@ router.get(
 
       if (result.rows.length === 0) {
         return res.status(404).json({
+          success: false,
           message: "Task not found.",
         });
       }
 
-      res.json({
+      return res.json({
+        success: true,
         task: result.rows[0],
       });
     } catch (error) {
       console.error(
-        "Get task error:",
+        "Get single task error:",
         error
       );
 
-      res.status(500).json({
+      return res.status(500).json({
+        success: false,
         message: "Failed to load task.",
+
+        error:
+          process.env.NODE_ENV === "development"
+            ? error.message
+            : undefined,
       });
     }
   }
@@ -576,7 +653,8 @@ router.get(
 
 /* =========================================================
    CREATE WEEKLY TASK
-   Supports multipart/form-data + attachments
+   ADMIN
+   MULTIPART/FORM-DATA + ATTACHMENTS
 ========================================================= */
 
 router.post(
@@ -605,6 +683,7 @@ router.post(
         );
 
         return res.status(400).json({
+          success: false,
           message: "Topic ID is required.",
         });
       }
@@ -618,15 +697,13 @@ router.post(
         );
 
         return res.status(400).json({
-          message:
-            "Task title is required.",
+          success: false,
+          message: "Task title is required.",
         });
       }
 
       const attachments =
-        uploadedFiles.map(
-          buildAttachment
-        );
+        uploadedFiles.map(buildAttachment);
 
       const result = await pool.query(
         `
@@ -669,9 +746,12 @@ router.post(
         ]
       );
 
-      res.status(201).json({
+      return res.status(201).json({
+        success: true,
+
         message:
           "Weekly task created successfully.",
+
         task: result.rows[0],
       });
     } catch (error) {
@@ -680,20 +760,16 @@ router.post(
         error
       );
 
-      /*
-        If database insertion fails,
-        remove the files that were just uploaded.
-      */
-
       deleteUploadedFiles(
-        uploadedFiles.map(
-          buildAttachment
-        )
+        uploadedFiles.map(buildAttachment)
       );
 
-      res.status(500).json({
+      return res.status(500).json({
+        success: false,
+
         message:
           "Failed to create weekly task.",
+
         error:
           process.env.NODE_ENV === "development"
             ? error.message
@@ -705,7 +781,12 @@ router.post(
 
 /* =========================================================
    UPDATE WEEKLY TASK
-   Supports replacing / adding attachments
+   ADMIN
+
+   Supports:
+   - Adding attachments
+   - Removing attachments
+   - Replacing all attachments
 ========================================================= */
 
 router.put(
@@ -735,22 +816,14 @@ router.put(
         !String(title).trim()
       ) {
         deleteUploadedFiles(
-          uploadedFiles.map(
-            buildAttachment
-          )
+          uploadedFiles.map(buildAttachment)
         );
 
         return res.status(400).json({
-          message:
-            "Task title is required.",
+          success: false,
+          message: "Task title is required.",
         });
       }
-
-      /*
-        Get the existing task first so we can
-        preserve its attachments if no new
-        attachment operation was requested.
-      */
 
       const existingResult =
         await pool.query(
@@ -768,16 +841,13 @@ router.put(
           [id]
         );
 
-      if (
-        existingResult.rows.length === 0
-      ) {
+      if (existingResult.rows.length === 0) {
         deleteUploadedFiles(
-          uploadedFiles.map(
-            buildAttachment
-          )
+          uploadedFiles.map(buildAttachment)
         );
 
         return res.status(404).json({
+          success: false,
           message: "Task not found.",
         });
       }
@@ -790,102 +860,65 @@ router.put(
           existingTask.attachments
         );
 
-      /*
-        New attachments are added to
-        existing attachments.
+      let attachments = [
+        ...existingAttachments,
+      ];
 
-        If the frontend sends:
-          remove_attachments
-        those matching files are removed.
-      */
-
-      let attachments =
-        [...existingAttachments];
+      /* REMOVE SELECTED ATTACHMENTS */
 
       const removeAttachments =
         parseAttachments(
           req.body.remove_attachments
         );
 
-      if (
-        removeAttachments.length > 0
-      ) {
-        const removeNames =
-          new Set(
-            removeAttachments
-              .map(
-                (item) =>
-                  item.filename ||
-                  item.name ||
-                  item.url
-              )
-              .filter(Boolean)
-          );
+      if (removeAttachments.length > 0) {
+        const removeNames = new Set(
+          removeAttachments
+            .map(
+              (item) =>
+                item.filename ||
+                item.name ||
+                item.url
+            )
+            .filter(Boolean)
+        );
 
         const removedFiles =
           attachments.filter(
             (item) =>
-              removeNames.has(
-                item.filename
-              ) ||
-              removeNames.has(
-                item.name
-              ) ||
-              removeNames.has(
-                item.url
-              )
+              removeNames.has(item.filename) ||
+              removeNames.has(item.name) ||
+              removeNames.has(item.url)
           );
-
-        deleteUploadedFiles(
-          removedFiles
-        );
 
         attachments =
           attachments.filter(
             (item) =>
               !(
-                removeNames.has(
-                  item.filename
-                ) ||
-                removeNames.has(
-                  item.name
-                ) ||
-                removeNames.has(
-                  item.url
-                )
+                removeNames.has(item.filename) ||
+                removeNames.has(item.name) ||
+                removeNames.has(item.url)
               )
           );
+
+        deleteUploadedFiles(removedFiles);
       }
 
-      /*
-        Add newly uploaded files.
-      */
+      /* ADD NEW ATTACHMENTS */
 
       const newAttachments =
-        uploadedFiles.map(
-          buildAttachment
-        );
+        uploadedFiles.map(buildAttachment);
 
       attachments = [
         ...attachments,
         ...newAttachments,
       ];
 
-      /*
-        Optional complete replacement.
-
-        If the frontend sends:
-          replace_attachments=true
-
-        the existing attachments are
-        removed and only newly uploaded
-        files remain.
-      */
+      /* COMPLETE ATTACHMENT REPLACEMENT */
 
       const replaceAttachments =
         String(
-          req.body.replace_attachments ||
-            ""
+          req.body.replace_attachments || ""
         ).toLowerCase() === "true";
 
       if (replaceAttachments) {
@@ -893,76 +926,75 @@ router.put(
           existingAttachments
         );
 
-        attachments =
-          newAttachments;
+        attachments = newAttachments;
       }
 
-      const result =
-        await pool.query(
-          `
-          UPDATE weekly_tasks
+      const result = await pool.query(
+        `
+        UPDATE weekly_tasks
 
-          SET
-            topic_id =
-              COALESCE($1, topic_id),
+        SET
+          topic_id =
+            COALESCE($1, topic_id),
 
-            title = $2,
+          title = $2,
 
-            description = $3,
+          description = $3,
 
-            week =
-              COALESCE($4, week),
+          week =
+            COALESCE($4, week),
 
-            due_date = $5,
+          due_date = $5,
 
-            priority =
-              COALESCE($6, priority),
+          priority =
+            COALESCE($6, priority),
 
-            difficulty =
-              COALESCE($7, difficulty),
+          difficulty =
+            COALESCE($7, difficulty),
 
-            xp =
-              COALESCE($8, xp),
+          xp =
+            COALESCE($8, xp),
 
-            attachments =
-              $9::jsonb
+          attachments =
+            $9::jsonb
 
-          WHERE id = $10
+        WHERE id = $10
 
-          RETURNING *
-          `,
-          [
-            topic_id || null,
-            String(title).trim(),
-            description || null,
+        RETURNING *
+        `,
+        [
+          topic_id || null,
 
-            week !== undefined &&
-            week !== ""
-              ? Number(week)
-              : null,
+          String(title).trim(),
 
-            due_date || null,
+          description || null,
 
-            priority || null,
+          week !== undefined && week !== ""
+            ? Number(week)
+            : null,
 
-            difficulty || null,
+          due_date || null,
 
-            xp !== undefined &&
-            xp !== ""
-              ? Number(xp)
-              : null,
+          priority || null,
 
-            JSON.stringify(
-              attachments
-            ),
+          difficulty || null,
 
-            id,
-          ]
-        );
+          xp !== undefined && xp !== ""
+            ? Number(xp)
+            : null,
 
-      res.json({
+          JSON.stringify(attachments),
+
+          id,
+        ]
+      );
+
+      return res.json({
+        success: true,
+
         message:
           "Weekly task updated successfully.",
+
         task: result.rows[0],
       });
     } catch (error) {
@@ -971,20 +1003,16 @@ router.put(
         error
       );
 
-      /*
-        New files are deleted if the
-        update fails.
-      */
-
       deleteUploadedFiles(
-        uploadedFiles.map(
-          buildAttachment
-        )
+        uploadedFiles.map(buildAttachment)
       );
 
-      res.status(500).json({
+      return res.status(500).json({
+        success: false,
+
         message:
           "Failed to update weekly task.",
+
         error:
           process.env.NODE_ENV === "development"
             ? error.message
@@ -996,7 +1024,9 @@ router.put(
 
 /* =========================================================
    DELETE WEEKLY TASK
-   Also deletes its uploaded files
+   ADMIN
+
+   Also deletes its uploaded files.
 ========================================================= */
 
 router.delete(
@@ -1005,11 +1035,6 @@ router.delete(
   async (req, res) => {
     try {
       const { id } = req.params;
-
-      /*
-        Get attachments before deleting
-        the database record.
-      */
 
       const existingResult =
         await pool.query(
@@ -1027,45 +1052,37 @@ router.delete(
           [id]
         );
 
-      if (
-        existingResult.rows.length === 0
-      ) {
+      if (existingResult.rows.length === 0) {
         return res.status(404).json({
+          success: false,
           message: "Task not found.",
         });
       }
 
       const attachments =
         parseAttachments(
-          existingResult.rows[0]
-            .attachments
+          existingResult.rows[0].attachments
         );
 
-      const result =
-        await pool.query(
-          `
-          DELETE FROM weekly_tasks
+      const result = await pool.query(
+        `
+        DELETE FROM weekly_tasks
 
-          WHERE id = $1
+        WHERE id = $1
 
-          RETURNING id
-          `,
-          [id]
-        );
-
-      /*
-        Remove physical files after
-        successful database deletion.
-      */
-
-      deleteUploadedFiles(
-        attachments
+        RETURNING id
+        `,
+        [id]
       );
 
-      res.json({
+      deleteUploadedFiles(attachments);
+
+      return res.json({
         success: true,
+
         message:
           "Weekly task deleted successfully.",
+
         id: result.rows[0].id,
       });
     } catch (error) {
@@ -1074,9 +1091,9 @@ router.delete(
         error
       );
 
-      res.status(500).json({
-        message:
-          "Unable to delete weekly task.",
+      return res.status(500).json({
+        success: false,
+        message: "Unable to delete weekly task.",
       });
     }
   }
@@ -1089,30 +1106,29 @@ router.delete(
 router.use(
   (error, req, res, next) => {
     if (
-      error instanceof
-      multer.MulterError
+      error instanceof multer.MulterError
     ) {
-      if (
-        error.code ===
-        "LIMIT_FILE_SIZE"
-      ) {
+      if (error.code === "LIMIT_FILE_SIZE") {
         return res.status(400).json({
+          success: false,
+
           message:
             "A file is too large. Maximum size is 100 MB per file.",
         });
       }
 
-      if (
-        error.code ===
-        "LIMIT_FILE_COUNT"
-      ) {
+      if (error.code === "LIMIT_FILE_COUNT") {
         return res.status(400).json({
+          success: false,
+
           message:
             "You can upload a maximum of 10 files per task.",
         });
       }
 
       return res.status(400).json({
+        success: false,
+
         message:
           error.message ||
           "File upload error.",
@@ -1126,14 +1142,20 @@ router.use(
       );
 
       return res.status(400).json({
+        success: false,
+
         message:
           error.message ||
           "Unable to upload task file.",
       });
     }
 
-    next();
+    return next();
   }
 );
+
+/* =========================================================
+   EXPORT ROUTER
+========================================================= */
 
 export default router;

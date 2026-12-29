@@ -468,6 +468,70 @@ router.get(
   }
 );
 
+
+// ============================================================
+// STUDENT: GET ONE UPLOADED LEARNING MATERIAL
+// GET /api/documents/student/materials/:id
+// ============================================================
+
+router.get(
+  "/student/materials/:id",
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+
+      const result = await pool.query(
+        `
+        SELECT
+          d.id,
+          d.title,
+          d.description,
+          d.category_id,
+          d.category,
+          d.file_url,
+          d.thumbnail_url,
+          d.file_type,
+          d.file_size,
+          d.created_at
+        FROM documents d
+        INNER JOIN course_categories cc
+          ON cc.id = d.category_id
+        WHERE
+          d.id = $1
+          AND d.file_url IS NOT NULL
+          AND TRIM(d.file_url) <> ''
+          AND cc.active = true
+        LIMIT 1
+        `,
+        [id]
+      );
+
+      if (!result.rows.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Material not found.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        document: result.rows[0],
+      });
+    } catch (error) {
+      console.error(
+        "STUDENT SINGLE MATERIAL ERROR:",
+        error
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load this learning material.",
+      });
+    }
+  }
+);
+
+
 // ============================================================
 // GET DOCUMENT FILE
 // Used by PDFReader.jsx

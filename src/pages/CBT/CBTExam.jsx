@@ -1,3 +1,4 @@
+
 import React, {
   useCallback,
   useEffect,
@@ -32,10 +33,7 @@ import {
   XCircle,
 } from "lucide-react";
 
-import {
-  motion,
-  AnimatePresence,
-} from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 
 /* ============================================================
    CONFIGURATION
@@ -44,20 +42,12 @@ import {
 const QUESTIONS_PER_SUBJECT = 40;
 const EXAM_DURATION_MINUTES = 120;
 
-/*
- * Set this to true only when you want to
- * completely ignore an old saved exam.
- */
-const FORCE_FRESH_EXAM = false;
-
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL?.replace(
-    /\/$/,
-    ""
-  ) || "http://localhost:5000";
+  import.meta.env.VITE_API_URL?.replace(/\/$/, "") ||
+  "http://localhost:5000";
 
 /* ============================================================
-   GENERAL HELPERS
+   HELPERS
 ============================================================ */
 
 const normalize = (value) =>
@@ -67,622 +57,244 @@ const normalize = (value) =>
     .replace(/\s+/g, " ")
     .toLowerCase();
 
-const examsMatch = (a, b) =>
-  normalize(a) === normalize(b);
-
-const subjectsMatch = (a, b) =>
-  normalize(a) === normalize(b);
-
-const formatSubjectName = (subject) =>
-  String(subject ?? "").trim() ||
-  "Subject";
-
 const shuffleArray = (items) => {
   const array = [...items];
 
-  for (
-    let i = array.length - 1;
-    i > 0;
-    i--
-  ) {
-    const j = Math.floor(
-      Math.random() * (i + 1)
-    );
-
-    [
-      array[i],
-      array[j],
-    ] = [
-      array[j],
-      array[i],
-    ];
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
   }
 
   return array;
 };
 
-/* ============================================================
-   QUESTION HELPERS
-============================================================ */
+const getQuestionText = (question) =>
+  question?.question ??
+  question?.question_text ??
+  question?.text ??
+  "";
 
-const getQuestionText = (question) => {
-  if (!question) {
-    return "";
-  }
+const getCorrectAnswerValue = (question) =>
+  String(
+    question?.answer ??
+      question?.correct_answer ??
+      question?.correctAnswer ??
+      ""
+  ).trim();
 
-  return (
-    question.question ??
-    question.question_text ??
-    question.text ??
-    ""
+const getComprehensionId = (question) =>
+  String(
+    question?.passage_id ??
+      question?.comprehension_id ??
+      question?.comprehensionId ??
+      ""
+  ).trim();
+
+const getComprehensionName = (question) =>
+  String(
+    question?.passage_title ??
+      question?.comprehension_title ??
+      question?.comprehensionTitle ??
+      ""
+  ).trim();
+
+const getPassageValue = (question) =>
+  String(
+    question?.passage ??
+      question?.passage_text ??
+      question?.comprehension ??
+      ""
+  ).trim();
+
+const isComprehensionQuestion = (question) =>
+  Boolean(
+    getComprehensionId(question) ||
+      getComprehensionName(question) ||
+      getPassageValue(question)
   );
-};
 
 const getQuestionOptions = (question) => {
-  if (!question) {
-    return [];
+  if (!question) return [];
+
+  let options = question.options;
+
+  if (typeof options === "string") {
+    try {
+      options = JSON.parse(options);
+    } catch {
+      options = null;
+    }
   }
 
-  /*
-   * First try JSONB options.
-   */
-  if (question.options) {
-    let options =
-      question.options;
+  if (Array.isArray(options)) {
+    return options
+      .map((option, index) => ({
+        key:
+          option && typeof option === "object"
+            ? option.key ??
+              option.letter ??
+              String.fromCharCode(65 + index)
+            : String.fromCharCode(65 + index),
+        text:
+          option && typeof option === "object"
+            ? option.text ??
+              option.value ??
+              option.option ??
+              ""
+            : String(option ?? ""),
+      }))
+      .filter((option) => String(option.text).trim());
+  }
 
-    if (
-      typeof options ===
-      "string"
-    ) {
-      try {
-        options =
-          JSON.parse(options);
-      } catch {
-        options = null;
-      }
-    }
+  if (options && typeof options === "object") {
+    const keys = [
+      "A", "B", "C", "D",
+      "a", "b", "c", "d",
+      "optionA", "optionB", "optionC", "optionD",
+    ];
 
-    /*
-     * JSON array:
-     *
-     * [
-     *   { key: "A", text: "..." },
-     *   ...
-     * ]
-     */
-    if (
-      Array.isArray(options)
-    ) {
-      return options
-        .map(
-          (
-            option,
-            index
-          ) => {
-            if (
-              option &&
-              typeof option ===
-                "object"
-            ) {
-              return {
-                key:
-                  option.key ??
-                  option.letter ??
-                  String.fromCharCode(
-                    65 + index
-                  ),
-                text:
-                  option.text ??
-                  option.value ??
-                  option.option ??
-                  "",
-              };
-            }
+    const result = [];
+    const seen = new Set();
 
-            return {
-              key:
-                String.fromCharCode(
-                  65 + index
-                ),
-              text: String(
-                option ?? ""
-              ),
-            };
-          }
-        )
-        .filter(
-          (option) =>
-            String(
-              option.text ??
-                ""
-            ).trim() !== ""
-        );
-    }
+    keys.forEach((key) => {
+      const value = options[key];
 
-    /*
-     * JSON object.
-     */
-    if (
-      options &&
-      typeof options ===
-        "object"
-    ) {
-      const result = [];
-      const seen = new Set();
+      if (
+        value !== undefined &&
+        value !== null &&
+        String(value).trim()
+      ) {
+        const normalized = normalize(value);
 
-      const possibleKeys = [
-        "A",
-        "B",
-        "C",
-        "D",
-        "a",
-        "b",
-        "c",
-        "d",
-        "optionA",
-        "optionB",
-        "optionC",
-        "optionD",
-      ];
+        if (!seen.has(normalized)) {
+          seen.add(normalized);
 
-      possibleKeys.forEach(
-        (key) => {
-          const value =
-            options[key];
-
-          if (
-            value !==
-              undefined &&
-            value !== null &&
-            String(
-              value
-            ).trim() !== ""
-          ) {
-            const normalizedValue =
-              normalize(value);
-
-            if (
-              !seen.has(
-                normalizedValue
-              )
-            ) {
-              seen.add(
-                normalizedValue
-              );
-
-              result.push({
-                key: String.fromCharCode(
-                  65 +
-                    result.length
-                ),
-                text: String(
-                  value
-                ),
-              });
-            }
-          }
+          result.push({
+            key: String.fromCharCode(65 + result.length),
+            text: String(value),
+          });
         }
-      );
-
-      if (result.length) {
-        return result;
       }
-    }
+    });
+
+    if (result.length) return result;
   }
 
-  /*
-   * Neon columns.
-   *
-   * These are deliberately referenced
-   * using normal JS property access.
-   */
-  return [
-    {
-      key: "A",
-      text: question.optionA,
-    },
-    {
-      key: "B",
-      text: question.optionB,
-    },
-    {
-      key: "C",
-      text: question.optionC,
-    },
-    {
-      key: "D",
-      text: question.optionD,
-    },
-  ].filter(
-    (option) =>
-      option.text !==
-        undefined &&
-      option.text !==
-        null &&
-      String(
-        option.text
-      ).trim() !== ""
-  );
-};
-
-const getCorrectAnswerValue = (
-  question
-) => {
-  if (!question) {
-    return "";
-  }
-
-  return String(
-    question.answer ??
-      question.correct_answer ??
-      question.correctAnswer ??
-      ""
-  ).trim();
+  return ["A", "B", "C", "D"]
+    .map((key) => ({
+      key,
+      text: question[`option${key}`],
+    }))
+    .filter(
+      (option) =>
+        option.text !== undefined &&
+        option.text !== null &&
+        String(option.text).trim()
+    );
 };
 
 /* ============================================================
-   COMPREHENSION HELPERS
+   QUESTION SELECTION
+   PRESERVES COMPREHENSION GROUPS
 ============================================================ */
 
-const getComprehensionId = (
-  question
-) => {
-  if (!question) {
-    return "";
+const selectQuestions = (questions, targetCount) => {
+  if (!Array.isArray(questions)) return [];
+
+  if (questions.length <= targetCount) {
+    return shuffleArray(questions);
   }
 
-  return String(
-    question.passage_id ??
-      question.comprehension_id ??
-      question.comprehensionId ??
-      ""
-  ).trim();
-};
+  const groups = new Map();
+  const standalone = [];
 
-const getComprehensionName = (
-  question
-) => {
-  if (!question) {
-    return "";
-  }
-
-  return String(
-    question.passage_title ??
-      question.comprehension_title ??
-      question.comprehensionTitle ??
-      ""
-  ).trim();
-};
-
-const getPassageValue = (
-  question
-) => {
-  if (!question) {
-    return "";
-  }
-
-  return String(
-    question.passage ??
-      question.passage_text ??
-      question.comprehension ??
-      ""
-  ).trim();
-};
-
-const isComprehensionQuestion = (
-  question
-) =>
-  Boolean(
-    getComprehensionId(
-      question
-    ) ||
-      getComprehensionName(
-        question
-      ) ||
-      getPassageValue(
-        question
-      )
-  );
-
-/* ============================================================
-   SELECT QUESTIONS
-============================================================ */
-
-const selectQuestionsKeepingComprehensionGroups =
-  (
-    questions,
-    targetCount
-  ) => {
-    if (
-      !Array.isArray(
-        questions
-      )
-    ) {
-      return [];
+  questions.forEach((question) => {
+    if (!isComprehensionQuestion(question)) {
+      standalone.push(question);
+      return;
     }
 
-    if (
-      questions.length <=
-      targetCount
-    ) {
-      return shuffleArray(
-        questions
-      );
+    const key =
+      getComprehensionId(question) ||
+      normalize(getComprehensionName(question)) ||
+      normalize(getPassageValue(question));
+
+    if (!groups.has(key)) groups.set(key, []);
+
+    groups.get(key).push(question);
+  });
+
+  const selected = [];
+
+  for (const group of shuffleArray([...groups.values()])) {
+    if (selected.length + group.length <= targetCount) {
+      selected.push(...shuffleArray(group));
     }
+  }
 
-    const groups = new Map();
-    const standalone = [];
+  for (const question of shuffleArray(standalone)) {
+    if (selected.length >= targetCount) break;
+    selected.push(question);
+  }
 
-    questions.forEach(
-      (question) => {
-        if (
-          isComprehensionQuestion(
-            question
-          )
-        ) {
-          const id =
-            getComprehensionId(
-              question
-            );
-
-          const title =
-            getComprehensionName(
-              question
-            );
-
-          const key =
-            id ||
-            normalize(title) ||
-            `passage-${Math.random()}`;
-
-          if (!groups.has(key)) {
-            groups.set(
-              key,
-              []
-            );
-          }
-
-          groups
-            .get(key)
-            .push(question);
-        } else {
-          standalone.push(
-            question
-          );
-        }
-      }
+  if (selected.length < targetCount) {
+    const selectedIds = new Set(
+      selected.map((question) => String(question.id))
     );
 
-    const shuffledGroups =
-      shuffleArray(
-        Array.from(
-          groups.values()
-        )
-      );
+    for (const question of shuffleArray(questions)) {
+      if (selected.length >= targetCount) break;
 
-    const shuffledStandalone =
-      shuffleArray(
-        standalone
-      );
-
-    const selected = [];
-
-    /*
-     * Keep complete comprehension
-     * groups where possible.
-     */
-    for (const group of shuffledGroups) {
-      if (
-        selected.length +
-          group.length <=
-        targetCount
-      ) {
-        selected.push(
-          ...shuffleArray(
-            group
-          )
-        );
+      if (!selectedIds.has(String(question.id))) {
+        selected.push(question);
+        selectedIds.add(String(question.id));
       }
     }
+  }
 
-    /*
-     * Fill remaining spaces.
-     */
-    for (const question of shuffledStandalone) {
-      if (
-        selected.length >=
-        targetCount
-      ) {
-        break;
-      }
-
-      selected.push(
-        question
-      );
-    }
-
-    /*
-     * Final fallback.
-     */
-    if (
-      selected.length <
-      targetCount
-    ) {
-      const selectedIds =
-        new Set(
-          selected.map(
-            (question) =>
-              String(
-                question.id
-              )
-          )
-        );
-
-      const remaining =
-        shuffleArray(
-          questions.filter(
-            (question) =>
-              !selectedIds.has(
-                String(
-                  question.id
-                )
-              )
-          )
-        );
-
-      for (const question of remaining) {
-        if (
-          selected.length >=
-          targetCount
-        ) {
-          break;
-        }
-
-        selected.push(
-          question
-        );
-      }
-    }
-
-    return shuffleArray(
-      selected.slice(
-        0,
-        targetCount
-      )
-    );
-  };
+  return shuffleArray(selected.slice(0, targetCount));
+};
 
 /* ============================================================
-   MATH RENDERING
-============================================================ */
-
-/*
- * This renderer handles mathematics coming from the CBT
- * database, including:
- *
- * <sup>8</sup>
- * <sub>2</sub>
- *
- * <span class="math-fraction">
- *   <span>1</span>
- *   <span>3</span>
- * </span>
- *
- * \<span class="math-fraction">\<span>1\</span>\<span>3\</span>\</span>
- *
- * \frac{1}{3}
- * \sqrt{x}
- * x^2
- * x^{2}
- * x_2
- * x_{2}
- *
- * IMPORTANT:
- *
- * \left(
- *
- * must NOT become:
- *
- * ≤ft(
- *
- * So \left and \right are processed BEFORE
- * \le / \leq / \ge / etc.
- */
-
-/* ============================================================
-   SUPERSCRIPT / SUBSCRIPT MAPS
+   MATHEMATICAL RENDERING
 ============================================================ */
 
 const SUPER_MAP = {
-  "0": "⁰",
-  "1": "¹",
-  "2": "²",
-  "3": "³",
-  "4": "⁴",
-  "5": "⁵",
-  "6": "⁶",
-  "7": "⁷",
-  "8": "⁸",
-  "9": "⁹",
-  "+": "⁺",
-  "-": "⁻",
-  "=": "⁼",
-  "(": "⁽",
-  ")": "⁾",
-  n: "ⁿ",
-  i: "ⁱ",
+  "0": "⁰", "1": "¹", "2": "²", "3": "³",
+  "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷",
+  "8": "⁸", "9": "⁹", "+": "⁺", "-": "⁻",
+  "=": "⁼", "(": "⁽", ")": "⁾", n: "ⁿ", i: "ⁱ",
 };
 
 const SUB_MAP = {
-  "0": "₀",
-  "1": "₁",
-  "2": "₂",
-  "3": "₃",
-  "4": "₄",
-  "5": "₅",
-  "6": "₆",
-  "7": "₇",
-  "8": "₈",
-  "9": "₉",
-  "+": "₊",
-  "-": "₋",
-  "=": "₌",
-  "(": "₍",
-  ")": "₎",
-  a: "ₐ",
-  e: "ₑ",
-  h: "ₕ",
-  i: "ᵢ",
-  j: "ⱼ",
-  k: "ₖ",
-  l: "ₗ",
-  m: "ₘ",
-  n: "ₙ",
-  o: "ₒ",
-  p: "ₚ",
-  r: "ᵣ",
-  s: "ₛ",
-  t: "ₜ",
-  u: "ᵤ",
-  v: "ᵥ",
-  x: "ₓ",
+  "0": "₀", "1": "₁", "2": "₂", "3": "₃",
+  "4": "₄", "5": "₅", "6": "₆", "7": "₇",
+  "8": "₈", "9": "₉", "+": "₊", "-": "₋",
+  "=": "₌", "(": "₍", ")": "₎",
+  a: "ₐ", e: "ₑ", h: "ₕ", i: "ᵢ", j: "ⱼ",
+  k: "ₖ", l: "ₗ", m: "ₘ", n: "ₙ", o: "ₒ",
+  p: "ₚ", r: "ᵣ", s: "ₛ", t: "ₜ", u: "ᵤ",
+  v: "ᵥ", x: "ₓ",
 };
 
 const toSuperscript = (value) =>
-  String(value ?? "")
-    .split("")
-    .map(
-      (char) =>
-        SUPER_MAP[char] ?? char
-    )
+  [...String(value ?? "")]
+    .map((char) => SUPER_MAP[char] ?? char)
     .join("");
 
 const toSubscript = (value) =>
-  String(value ?? "")
-    .split("")
-    .map(
-      (char) =>
-        SUB_MAP[char] ?? char
-    )
+  [...String(value ?? "")]
+    .map((char) => SUB_MAP[char] ?? char)
     .join("");
 
-/* ============================================================
-   HTML ENTITY CLEANING
-============================================================ */
-
-const decodeHtmlEntities = (value) => {
-  if (!value) {
-    return "";
-  }
-
-  return String(value)
+const decodeHtmlEntities = (value) =>
+  String(value ?? "")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&#039;/gi, "'")
+    .replace(/&#39;|&#039;/gi, "'")
     .replace(/&times;/gi, "×")
     .replace(/&divide;/gi, "÷")
     .replace(/&minus;/gi, "−")
@@ -690,7 +302,6 @@ const decodeHtmlEntities = (value) => {
     .replace(/&le;/gi, "≤")
     .replace(/&ge;/gi, "≥")
     .replace(/&ne;/gi, "≠");
-};
 
 const escapeHtml = (value) =>
   String(value ?? "")
@@ -700,206 +311,32 @@ const escapeHtml = (value) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 
-const stripHtmlTags = (value) =>
-  String(value ?? "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/gi, " ");
+const stripHtml = (value) =>
+  String(value ?? "").replace(/<[^>]*>/g, "");
 
-/* ============================================================
-   NORMALIZE ESCAPED HTML
-============================================================ */
-
-const normalizeMathMarkup = (value) => {
-  let text = String(value ?? "");
-
-  /*
-   * Convert escaped HTML:
-   *
-   * \<span>
-   *
-   * into:
-   *
-   * <span>
-   */
-
-  text = text
-    .replace(/\\</g, "<")
-    .replace(/\\>/g, ">")
-    .replace(/\\"/g, '"')
-    .replace(/\\'/g, "'");
-
-  /*
-   * Decode HTML entities.
-   */
-  text = decodeHtmlEntities(text);
-
-  return text;
-};
-
-/* ============================================================
-   HTML SUP / SUB
-============================================================ */
-
-const convertHtmlMathTags = (value) => {
-  let text = normalizeMathMarkup(value);
-
-  /*
-   * <sup>8</sup>
-   * ↓
-   * ⁸
-   */
-
-  text = text.replace(
-    /<sup\b[^>]*>([\s\S]*?)<\/sup>/gi,
-    (_, content) => {
-      const clean = String(content)
-        .replace(/<[^>]*>/g, "")
-        .trim();
-
-      return toSuperscript(clean);
-    }
+const normalizeMarkup = (value) =>
+  decodeHtmlEntities(
+    String(value ?? "")
+      .replace(/\\</g, "<")
+      .replace(/\\>/g, ">")
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'")
   );
 
-  /*
-   * <sub>2</sub>
-   * ↓
-   * ₂
-   */
-
-  text = text.replace(
-    /<sub\b[^>]*>([\s\S]*?)<\/sub>/gi,
-    (_, content) => {
-      const clean = String(content)
-        .replace(/<[^>]*>/g, "")
-        .trim();
-
-      return toSubscript(clean);
-    }
-  );
-
-  return text;
-};
-
-/* ============================================================
-   MATH FRACTION EXTRACTION
-============================================================ */
-
-/*
- * Converts:
- *
- * <span class="math-fraction">
- *   <span>1</span>
- *   <span>3</span>
- * </span>
- *
- * into:
- *
- * [[MATH_FRACTION:1:3]]
- *
- * We do this BEFORE removing HTML tags.
- */
-
-const convertMathFractionSpans = (value) => {
-  let text = normalizeMathMarkup(value);
-
-  /*
-   * Remove unnecessary whitespace between tags.
-   */
-  text = text.replace(
-    />\s+</g,
-    "><"
-  );
-
-  /*
-   * Standard:
-   *
-   * <span class="math-fraction"><span>1</span><span>3</span></span>
-   */
-
-  text = text.replace(
-    /<span\b[^>]*class\s*=\s*["'][^"']*math-fraction[^"']*["'][^>]*>\s*<span\b[^>]*>([\s\S]*?)<\/span>\s*<span\b[^>]*>([\s\S]*?)<\/span>\s*<\/span>/gi,
-    (_, numerator, denominator) => {
-      const cleanNumerator =
-        stripHtmlTags(
-          decodeHtmlEntities(
-            numerator
-          )
-        ).trim();
-
-      const cleanDenominator =
-        stripHtmlTags(
-          decodeHtmlEntities(
-            denominator
-          )
-        ).trim();
-
-      return `[[MATH_FRACTION:${cleanNumerator}:${cleanDenominator}]]`;
-    }
-  );
-
-  /*
-   * Some generated questions may have the class
-   * before other attributes or slightly different spacing.
-   */
-
-  text = text.replace(
-    /<span\b[^>]*math-fraction[^>]*>\s*<span\b[^>]*>([\s\S]*?)<\/span>\s*<span\b[^>]*>([\s\S]*?)<\/span>\s*<\/span>/gi,
-    (_, numerator, denominator) => {
-      const cleanNumerator =
-        stripHtmlTags(
-          decodeHtmlEntities(
-            numerator
-          )
-        ).trim();
-
-      const cleanDenominator =
-        stripHtmlTags(
-          decodeHtmlEntities(
-            denominator
-          )
-        ).trim();
-
-      return `[[MATH_FRACTION:${cleanNumerator}:${cleanDenominator}]]`;
-    }
-  );
-
-  return text;
-};
-
-/* ============================================================
-   BALANCED BRACE READER
-============================================================ */
-
-const readBalancedGroup = (
-  text,
-  startIndex
-) => {
-  if (
-    text[startIndex] !== "{"
-  ) {
-    return null;
-  }
+const readBalancedGroup = (text, startIndex) => {
+  if (text[startIndex] !== "{") return null;
 
   let depth = 0;
 
-  for (
-    let i = startIndex;
-    i < text.length;
-    i++
-  ) {
-    if (text[i] === "{") {
-      depth++;
-    }
+  for (let i = startIndex; i < text.length; i++) {
+    if (text[i] === "{") depth++;
 
     if (text[i] === "}") {
       depth--;
 
       if (depth === 0) {
         return {
-          content: text.slice(
-            startIndex + 1,
-            i
-          ),
+          content: text.slice(startIndex + 1, i),
           endIndex: i,
         };
       }
@@ -908,10 +345,6 @@ const readBalancedGroup = (
 
   return null;
 };
-
-/* ============================================================
-   LATEX COMMAND MAP
-============================================================ */
 
 const LATEX_SYMBOLS = {
   "\\times": "×",
@@ -945,553 +378,187 @@ const LATEX_SYMBOLS = {
   "\\degree": "°",
 };
 
-/* ============================================================
-   RENDER LATEX
-============================================================ */
+const convertHtmlMathTags = (value) =>
+  normalizeMarkup(value)
+    .replace(/<sup\b[^>]*>([\s\S]*?)<\/sup>/gi, (_, content) =>
+      toSuperscript(stripHtml(content).trim())
+    )
+    .replace(/<sub\b[^>]*>([\s\S]*?)<\/sub>/gi, (_, content) =>
+      toSubscript(stripHtml(content).trim())
+    );
+
+const convertMathFractions = (value) => {
+  let text = normalizeMarkup(value).replace(/>\s+</g, "><");
+
+  const fractionRegex =
+    /<span\b[^>]*class\s*=\s*["'][^"']*math-fraction[^"']*["'][^>]*>\s*<span\b[^>]*>([\s\S]*?)<\/span>\s*<span\b[^>]*>([\s\S]*?)<\/span>\s*<\/span>/gi;
+
+  text = text.replace(
+    fractionRegex,
+    (_, numerator, denominator) =>
+      `[[MATH_FRACTION:${stripHtml(numerator).trim()}:${stripHtml(denominator).trim()}]]`
+  );
+
+  return text;
+};
 
 const renderLatexMath = (rawValue) => {
-  /*
-   * STEP 1
-   *
-   * Convert HTML sup/sub.
-   */
-  let text =
-    convertHtmlMathTags(
-      rawValue
-    );
-
-  /*
-   * STEP 2
-   *
-   * Convert math-fraction spans BEFORE
-   * removing remaining HTML.
-   */
-  text =
-    convertMathFractionSpans(
-      text
-    );
-
-  /*
-   * STEP 3
-   *
-   * Fix common corrupted forms.
-   *
-   * If old data has:
-   *
-   * ≤ft(
-   *
-   * this came from:
-   *
-   * \left(
-   *
-   * being incorrectly interpreted as \le.
-   *
-   * We repair it here too.
-   */
+  let text = convertMathFractions(
+    convertHtmlMathTags(rawValue)
+  );
 
   text = text
     .replace(/≤ft/gi, "\\left")
-    .replace(/≥ight/gi, "\\right");
-
-  /*
-   * STEP 4
-   *
-   * Remove math delimiters.
-   */
-
-  text = text
-    .replace(
-      /\$\$(.*?)\$\$/gs,
-      "$1"
-    )
-    .replace(
-      /\$(.*?)\$/gs,
-      "$1"
-    )
-    .replace(
-      /\\\((.*?)\\\)/gs,
-      "$1"
-    )
-    .replace(
-      /\\\[(.*?)\\\]/gs,
-      "$1"
-    );
-
-  /*
-   * STEP 5
-   *
-   * Remove remaining ordinary HTML tags.
-   *
-   * IMPORTANT:
-   *
-   * math-fraction has already been
-   * converted to an internal marker.
-   */
-  text = text.replace(
-    /<[^>]*>/g,
-    ""
-  );
-
-  /*
-   * STEP 6
-   *
-   * Process the mathematical content.
-   */
+    .replace(/≥ight/gi, "\\right")
+    .replace(/\$\$(.*?)\$\$/gs, "$1")
+    .replace(/\$(.*?)\$/gs, "$1")
+    .replace(/\\\((.*?)\\\)/gs, "$1")
+    .replace(/\\\[(.*?)\\\]/gs, "$1")
+    .replace(/<[^>]*>/g, "");
 
   let output = "";
   let i = 0;
 
-  while (
-    i < text.length
-  ) {
-    /* --------------------------------------------------------
-       INTERNAL FRACTION
-    -------------------------------------------------------- */
-
-    if (
-      text.startsWith(
-        "[[MATH_FRACTION:",
-        i
-      )
-    ) {
-      const end =
-        text.indexOf(
-          "]]",
-          i
-        );
+  while (i < text.length) {
+    if (text.startsWith("[[MATH_FRACTION:", i)) {
+      const end = text.indexOf("]]", i);
 
       if (end !== -1) {
-        const content =
-          text.slice(
-            i +
-              "[[MATH_FRACTION:"
-                .length,
-            end
-          );
+        const content = text.slice(i + 16, end);
+        const separator = content.indexOf(":");
 
-        const separator =
-          content.indexOf(":");
-
-        if (
-          separator !== -1
-        ) {
-          const numerator =
-            content
-              .slice(
-                0,
-                separator
-              )
-              .trim();
-
-          const denominator =
-            content
-              .slice(
-                separator + 1
-              )
-              .trim();
+        if (separator !== -1) {
+          const numerator = content.slice(0, separator);
+          const denominator = content.slice(separator + 1);
 
           output +=
             `<span class="math-frac">` +
-            `<span class="math-num">` +
-            renderLatexMath(
-              numerator
-            ) +
-            `</span>` +
-            `<span class="math-den">` +
-            renderLatexMath(
-              denominator
-            ) +
-            `</span>` +
+            `<span class="math-num">${renderLatexMath(numerator)}</span>` +
+            `<span class="math-den">${renderLatexMath(denominator)}</span>` +
             `</span>`;
 
-          i =
-            end + 2;
-
+          i = end + 2;
           continue;
         }
       }
     }
 
-    /* --------------------------------------------------------
-       \left
-       
-       IMPORTANT:
-       Process this BEFORE \le.
-       -------------------------------------------------------- */
-
-    if (
-      text.startsWith(
-        "\\left",
-        i
-      )
-    ) {
+    if (text.startsWith("\\left", i)) {
       i += 5;
       continue;
     }
 
-    /* --------------------------------------------------------
-       \right
-       -------------------------------------------------------- */
-
-    if (
-      text.startsWith(
-        "\\right",
-        i
-      )
-    ) {
+    if (text.startsWith("\\right", i)) {
       i += 6;
       continue;
     }
 
-    /* --------------------------------------------------------
-       \frac{a}{b}
-       -------------------------------------------------------- */
+    if (text.startsWith("\\frac", i) || text.startsWith("\\sqrt", i)) {
+      const isFraction = text.startsWith("\\frac", i);
+      let cursor = i + 5;
 
-    if (
-      text.startsWith(
-        "\\frac",
-        i
-      )
-    ) {
-      let cursor =
-        i + 5;
+      while (/\s/.test(text[cursor] || "")) cursor++;
 
-      while (
-        cursor <
-          text.length &&
-        /\s/.test(
-          text[cursor]
-        )
-      ) {
-        cursor++;
-      }
+      const first = readBalancedGroup(text, cursor);
 
-      const numerator =
-        readBalancedGroup(
-          text,
-          cursor
-        );
+      if (first) {
+        if (isFraction) {
+          cursor = first.endIndex + 1;
 
-      if (numerator) {
-        cursor =
-          numerator.endIndex +
-          1;
+          while (/\s/.test(text[cursor] || "")) cursor++;
 
-        while (
-          cursor <
-            text.length &&
-          /\s/.test(
-            text[cursor]
-          )
-        ) {
-          cursor++;
-        }
+          const second = readBalancedGroup(text, cursor);
 
-        const denominator =
-          readBalancedGroup(
-            text,
-            cursor
-          );
+          if (second) {
+            output +=
+              `<span class="math-frac">` +
+              `<span class="math-num">${renderLatexMath(first.content)}</span>` +
+              `<span class="math-den">${renderLatexMath(second.content)}</span>` +
+              `</span>`;
 
-        if (denominator) {
+            i = second.endIndex + 1;
+            continue;
+          }
+        } else {
           output +=
-            `<span class="math-frac">` +
-            `<span class="math-num">` +
-            renderLatexMath(
-              numerator.content
-            ) +
-            `</span>` +
-            `<span class="math-den">` +
-            renderLatexMath(
-              denominator.content
-            ) +
-            `</span>` +
+            `<span class="math-root">` +
+            `<span class="math-root-symbol">√</span>` +
+            `<span class="math-root-content">${renderLatexMath(first.content)}</span>` +
             `</span>`;
 
-          i =
-            denominator.endIndex +
-            1;
-
+          i = first.endIndex + 1;
           continue;
         }
       }
     }
 
-    /* --------------------------------------------------------
-       \sqrt{x}
-       -------------------------------------------------------- */
+    if (text[i] === "^" || text[i] === "_") {
+      const isSuper = text[i] === "^";
+      const map = isSuper ? SUPER_MAP : SUB_MAP;
 
-    if (
-      text.startsWith(
-        "\\sqrt",
-        i
-      )
-    ) {
-      let cursor =
-        i + 5;
+      if (text[i + 1] === "{") {
+        const group = readBalancedGroup(text, i + 1);
 
-      while (
-        cursor <
-          text.length &&
-        /\s/.test(
-          text[cursor]
-        )
-      ) {
-        cursor++;
+        if (group) {
+          const value = stripHtml(group.content);
+
+          output += isSuper
+            ? toSuperscript(value)
+            : toSubscript(value);
+
+          i = group.endIndex + 1;
+          continue;
+        }
       }
 
-      const root =
-        readBalancedGroup(
-          text,
-          cursor
-        );
-
-      if (root) {
-        output +=
-          `<span class="math-root">` +
-          `<span class="math-root-symbol">√</span>` +
-          `<span class="math-root-content">` +
-          renderLatexMath(
-            root.content
-          ) +
-          `</span>` +
-          `</span>`;
-
-        i =
-          root.endIndex +
-          1;
-
-        continue;
-      }
-    }
-
-    /* --------------------------------------------------------
-       x^{8}
-       -------------------------------------------------------- */
-
-    if (
-      text[i] === "^" &&
-      text[i + 1] === "{"
-    ) {
-      const group =
-        readBalancedGroup(
-          text,
-          i + 1
-        );
-
-      if (group) {
-        output +=
-          toSuperscript(
-            stripHtmlTags(
-              group.content
-            )
-          );
-
-        i =
-          group.endIndex +
-          1;
-
-        continue;
-      }
-    }
-
-    /* --------------------------------------------------------
-       x^8
-       -------------------------------------------------------- */
-
-    if (
-      text[i] === "^"
-    ) {
-      const next =
-        text[i + 1];
+      const next = text[i + 1];
 
       if (
         next &&
-        /[A-Za-z0-9+\-=()]/.test(
-          next
-        )
+        (isSuper ? /[A-Za-z0-9+\-=()]/ : /[A-Za-z0-9]/).test(next)
       ) {
-        output +=
-          SUPER_MAP[next] ??
-          next;
-
+        output += map[next] ?? next;
         i += 2;
-
         continue;
       }
     }
 
-    /* --------------------------------------------------------
-       x_{1}
-       -------------------------------------------------------- */
+    let foundCommand = false;
 
-    if (
-      text[i] === "_" &&
-      text[i + 1] === "{"
-    ) {
-      const group =
-        readBalancedGroup(
-          text,
-          i + 1
-        );
-
-      if (group) {
-        output +=
-          toSubscript(
-            stripHtmlTags(
-              group.content
-            )
-          );
-
-        i =
-          group.endIndex +
-          1;
-
-        continue;
-      }
-    }
-
-    /* --------------------------------------------------------
-       x_1
-       -------------------------------------------------------- */
-
-    if (
-      text[i] === "_"
-    ) {
-      const next =
-        text[i + 1];
-
-      if (
-        next &&
-        /[A-Za-z0-9]/.test(
-          next
-        )
-      ) {
-        output +=
-          SUB_MAP[next] ??
-          next;
-
-        i += 2;
-
-        continue;
-      }
-    }
-
-    /* --------------------------------------------------------
-       LATEX SYMBOLS
-       
-       IMPORTANT:
-       \left and \right have already been handled above.
-       -------------------------------------------------------- */
-
-    let foundCommand =
-      false;
-
-    for (
-      const [
-        command,
-        symbol,
-      ] of Object.entries(
-        LATEX_SYMBOLS
-      )
-    ) {
-      if (
-        text.startsWith(
-          command,
-          i
-        )
-      ) {
+    for (const [command, symbol] of Object.entries(LATEX_SYMBOLS)) {
+      if (text.startsWith(command, i)) {
         output += symbol;
-
-        i +=
-          command.length;
-
-        foundCommand =
-          true;
-
+        i += command.length;
+        foundCommand = true;
         break;
       }
     }
 
-    if (foundCommand) {
-      continue;
-    }
+    if (foundCommand) continue;
 
-    /* --------------------------------------------------------
-       Remove LaTeX braces.
-       -------------------------------------------------------- */
-
-    if (
-      text[i] === "{" ||
-      text[i] === "}"
-    ) {
+    if (text[i] === "{" || text[i] === "}") {
       i++;
       continue;
     }
 
-    /* --------------------------------------------------------
-       Remove remaining escaped HTML markers.
-       -------------------------------------------------------- */
-
-    if (
-      text.startsWith(
-        "\\<",
-        i
-      )
-    ) {
-      i += 2;
-      continue;
-    }
-
-    if (
-      text.startsWith(
-        "\\>",
-        i
-      )
-    ) {
-      i += 2;
-      continue;
-    }
-
-    /* --------------------------------------------------------
-       Normal character.
-       -------------------------------------------------------- */
-
-    output += escapeHtml(
-      text[i]
-    );
-
+    output += escapeHtml(text[i]);
     i++;
   }
 
   return output;
 };
 
-/* ============================================================
-   MATH TEXT COMPONENT
-============================================================ */
-
-const MathText = ({
-  children,
-  className = "",
-}) => {
-  const html =
-    renderLatexMath(
-      children
-    );
-
-  return (
-    <span
-      className={className}
-      dangerouslySetInnerHTML={{
-        __html: html,
-      }}
-    />
-  );
-};
+const MathText = ({ children, className = "" }) => (
+  <span
+    className={className}
+    dangerouslySetInnerHTML={{
+      __html: renderLatexMath(children),
+    }}
+  />
+);
 
 /* ============================================================
-   MATH CSS
+   LIGHT THEME + MATHEMATICAL STYLES
 ============================================================ */
 
 const MathStyles = () => (
@@ -1541,6 +608,92 @@ const MathStyles = () => (
       padding: 0 0.15em;
       line-height: 1.1;
     }
+
+    /* Scholiqen light examination theme */
+
+    .cbt-light {
+      background: #edf3f9 !important;
+      color: #172b46 !important;
+    }
+
+    .cbt-light [class*="bg-[#020617]"] {
+      background-color: #edf3f9 !important;
+    }
+
+    .cbt-light [class*="bg-white/"] {
+      background-color: rgba(255, 255, 255, 0.82) !important;
+    }
+
+    .cbt-light [class*="border-white/"] {
+      border-color: #dce6f0 !important;
+    }
+
+    .cbt-light [class*="text-white"] {
+      color: #172b46 !important;
+    }
+
+    .cbt-light [class*="text-slate-300"] {
+      color: #435873 !important;
+    }
+
+    .cbt-light [class*="text-slate-400"] {
+      color: #60738c !important;
+    }
+
+    .cbt-light [class*="text-slate-500"] {
+      color: #71839a !important;
+    }
+
+    .cbt-light [class*="text-slate-600"] {
+      color: #8494a8 !important;
+    }
+
+    .cbt-light [class*="bg-black/"] {
+      background-color: #f3f7fb !important;
+    }
+
+    .cbt-light [class*="shadow-black"] {
+      --tw-shadow-color: rgba(36, 67, 105, 0.08) !important;
+    }
+
+    .cbt-light input {
+      color: #172b46 !important;
+      background-color: #ffffff !important;
+      border-color: #dce6f0 !important;
+    }
+
+    .cbt-light input::placeholder {
+      color: #91a0b3 !important;
+    }
+
+    .cbt-light button:disabled {
+      opacity: 0.4;
+    }
+
+    .cbt-light .cbt-question-content {
+      max-width: 760px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .cbt-light .cbt-option-list {
+      width: 100%;
+      max-width: 700px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .cbt-light .cbt-question-text {
+      max-width: 760px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .cbt-light .cbt-passage {
+      max-width: 850px;
+      margin-left: auto;
+      margin-right: auto;
+    }
   `}</style>
 );
 
@@ -1548,774 +701,304 @@ const MathStyles = () => (
    RESULT CARD
 ============================================================ */
 
-const ResultCard = ({
-  title,
-  value,
-  icon: Icon,
-  description,
-}) => (
+const ResultCard = ({ title, value, icon: Icon }) => (
   <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
     <div className="mb-3 flex items-center gap-3">
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-400">
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-600">
         <Icon size={20} />
       </div>
-
-      <span className="text-sm text-slate-400">
-        {title}
-      </span>
+      <span className="text-sm text-slate-500">{title}</span>
     </div>
-
-    <div className="text-3xl font-black text-white">
-      {value}
-    </div>
-
-    {description && (
-      <p className="mt-1 text-xs text-slate-500">
-        {description}
-      </p>
-    )}
+    <div className="text-3xl font-black text-white">{value}</div>
   </div>
 );
 
 /* ============================================================
-   MAIN COMPONENT
+   MAIN CBT EXAM
 ============================================================ */
 
 const CBTExam = () => {
-  const navigate =
-    useNavigate();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const params = useParams();
 
-  const location =
-    useLocation();
+  const exam = location.state?.exam ?? params.exam ?? "";
 
-  const params =
-    useParams();
-
-  const exam = useMemo(
+  const suppliedSubjects = useMemo(
     () =>
-      location.state?.exam ??
-      params.exam ??
-      "",
-    [
-      location.state?.exam,
-      params.exam,
-    ]
+      Array.isArray(location.state?.subjects)
+        ? [
+            ...new Set(
+              location.state.subjects
+                .map((subject) => String(subject ?? "").trim())
+                .filter(Boolean)
+            ),
+          ]
+        : [],
+    [location.state?.subjects]
   );
 
-  const suppliedSubjects =
-    useMemo(() => {
-      const subjects =
-        location.state?.subjects;
-
-      if (
-        !Array.isArray(subjects)
-      ) {
-        return [];
-      }
-
-      return subjects
-        .map((subject) =>
-          String(
-            subject ?? ""
-          ).trim()
-        )
-        .filter(Boolean);
-    }, [
-      location.state?.subjects,
-    ]);
-
-  /* ==========================================================
-     STATE
-  ========================================================== */
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [
-    loadingMessage,
-    setLoadingMessage,
-  ] = useState(
+  const [loading, setLoading] = useState(true);
+  const [loadingMessage, setLoadingMessage] = useState(
     "Loading examination..."
   );
+  const [fetchError, setFetchError] = useState("");
 
-  const [
-    fetchError,
-    setFetchError,
-  ] = useState("");
+  const [questionsBySubject, setQuestionsBySubject] = useState({});
+  const [selectedSubjects, setSelectedSubjects] = useState([]);
+  const [activeSubject, setActiveSubject] = useState("");
+  const [currentIndex, setCurrentIndex] = useState(0);
 
-  const [
-    questionsBySubject,
-    setQuestionsBySubject,
-  ] = useState({});
+  const [answers, setAnswers] = useState({});
+  const [marked, setMarked] = useState({});
+  const [submitted, setSubmitted] = useState(false);
 
-  const [
-    selectedSubjects,
-    setSelectedSubjects,
-  ] = useState([]);
+  const [endTime, setEndTime] = useState(null);
+  const [timeLeft, setTimeLeft] = useState(
+    EXAM_DURATION_MINUTES * 60
+  );
 
-  const [
-    activeSubject,
-    setActiveSubject,
-  ] = useState("");
-
-  const [
-    currentIndex,
-    setCurrentIndex,
-  ] = useState(0);
-
-  const [answers, setAnswers] =
-    useState({});
-
-  const [marked, setMarked] =
-    useState({});
-
-  const [
-    submitted,
-    setSubmitted,
-  ] = useState(false);
-
-  const [endTime, setEndTime] =
-    useState(null);
-
-  const [timeLeft, setTimeLeft] =
-    useState(
-      EXAM_DURATION_MINUTES *
-        60
-    );
-
-  /*
-   * IMPORTANT:
-   *
-   * FALSE = navigator CLOSED
-   * by default.
-   */
-  const [
-    showNavigator,
-    setShowNavigator,
-  ] = useState(false);
-
-  const [
-    showCalculator,
-    setShowCalculator,
-  ] = useState(false);
-
-  const [
-    calculatorValue,
-    setCalculatorValue,
-  ] = useState("");
-
-  const [
-    isFullscreen,
-    setIsFullscreen,
-  ] = useState(false);
-
-  /* ==========================================================
-     STORAGE KEY
-  ========================================================== */
+  const [showNavigator, setShowNavigator] = useState(false);
+  const [showCalculator, setShowCalculator] = useState(false);
+  const [calculatorValue, setCalculatorValue] = useState("");
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const storageKey = useMemo(() => {
-    const examPart =
-      normalize(exam) ||
-      "unknown-exam";
+    const subjects = suppliedSubjects.length
+      ? suppliedSubjects.map(normalize).sort().join("-")
+      : "all";
 
-    const subjectPart =
-      suppliedSubjects.length
-        ? suppliedSubjects
-            .map(normalize)
-            .sort()
-            .join("-")
-        : "all";
-
-    return `scholiqen-cbt-session-${examPart}-${subjectPart}`;
-  }, [
-    exam,
-    suppliedSubjects,
-  ]);
+    return `scholiqen-cbt-session-${normalize(exam)}-${subjects}`;
+  }, [exam, suppliedSubjects]);
 
   /* ==========================================================
-     LOAD QUESTIONS
+     LOAD OR RESTORE EXAM
   ========================================================== */
 
   useEffect(() => {
     let mounted = true;
 
-    const loadQuestions =
-      async () => {
+    const loadQuestions = async () => {
+      try {
+        setLoading(true);
+        setFetchError("");
+
+        let savedSession = null;
+
         try {
-          setLoading(true);
-          setFetchError("");
+          const saved = localStorage.getItem(storageKey);
+          if (saved) savedSession = JSON.parse(saved);
+        } catch {
+          localStorage.removeItem(storageKey);
+        }
 
-          /*
-           * RESTORE SESSION
-           */
-          let savedSession =
-            null;
+        if (
+          savedSession?.questionsBySubject &&
+          savedSession?.endTime &&
+          Number(savedSession.endTime) > Date.now()
+        ) {
+          const savedSubjects =
+            savedSession.subjects ||
+            Object.keys(savedSession.questionsBySubject);
 
-          if (
-            !FORCE_FRESH_EXAM
-          ) {
-            try {
-              const saved =
-                localStorage.getItem(
-                  storageKey
-                );
+          const savedQuestions = savedSession.questionsBySubject;
 
-              if (saved) {
-                savedSession =
-                  JSON.parse(
-                    saved
-                  );
-              }
-            } catch (error) {
-              console.error(
-                "Saved CBT session error:",
-                error
-              );
-            }
-          }
-
-          /*
-           * RESTORE IF VALID
-           */
-          if (
-            savedSession &&
-            savedSession.questionsBySubject &&
-            savedSession.endTime
-          ) {
-            const savedSubjects =
-              Array.isArray(
-                savedSession.subjects
-              )
-                ? savedSession.subjects
-                : Object.keys(
-                    savedSession.questionsBySubject
-                  );
-
-            const savedQuestions =
-              savedSession.questionsBySubject;
-
-            const savedCount =
-              savedSubjects.reduce(
-                (
-                  total,
-                  subject
-                ) =>
-                  total +
-                  (
-                    savedQuestions[
-                      subject
-                    ] || []
-                  ).length,
-                0
-              );
-
-            const savedEnd =
-              Number(
-                savedSession.endTime
-              );
-
-            if (
-              savedCount > 0 &&
-              savedEnd >
-                Date.now()
-            ) {
-              if (!mounted) {
-                return;
-              }
-
-              setQuestionsBySubject(
-                savedQuestions
-              );
-
-              setSelectedSubjects(
-                savedSubjects
-              );
-
-              setActiveSubject(
-                savedSession.activeSubject ||
-                  savedSubjects[0] ||
-                  ""
-              );
-
-              setCurrentIndex(
-                Math.max(
-                  0,
-                  Number(
-                    savedSession.currentIndex ??
-                      0
-                  )
-                )
-              );
-
-              setAnswers(
-                savedSession.answers ||
-                  {}
-              );
-
-              setMarked(
-                savedSession.marked ||
-                  {}
-              );
-
-              setSubmitted(
-                Boolean(
-                  savedSession.submitted
-                )
-              );
-
-              setEndTime(
-                savedEnd
-              );
-
-              setTimeLeft(
-                Math.max(
-                  0,
-                  Math.floor(
-                    (
-                      savedEnd -
-                      Date.now()
-                    ) / 1000
-                  )
-                )
-              );
-
-              setLoadingMessage(
-                "Restoring your examination..."
-              );
-
-              setLoading(false);
-
-              return;
-            }
-
-            try {
-              localStorage.removeItem(
-                storageKey
-              );
-            } catch {
-              // ignore
-            }
-          }
-
-          /*
-           * CLEAN REQUESTED SUBJECTS.
-           */
-          const requestedSubjects =
-            [];
-
-          suppliedSubjects.forEach(
-            (subject) => {
-              const clean =
-                String(
-                  subject ?? ""
-                ).trim();
-
-              if (!clean) {
-                return;
-              }
-
-              const alreadyExists =
-                requestedSubjects.some(
-                  (existing) =>
-                    subjectsMatch(
-                      existing,
-                      clean
-                    )
-                );
-
-              if (
-                !alreadyExists
-              ) {
-                requestedSubjects.push(
-                  clean
-                );
-              }
-            }
+          const total = savedSubjects.reduce(
+            (count, subject) =>
+              count + (savedQuestions[subject] || []).length,
+            0
           );
 
-          setLoadingMessage(
-            requestedSubjects.length
-              ? "Loading your selected subjects..."
-              : "Loading examination subjects..."
-          );
+          if (total > 0) {
+            if (!mounted) return;
 
-          /*
-           * API REQUEST
-           */
-          const query =
-            new URLSearchParams();
-
-          query.set(
-            "exam",
-            String(exam).trim()
-          );
-
-          if (
-            requestedSubjects.length
-          ) {
-            query.set(
-              "subjects",
-              requestedSubjects.join(
-                ","
+            setQuestionsBySubject(savedQuestions);
+            setSelectedSubjects(savedSubjects);
+            setActiveSubject(
+              savedSession.activeSubject || savedSubjects[0]
+            );
+            setCurrentIndex(savedSession.currentIndex || 0);
+            setAnswers(savedSession.answers || {});
+            setMarked(savedSession.marked || {});
+            setSubmitted(Boolean(savedSession.submitted));
+            setEndTime(Number(savedSession.endTime));
+            setTimeLeft(
+              Math.max(
+                0,
+                Math.floor(
+                  (Number(savedSession.endTime) - Date.now()) / 1000
+                )
               )
             );
+
+            setLoading(false);
+            return;
           }
+        }
 
-          const url =
-            `${API_BASE_URL}/api/cbt/questions?${query.toString()}`;
+        localStorage.removeItem(storageKey);
 
-          console.log(
-            "======================================"
-          );
+        setLoadingMessage("Loading examination questions...");
 
-          console.log(
-            "📝 CBT QUESTIONS REQUEST"
-          );
+        const query = new URLSearchParams({
+          exam: String(exam).trim(),
+        });
 
-          console.log(
-            "Exam:",
-            exam
-          );
+        if (suppliedSubjects.length) {
+          query.set("subjects", suppliedSubjects.join(","));
+        }
 
-          console.log(
-            "Subjects:",
-            requestedSubjects
-          );
-
-          console.log(
-            "URL:",
-            url
-          );
-
-          console.log(
-            "======================================"
-          );
-
-          const response =
-            await fetch(url, {
-              method: "GET",
-              headers: {
-                Accept:
-                  "application/json",
-              },
-              cache: "no-store",
-            });
-
-          let data;
-
-          try {
-            data =
-              await response.json();
-          } catch {
-            data = null;
+        const response = await fetch(
+          `${API_BASE_URL}/api/cbt/questions?${query}`,
+          {
+            headers: { Accept: "application/json" },
+            cache: "no-store",
           }
+        );
 
-          if (!response.ok) {
-            throw new Error(
-              data?.error ||
-                data?.message ||
-                `CBT server error (${response.status})`
-            );
-          }
+        const data = await response.json().catch(() => null);
 
-          const examQuestions =
-            Array.isArray(data)
-              ? data
-              : Array.isArray(
-                  data?.questions
-                )
-              ? data.questions
-              : Array.isArray(
-                  data?.data
-                )
-              ? data.data
-              : [];
+        if (!response.ok) {
+          throw new Error(
+            data?.error ||
+              data?.message ||
+              `Server error (${response.status})`
+          );
+        }
 
-          if (
-            !examQuestions.length
-          ) {
-            throw new Error(
-              requestedSubjects.length
-                ? `No questions were found for ${exam} under the selected subjects.`
-                : `No questions were found for ${exam}.`
-            );
-          }
+        const examQuestions = Array.isArray(data)
+          ? data
+          : data?.questions || data?.data || [];
 
-          /*
-           * DATABASE SUBJECTS
-           */
-          const databaseSubjects =
-            [
+        if (!examQuestions.length) {
+          throw new Error(
+            "No questions were found for this examination."
+          );
+        }
+
+        const subjectsToLoad = suppliedSubjects.length
+          ? suppliedSubjects
+          : [
               ...new Set(
                 examQuestions
-                  .map((row) =>
-                    String(
-                      row.subject ??
-                        ""
-                    ).trim()
+                  .map((question) =>
+                    String(question.subject ?? "").trim()
                   )
                   .filter(Boolean)
               ),
             ];
 
-          console.log(
-            "DATABASE SUBJECTS:",
-            databaseSubjects
+        const grouped = {};
+        const finalSubjects = [];
+
+        subjectsToLoad.forEach((subject) => {
+          const matching = examQuestions.filter(
+            (question) =>
+              normalize(question.exam) === normalize(exam) &&
+              normalize(question.subject) === normalize(subject)
           );
 
-          /*
-           * USE THE ACTUAL SELECTED
-           * SUBJECTS.
-           */
-          const subjectsToLoad =
-            requestedSubjects.length
-              ? requestedSubjects
-              : databaseSubjects;
+          if (!matching.length) return;
 
-          const uniqueSubjects =
-            [];
-
-          subjectsToLoad.forEach(
-            (subject) => {
-              const clean =
-                String(
-                  subject ?? ""
-                ).trim();
-
-              if (!clean) {
-                return;
-              }
-
-              if (
-                !uniqueSubjects.some(
-                  (existing) =>
-                    subjectsMatch(
-                      existing,
-                      clean
-                    )
-                )
-              ) {
-                uniqueSubjects.push(
-                  clean
-                );
-              }
-            }
+          const selected = selectQuestions(
+            matching,
+            QUESTIONS_PER_SUBJECT
           );
 
-          /*
-           * GROUP QUESTIONS.
-           */
-          const grouped = {};
-          const finalSubjects =
-            [];
-
-          uniqueSubjects.forEach(
-            (subject) => {
-              const matching =
-                examQuestions.filter(
-                  (row) =>
-                    examsMatch(
-                      row.exam,
-                      exam
-                    ) &&
-                    subjectsMatch(
-                      row.subject,
-                      subject
-                    )
-                );
-
-              console.log(
-                `${subject}: ${matching.length} questions`
-              );
-
-              if (
-                !matching.length
-              ) {
-                return;
-              }
-
-              const selected =
-                selectQuestionsKeepingComprehensionGroups(
-                  matching,
-                  QUESTIONS_PER_SUBJECT
-                );
-
-              if (
-                selected.length
-              ) {
-                grouped[
-                  subject
-                ] = selected;
-
-                finalSubjects.push(
-                  subject
-                );
-              }
-            }
-          );
-
-          const total =
-            finalSubjects.reduce(
-              (
-                count,
-                subject
-              ) =>
-                count +
-                (
-                  grouped[
-                    subject
-                  ] || []
-                ).length,
-              0
-            );
-
-          if (
-            !finalSubjects.length ||
-            !total
-          ) {
-            throw new Error(
-              "No questions are available for the selected subjects."
-            );
+          if (selected.length) {
+            grouped[subject] = selected;
+            finalSubjects.push(subject);
           }
+        });
 
-          /*
-           * NEW EXAM.
-           */
-          const newEndTime =
-            Date.now() +
-            EXAM_DURATION_MINUTES *
-              60 *
-              1000;
+        const total = finalSubjects.reduce(
+          (count, subject) => count + grouped[subject].length,
+          0
+        );
 
-          const newSession = {
-            exam,
-            subjects:
-              finalSubjects,
-            questionsBySubject:
-              grouped,
-            activeSubject:
-              finalSubjects[0],
-            currentIndex: 0,
-            answers: {},
-            marked: {},
-            endTime:
-              newEndTime,
-            submitted: false,
-          };
-
-          try {
-            localStorage.setItem(
-              storageKey,
-              JSON.stringify(
-                newSession
-              )
-            );
-          } catch (error) {
-            console.error(
-              "CBT session storage error:",
-              error
-            );
-          }
-
-          if (!mounted) {
-            return;
-          }
-
-          setQuestionsBySubject(
-            grouped
+        if (!total) {
+          throw new Error(
+            "No questions are available for the selected subjects."
           );
-
-          setSelectedSubjects(
-            finalSubjects
-          );
-
-          setActiveSubject(
-            finalSubjects[0]
-          );
-
-          setCurrentIndex(0);
-          setAnswers({});
-          setMarked({});
-          setSubmitted(false);
-
-          setEndTime(
-            newEndTime
-          );
-
-          setTimeLeft(
-            EXAM_DURATION_MINUTES *
-              60
-          );
-        } catch (error) {
-          console.error(
-            "❌ CBT LOAD ERROR:",
-            error
-          );
-
-          if (mounted) {
-            setFetchError(
-              error?.message ||
-                "Unable to load CBT questions."
-            );
-          }
-        } finally {
-          if (mounted) {
-            setLoading(false);
-          }
         }
-      };
+
+        const newEndTime =
+          Date.now() + EXAM_DURATION_MINUTES * 60 * 1000;
+
+        const newSession = {
+          exam,
+          subjects: finalSubjects,
+          questionsBySubject: grouped,
+          activeSubject: finalSubjects[0],
+          currentIndex: 0,
+          answers: {},
+          marked: {},
+          endTime: newEndTime,
+          submitted: false,
+        };
+
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify(newSession)
+        );
+
+        if (!mounted) return;
+
+        setQuestionsBySubject(grouped);
+        setSelectedSubjects(finalSubjects);
+        setActiveSubject(finalSubjects[0]);
+        setCurrentIndex(0);
+        setAnswers({});
+        setMarked({});
+        setSubmitted(false);
+        setEndTime(newEndTime);
+        setTimeLeft(EXAM_DURATION_MINUTES * 60);
+      } catch (error) {
+        if (mounted) {
+          setFetchError(
+            error.message ||
+              "Unable to load examination questions."
+          );
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
 
     loadQuestions();
 
     return () => {
       mounted = false;
     };
-  }, [
-    exam,
-    storageKey,
-    suppliedSubjects,
-  ]);
+  }, [exam, storageKey, suppliedSubjects]);
 
   /* ==========================================================
-     SAVE SESSION
+     SAVE EXAM SESSION
   ========================================================== */
 
   useEffect(() => {
     if (
       loading ||
       !endTime ||
-      !storageKey ||
-      !Object.keys(
-        questionsBySubject
-      ).length
+      !Object.keys(questionsBySubject).length
     ) {
       return;
     }
 
-    const session = {
-      exam,
-      subjects:
-        selectedSubjects,
-      questionsBySubject,
-      activeSubject,
-      currentIndex,
-      answers,
-      marked,
-      endTime,
-      submitted,
-    };
-
-    try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify(session)
-      );
-    } catch (error) {
-      console.error(
-        "CBT save error:",
-        error
-      );
-    }
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        exam,
+        subjects: selectedSubjects,
+        questionsBySubject,
+        activeSubject,
+        currentIndex,
+        answers,
+        marked,
+        endTime,
+        submitted,
+      })
+    );
   }, [
     loading,
     storageKey,
@@ -2335,783 +1018,465 @@ const CBTExam = () => {
   ========================================================== */
 
   useEffect(() => {
-    if (
-      !endTime ||
-      submitted
-    ) {
-      return undefined;
-    }
+    if (!endTime || submitted) return;
 
-    const updateTimer =
-      () => {
-        const remaining =
-          Math.max(
-            0,
-            Math.floor(
-              (
-                endTime -
-                Date.now()
-              ) / 1000
-            )
-          );
+    const updateTimer = () => {
+      const remaining = Math.max(
+        0,
+        Math.floor((endTime - Date.now()) / 1000)
+      );
 
-        setTimeLeft(
-          remaining
-        );
+      setTimeLeft(remaining);
 
-        if (
-          remaining <= 0
-        ) {
-          setSubmitted(true);
-        }
-      };
+      if (remaining <= 0) {
+        setSubmitted(true);
+      }
+    };
 
     updateTimer();
 
-    const timer =
-      setInterval(
-        updateTimer,
-        1000
-      );
+    const timer = setInterval(updateTimer, 1000);
 
-    return () =>
-      clearInterval(timer);
-  }, [
-    endTime,
-    submitted,
-  ]);
+    return () => clearInterval(timer);
+  }, [endTime, submitted]);
 
-  /* ==========================================================
-     TIME DISPLAY
-  ========================================================== */
+  const formattedTime = useMemo(() => {
+    const hours = Math.floor(timeLeft / 3600);
+    const minutes = Math.floor((timeLeft % 3600) / 60);
+    const seconds = timeLeft % 60;
 
-  const formattedTime =
-    useMemo(() => {
-      const hours =
-        Math.floor(
-          timeLeft / 3600
-        );
-
-      const minutes =
-        Math.floor(
-          (timeLeft % 3600) /
-            60
-        );
-
-      const seconds =
-        timeLeft % 60;
-
-      return [
-        hours,
-        minutes,
-        seconds,
-      ]
-        .map((value) =>
-          String(
-            value
-          ).padStart(2, "0")
-        )
-        .join(":");
-    }, [timeLeft]);
+    return [hours, minutes, seconds]
+      .map((value) => String(value).padStart(2, "0"))
+      .join(":");
+  }, [timeLeft]);
 
   /* ==========================================================
-     CURRENT QUESTIONS
+     CURRENT EXAM DATA
   ========================================================== */
 
   const currentQuestions =
-    questionsBySubject[
-      activeSubject
-    ] || [];
+    questionsBySubject[activeSubject] || [];
 
   const currentQuestion =
-    currentQuestions[
-      currentIndex
-    ] || null;
+    currentQuestions[currentIndex] || null;
 
-  /* ==========================================================
-     TOTAL QUESTIONS
-  ========================================================== */
+  const allQuestions = useMemo(
+    () =>
+      selectedSubjects.flatMap((subject) =>
+        (questionsBySubject[subject] || []).map(
+          (question, index) => ({
+            question,
+            subject,
+            index,
+          })
+        )
+      ),
+    [selectedSubjects, questionsBySubject]
+  );
 
-  const totalQuestions =
-    useMemo(
-      () =>
-        selectedSubjects.reduce(
-          (
-            total,
-            subject
-          ) =>
-            total +
-            (
-              questionsBySubject[
-                subject
-              ] || []
-            ).length,
-          0
-        ),
-      [
-        selectedSubjects,
-        questionsBySubject,
-      ]
-    );
+  const totalQuestions = allQuestions.length;
 
-  /* ==========================================================
-     GLOBAL QUESTION NUMBER
-  ========================================================== */
+  const getGlobalQuestionNumber = useCallback(
+    (subject, index) => {
+      let number = 0;
 
-  const getGlobalQuestionNumber =
-    useCallback(
-      (
-        subject,
-        index
-      ) => {
-        let number = 0;
-
-        for (
-          const currentSubject of
-            selectedSubjects
+      for (const currentSubject of selectedSubjects) {
+        if (
+          normalize(currentSubject) === normalize(subject)
         ) {
-          if (
-            subjectsMatch(
-              currentSubject,
-              subject
-            )
-          ) {
-            break;
-          }
-
-          number +=
-            (
-              questionsBySubject[
-                currentSubject
-              ] || []
-            ).length;
+          break;
         }
 
+        number += (
+          questionsBySubject[currentSubject] || []
+        ).length;
+      }
+
+      return number + index + 1;
+    },
+    [selectedSubjects, questionsBySubject]
+  );
+
+  /* ==========================================================
+     ANSWERS AND MARKING
+  ========================================================== */
+
+  const selectAnswer = (questionId, answer) => {
+    if (submitted) return;
+
+    setAnswers((previous) => ({
+      ...previous,
+      [questionId]: answer,
+    }));
+  };
+
+  const toggleMark = (questionId) => {
+    if (submitted) return;
+
+    setMarked((previous) => ({
+      ...previous,
+      [questionId]: !previous[questionId],
+    }));
+  };
+
+  const answeredCount = useMemo(
+    () =>
+      allQuestions.filter(({ question }) => {
+        const answer = answers[String(question.id)];
+
         return (
-          number +
-          index +
-          1
+          answer !== undefined &&
+          answer !== null &&
+          String(answer).trim() !== ""
         );
-      },
-      [
-        selectedSubjects,
-        questionsBySubject,
-      ]
-    );
+      }).length,
+    [allQuestions, answers]
+  );
+
+  const unansweredCount = Math.max(
+    0,
+    totalQuestions - answeredCount
+  );
 
   /* ==========================================================
-     SELECT ANSWER
+     ANSWER VALIDATION
   ========================================================== */
 
-  const selectAnswer = (
-    questionId,
-    answer
-  ) => {
-    if (submitted) {
-      return;
-    }
+  const isAnswerCorrect = useCallback(
+    (question) => {
+      if (!question) return false;
 
-    setAnswers(
-      (previous) => ({
-        ...previous,
-        [questionId]:
-          answer,
-      })
-    );
+      const selected = normalize(
+        answers[String(question.id)]
+      );
+
+      if (!selected) return false;
+
+      const correct = normalize(
+        getCorrectAnswerValue(question)
+      );
+
+      if (selected === correct) return true;
+
+      const options = getQuestionOptions(question);
+
+      const selectedOption = options.find(
+        (option) => normalize(option.key) === selected
+      );
+
+      if (
+        selectedOption &&
+        normalize(selectedOption.text) === correct
+      ) {
+        return true;
+      }
+
+      const correctOption = options.find(
+        (option) => normalize(option.key) === correct
+      );
+
+      return Boolean(
+        correctOption &&
+          normalize(correctOption.text) === selected
+      );
+    },
+    [answers]
+  );
+
+  const score = useMemo(
+    () =>
+      allQuestions.filter(({ question }) =>
+        isAnswerCorrect(question)
+      ).length,
+    [allQuestions, isAnswerCorrect]
+  );
+
+  const percentage = totalQuestions
+    ? Math.round((score / totalQuestions) * 100)
+    : 0;
+
+  const subjectScores = useMemo(
+    () =>
+      selectedSubjects.map((subject) => {
+        const questions = questionsBySubject[subject] || [];
+
+        const correct = questions.filter(
+          isAnswerCorrect
+        ).length;
+
+        return {
+          subject,
+          total: questions.length,
+          correct,
+          percentage: questions.length
+            ? Math.round(
+                (correct / questions.length) * 100
+              )
+            : 0,
+        };
+      }),
+    [selectedSubjects, questionsBySubject, isAnswerCorrect]
+  );
+
+  /* ==========================================================
+     NAVIGATION
+  ========================================================== */
+
+  const changeSubject = (subject) => {
+    setActiveSubject(subject);
+    setCurrentIndex(0);
   };
-
-  /* ==========================================================
-     MARK QUESTION
-  ========================================================== */
-
-  const toggleMark = (
-    questionId
-  ) => {
-    if (submitted) {
-      return;
-    }
-
-    setMarked(
-      (previous) => ({
-        ...previous,
-        [questionId]:
-          !previous[
-            questionId
-          ],
-      })
-    );
-  };
-
-  /* ==========================================================
-     NEXT
-  ========================================================== */
 
   const goNext = () => {
-    if (
-      currentIndex <
-      currentQuestions.length -
-        1
-    ) {
-      setCurrentIndex(
-        (value) =>
-          value + 1
-      );
-
+    if (currentIndex < currentQuestions.length - 1) {
+      setCurrentIndex((value) => value + 1);
       return;
     }
 
-    const subjectIndex =
-      selectedSubjects.findIndex(
-        (subject) =>
-          subjectsMatch(
-            subject,
-            activeSubject
-          )
-      );
+    const subjectIndex = selectedSubjects.findIndex(
+      (subject) =>
+        normalize(subject) === normalize(activeSubject)
+    );
 
-    if (
-      subjectIndex <
-      selectedSubjects.length -
-        1
-    ) {
-      const nextSubject =
-        selectedSubjects[
-          subjectIndex + 1
-        ];
-
-      setActiveSubject(
-        nextSubject
-      );
-
+    if (subjectIndex < selectedSubjects.length - 1) {
+      setActiveSubject(selectedSubjects[subjectIndex + 1]);
       setCurrentIndex(0);
     }
   };
 
-  /* ==========================================================
-     PREVIOUS
-  ========================================================== */
-
   const goPrevious = () => {
-    if (
-      currentIndex > 0
-    ) {
-      setCurrentIndex(
-        (value) =>
-          value - 1
-      );
-
+    if (currentIndex > 0) {
+      setCurrentIndex((value) => value - 1);
       return;
     }
 
-    const subjectIndex =
-      selectedSubjects.findIndex(
-        (subject) =>
-          subjectsMatch(
-            subject,
-            activeSubject
-          )
-      );
+    const subjectIndex = selectedSubjects.findIndex(
+      (subject) =>
+        normalize(subject) === normalize(activeSubject)
+    );
 
-    if (
-      subjectIndex > 0
-    ) {
+    if (subjectIndex > 0) {
       const previousSubject =
-        selectedSubjects[
-          subjectIndex - 1
-        ];
+        selectedSubjects[subjectIndex - 1];
 
-      const previousQuestions =
-        questionsBySubject[
-          previousSubject
-        ] || [];
-
-      setActiveSubject(
-        previousSubject
-      );
-
+      setActiveSubject(previousSubject);
       setCurrentIndex(
         Math.max(
           0,
-          previousQuestions.length -
-            1
+          (questionsBySubject[previousSubject] || []).length - 1
         )
       );
     }
-  };
-
-  /* ==========================================================
-     CHANGE SUBJECT
-  ========================================================== */
-
-  const changeSubject = (
-    subject
-  ) => {
-    setActiveSubject(
-      subject
-    );
-
-    setCurrentIndex(0);
   };
 
   /* ==========================================================
      CALCULATOR
   ========================================================== */
 
-  const calculateExpression =
-    () => {
-      const expression =
-        calculatorValue.trim();
+  const calculateExpression = () => {
+    const expression = calculatorValue.trim();
 
-      if (!expression) {
-        return;
-      }
+    if (!expression) return;
+
+    if (!/^[0-9+\-*/().%\s]+$/.test(expression)) {
+      setCalculatorValue("Invalid");
+      return;
+    }
+
+    try {
+      const tokens = expression.match(
+        /\d*\.?\d+|[+\-*/()%]/g
+      );
 
       if (
-        !/^[0-9+\-*/().%\s]+$/.test(
-          expression
-        )
+        !tokens ||
+        tokens.join("") !== expression.replace(/\s/g, "")
       ) {
-        setCalculatorValue(
-          "Invalid"
-        );
-
-        return;
+        throw new Error("Invalid expression");
       }
 
-      try {
-        const result =
-          Function(
-            `"use strict"; return (${expression})`
-          )();
+      const precedence = {
+        "+": 1,
+        "-": 1,
+        "*": 2,
+        "/": 2,
+        "%": 2,
+      };
 
-        setCalculatorValue(
-          String(result)
-        );
-      } catch {
-        setCalculatorValue(
-          "Error"
-        );
+      const output = [];
+      const operators = [];
+
+      tokens.forEach((token) => {
+        if (/^\d/.test(token)) {
+          output.push(Number(token));
+        } else if (token === "(") {
+          operators.push(token);
+        } else if (token === ")") {
+          while (
+            operators.length &&
+            operators[operators.length - 1] !== "("
+          ) {
+            output.push(operators.pop());
+          }
+
+          if (operators.pop() !== "(") {
+            throw new Error("Invalid expression");
+          }
+        } else {
+          while (
+            operators.length &&
+            operators[operators.length - 1] !== "(" &&
+            precedence[
+              operators[operators.length - 1]
+            ] >= precedence[token]
+          ) {
+            output.push(operators.pop());
+          }
+
+          operators.push(token);
+        }
+      });
+
+      while (operators.length) {
+        const operator = operators.pop();
+
+        if (operator === "(") {
+          throw new Error("Invalid expression");
+        }
+
+        output.push(operator);
       }
-    };
+
+      const stack = [];
+
+      output.forEach((token) => {
+        if (typeof token === "number") {
+          stack.push(token);
+          return;
+        }
+
+        const b = stack.pop();
+        const a = stack.pop();
+
+        if (a === undefined || b === undefined) {
+          throw new Error("Invalid expression");
+        }
+
+        const result = {
+          "+": () => a + b,
+          "-": () => a - b,
+          "*": () => a * b,
+          "/": () => a / b,
+          "%": () => a % b,
+        }[token]();
+
+        stack.push(result);
+      });
+
+      if (
+        stack.length !== 1 ||
+        !Number.isFinite(stack[0])
+      ) {
+        throw new Error("Invalid result");
+      }
+
+      setCalculatorValue(String(stack[0]));
+    } catch {
+      setCalculatorValue("Error");
+    }
+  };
 
   /* ==========================================================
      FULLSCREEN
   ========================================================== */
 
-  const toggleFullscreen =
-    async () => {
-      try {
-        if (
-          !document.fullscreenElement
-        ) {
-          await document.documentElement.requestFullscreen();
-
-          setIsFullscreen(
-            true
-          );
-        } else {
-          await document.exitFullscreen();
-
-          setIsFullscreen(
-            false
-          );
-        }
-      } catch (error) {
-        console.error(
-          "Fullscreen error:",
-          error
-        );
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
       }
-    };
+    } catch {
+      // Fullscreen may be unavailable in some browsers.
+    }
+  };
 
   useEffect(() => {
-    const handleFullscreen =
-      () => {
-        setIsFullscreen(
-          Boolean(
-            document.fullscreenElement
-          )
-        );
-      };
+    const handleFullscreen = () =>
+      setIsFullscreen(Boolean(document.fullscreenElement));
 
     document.addEventListener(
       "fullscreenchange",
       handleFullscreen
     );
 
-    return () => {
+    return () =>
       document.removeEventListener(
         "fullscreenchange",
         handleFullscreen
       );
-    };
   }, []);
 
-  /* ==========================================================
-     ANSWER CHECK
-  ========================================================== */
-
-  const isAnswerCorrect =
-    useCallback(
-      (question) => {
-        if (!question) {
-          return false;
-        }
-
-        const questionId =
-          String(
-            question.id
-          );
-
-        const selected =
-          answers[
-            questionId
-          ];
-
-        if (
-          selected ===
-            undefined ||
-          selected ===
-            null ||
-          String(
-            selected
-          ).trim() === ""
-        ) {
-          return false;
-        }
-
-        const correct =
-          getCorrectAnswerValue(
-            question
-          );
-
-        const selectedNormalized =
-          normalize(
-            selected
-          );
-
-        const correctNormalized =
-          normalize(
-            correct
-          );
-
-        /*
-         * Direct answer comparison.
-         */
-        if (
-          selectedNormalized ===
-          correctNormalized
-        ) {
-          return true;
-        }
-
-        /*
-         * Compare selected option text.
-         */
-        const options =
-          getQuestionOptions(
-            question
-          );
-
-        const selectedOption =
-          options.find(
-            (option) =>
-              normalize(
-                option.key
-              ) ===
-              selectedNormalized
-          );
-
-        if (
-          selectedOption &&
-          normalize(
-            selectedOption.text
-          ) ===
-            correctNormalized
-        ) {
-          return true;
-        }
-
-        /*
-         * Compare correct option
-         * against selected text.
-         */
-        const correctOption =
-          options.find(
-            (option) =>
-              normalize(
-                option.key
-              ) ===
-              correctNormalized
-          );
-
-        if (
-          correctOption &&
-          normalize(
-            correctOption.text
-          ) ===
-            selectedNormalized
-        ) {
-          return true;
-        }
-
-        return false;
-      },
-      [answers]
-    );
-
-  /* ==========================================================
-     ALL QUESTIONS
-  ========================================================== */
-
-  const allQuestions =
-    useMemo(() => {
-      const result = [];
-
-      selectedSubjects.forEach(
-        (subject) => {
-          const questions =
-            questionsBySubject[
-              subject
-            ] || [];
-
-          questions.forEach(
-            (
-              question,
-              index
-            ) => {
-              result.push({
-                question,
-                subject,
-                index,
-              });
-            }
-          );
-        }
-      );
-
-      return result;
-    }, [
-      selectedSubjects,
-      questionsBySubject,
-    ]);
-
-  /* ==========================================================
-     SCORE
-  ========================================================== */
-
-  const score =
-    useMemo(
-      () =>
-        allQuestions.filter(
-          ({
-            question,
-          }) =>
-            isAnswerCorrect(
-              question
-            )
-        ).length,
-      [
-        allQuestions,
-        isAnswerCorrect,
-      ]
-    );
-
-  /* ==========================================================
-     ANSWERED
-  ========================================================== */
-
-  const answeredCount =
-    useMemo(
-      () =>
-        allQuestions.filter(
-          ({
-            question,
-          }) => {
-            const answer =
-              answers[
-                String(
-                  question.id
-                )
-              ];
-
-            return (
-              answer !==
-                undefined &&
-              answer !==
-                null &&
-              String(
-                answer
-              ).trim() !== ""
-            );
-          }
-        ).length,
-      [
-        allQuestions,
-        answers,
-      ]
-    );
-
-  const unansweredCount =
-    Math.max(
-      0,
-      totalQuestions -
-        answeredCount
-    );
-
-  const percentage =
-    totalQuestions
-      ? Math.round(
-          (score /
-            totalQuestions) *
-            100
-        )
-      : 0;
-
-  /* ==========================================================
-     SUBJECT SCORES
-  ========================================================== */
-
-  const subjectScores =
-    useMemo(
-      () =>
-        selectedSubjects.map(
-          (subject) => {
-            const questions =
-              questionsBySubject[
-                subject
-              ] || [];
-
-            const correct =
-              questions.filter(
-                (
-                  question
-                ) =>
-                  isAnswerCorrect(
-                    question
-                  )
-              ).length;
-
-            return {
-              subject,
-              total:
-                questions.length,
-              correct,
-              percentage:
-                questions.length
-                  ? Math.round(
-                      (correct /
-                        questions.length) *
-                        100
-                    )
-                  : 0,
-            };
-          }
-        ),
-      [
-        selectedSubjects,
-        questionsBySubject,
-        isAnswerCorrect,
-      ]
-    );
-
-  /* ==========================================================
+  /* ============================================================
      SUBMIT
-  ========================================================== */
+  ============================================================ */
 
   const submitExam = () => {
-    const confirmed =
-      window.confirm(
+    if (
+      !window.confirm(
         "Are you sure you want to submit your examination?"
-      );
-
-    if (!confirmed) {
+      )
+    ) {
       return;
     }
 
     setSubmitted(true);
-
-    try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          exam,
-          subjects:
-            selectedSubjects,
-          questionsBySubject,
-          activeSubject,
-          currentIndex,
-          answers,
-          marked,
-          endTime,
-          submitted: true,
-        })
-      );
-    } catch (error) {
-      console.error(
-        "Submit storage error:",
-        error
-      );
-    }
   };
 
-  /* ==========================================================
+  /* ============================================================
      ROUTE GUARD
-  ========================================================== */
+  ============================================================ */
 
   if (!exam) {
-    return (
-      <Navigate
-        to="/cbt"
-        replace
-      />
-    );
+    return <Navigate to="/cbt" replace />;
   }
 
-  /* ==========================================================
-     LOADING SCREEN
-  ========================================================== */
+  /* ============================================================
+     LOADING
+  ============================================================ */
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#020617] text-white">
+      <div className="cbt-light min-h-screen bg-[#edf3f9] text-slate-800">
         <MathStyles />
 
         <div className="flex min-h-screen items-center justify-center px-6">
-          <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-white/[0.04] p-10 text-center">
-
-            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-400/10 text-cyan-400">
-              <BookOpen
-                size={30}
-              />
+          <div className="w-full max-w-lg rounded-3xl border border-white/70 bg-white/85 p-10 text-center shadow-xl shadow-blue-900/5">
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-50 text-cyan-600">
+              <BookOpen size={30} />
             </div>
 
-            <div className="mb-5 h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="mb-5 h-2 overflow-hidden rounded-full bg-slate-100">
               <motion.div
-                className="h-full rounded-full bg-cyan-400"
-                initial={{
-                  width: "0%",
-                }}
-                animate={{
-                  width: "100%",
-                }}
+                className="h-full rounded-full bg-cyan-500"
+                initial={{ width: "0%" }}
+                animate={{ width: "100%" }}
                 transition={{
                   duration: 1.5,
                   repeat: Infinity,
-                  repeatType:
-                    "reverse",
+                  repeatType: "reverse",
                 }}
               />
             </div>
 
-            <h1 className="text-2xl font-black">
+            <h1 className="text-2xl font-black text-slate-800">
               Preparing Your Examination
             </h1>
 
-            <p className="mt-3 text-sm text-slate-400">
+            <p className="mt-3 text-sm text-slate-500">
               {loadingMessage}
             </p>
-
           </div>
         </div>
       </div>
@@ -3119,48 +1484,33 @@ const CBTExam = () => {
   }
 
   /* ============================================================
-     ERROR SCREEN
+     ERROR
   ============================================================ */
 
-  if (
-    fetchError ||
-    selectedSubjects.length ===
-      0 ||
-    totalQuestions === 0
-  ) {
+  if (fetchError || !totalQuestions) {
     return (
-      <div className="min-h-screen bg-[#020617] px-6 py-12 text-white">
+      <div className="cbt-light min-h-screen bg-[#edf3f9] px-6 py-12 text-slate-800">
         <MathStyles />
 
         <div className="mx-auto flex min-h-[80vh] max-w-2xl items-center justify-center">
-          <div className="w-full rounded-3xl border border-red-400/20 bg-red-400/[0.04] p-8 text-center">
-
-            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-red-400/10 text-red-400">
-              <AlertTriangle
-                size={30}
-              />
+          <div className="w-full rounded-3xl border border-red-100 bg-white p-8 text-center shadow-xl shadow-blue-900/5">
+            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-red-500">
+              <AlertTriangle size={30} />
             </div>
 
-            <h1 className="text-2xl font-black">
+            <h1 className="text-2xl font-black text-slate-800">
               Unable to Start Examination
             </h1>
 
-            <p className="mt-4 text-sm leading-7 text-slate-400">
-              {fetchError ||
-                "No questions are available for this examination."}
+            <p className="mt-4 text-sm leading-7 text-slate-500">
+              {fetchError || "No questions are available."}
             </p>
 
             <button
-              onClick={() =>
-                navigate(
-                  "/cbt"
-                )
-              }
-              className="mt-8 inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 font-bold text-slate-950 hover:bg-cyan-300"
+              onClick={() => navigate("/cbt")}
+              className="mt-8 inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-5 py-3 font-bold text-white transition hover:bg-cyan-600"
             >
-              <ArrowLeft
-                size={18}
-              />
+              <ArrowLeft size={18} />
               Back to CBT
             </button>
           </div>
@@ -3170,76 +1520,58 @@ const CBTExam = () => {
   }
 
   /* ============================================================
-     RESULT SCREEN
+     RESULTS
   ============================================================ */
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-[#020617] px-4 py-8 text-white sm:px-6">
+      <div className="cbt-light min-h-screen bg-[#edf3f9] px-4 py-8 text-slate-800 sm:px-6">
         <MathStyles />
 
         <div className="mx-auto max-w-6xl">
-
-          <div className="mb-8 rounded-3xl border border-white/10 bg-white/[0.04] p-6">
+          <div className="mb-8 rounded-3xl border border-white/70 bg-white/85 p-6 shadow-lg shadow-blue-900/5">
             <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
-
               <div>
-                <p className="text-sm font-bold uppercase tracking-[0.2em] text-cyan-400">
+                <p className="text-sm font-bold uppercase tracking-[0.2em] text-cyan-600">
                   Examination Completed
                 </p>
 
-                <h1 className="mt-2 text-3xl font-black">
+                <h1 className="mt-2 text-3xl font-black text-slate-800">
                   {exam}
                 </h1>
 
-                <p className="mt-2 text-sm text-slate-400">
+                <p className="mt-2 text-sm text-slate-500">
                   Your examination result is ready.
                 </p>
               </div>
 
               <div className="flex flex-wrap gap-2">
-
                 <button
                   onClick={() => {
-                    localStorage.removeItem(
-                      storageKey
-                    );
-
+                    localStorage.removeItem(storageKey);
                     window.location.reload();
                   }}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-bold text-slate-300 hover:bg-white/[0.08]"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
                 >
-                  <RotateCcw
-                    size={17}
-                  />
+                  <RotateCcw size={17} />
                   Retake
                 </button>
 
                 <button
-                  onClick={() =>
-                    navigate(
-                      "/cbt"
-                    )
-                  }
-                  className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-300"
+                  onClick={() => navigate("/cbt")}
+                  className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-3 text-sm font-bold text-white transition hover:bg-cyan-600"
                 >
-                  <ArrowLeft
-                    size={17}
-                  />
+                  <ArrowLeft size={17} />
                   Exit
                 </button>
-
               </div>
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-
             <ResultCard
               title="Total Questions"
-              value={
-                totalQuestions
-              }
+              value={totalQuestions}
               icon={FileText}
             />
 
@@ -3260,319 +1592,190 @@ const CBTExam = () => {
               value={`${answeredCount}/${totalQuestions}`}
               icon={CheckCircle2}
             />
-
           </div>
 
-          {/* SUBJECT PERFORMANCE */}
-
-          <div className="mt-8 rounded-3xl border border-white/10 bg-white/[0.04] p-6">
-            <h2 className="text-xl font-black">
+          <div className="mt-8 rounded-3xl border border-white/70 bg-white/85 p-6 shadow-lg shadow-blue-900/5">
+            <h2 className="text-xl font-black text-slate-800">
               Subject Performance
             </h2>
 
             <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {subjectScores.map((item) => (
+                <div
+                  key={item.subject}
+                  className="rounded-2xl border border-slate-100 bg-slate-50 p-5"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-bold text-slate-800">
+                      {item.subject}
+                    </h3>
 
-              {subjectScores.map(
-                ({
-                  subject,
-                  total,
-                  correct,
-                  percentage:
-                    subjectPercentage,
-                }) => (
-                  <div
-                    key={
-                      subject
-                    }
-                    className="rounded-2xl border border-white/10 bg-black/20 p-5"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-
-                      <h3 className="font-bold text-white">
-                        {formatSubjectName(
-                          subject
-                        )}
-                      </h3>
-
-                      <span className="rounded-full bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-400">
-                        {
-                          subjectPercentage
-                        }
-                        %
-                      </span>
-                    </div>
-
-                    <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className="h-full rounded-full bg-cyan-400"
-                        style={{
-                          width: `${subjectPercentage}%`,
-                        }}
-                      />
-                    </div>
-
-                    <p className="mt-3 text-xs text-slate-500">
-                      {correct} correct out of{" "}
-                      {total}
-                    </p>
+                    <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-700">
+                      {item.percentage}%
+                    </span>
                   </div>
-                )
-              )}
 
+                  <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className="h-full rounded-full bg-cyan-500"
+                      style={{ width: `${item.percentage}%` }}
+                    />
+                  </div>
+
+                  <p className="mt-3 text-xs text-slate-500">
+                    {item.correct} correct out of {item.total}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* REVIEW */}
-
           <div className="mt-8">
-            <h2 className="text-xl font-black">
+            <h2 className="text-xl font-black text-slate-800">
               Question Review
             </h2>
 
             <div className="mt-5 space-y-5">
-
               {allQuestions.map(
-                ({
-                  question,
-                  subject,
-                  index,
-                }) => {
-                  const questionId =
-                    String(
-                      question.id
-                    );
-
-                  const selected =
-                    answers[
-                      questionId
-                    ];
-
-                  const correct =
-                    isAnswerCorrect(
-                      question
-                    );
-
-                  const options =
-                    getQuestionOptions(
-                      question
-                    );
-
+                ({ question, subject, index }) => {
+                  const questionId = String(question.id);
+                  const selected = answers[questionId];
+                  const correct = isAnswerCorrect(question);
+                  const options = getQuestionOptions(question);
                   const correctAnswer =
-                    getCorrectAnswerValue(
-                      question
-                    );
+                    getCorrectAnswerValue(question);
 
                   return (
                     <div
-                      key={
-                        questionId
-                      }
-                      className={`rounded-3xl border p-6 ${
+                      key={`${questionId}-${index}`}
+                      className={`rounded-3xl border bg-white p-6 shadow-sm ${
                         correct
-                          ? "border-emerald-400/20 bg-emerald-400/[0.03]"
-                          : "border-red-400/20 bg-red-400/[0.03]"
+                          ? "border-emerald-200"
+                          : "border-red-200"
                       }`}
                     >
-
                       <div className="flex flex-wrap items-center justify-between gap-3">
-
                         <div>
-                          <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">
-                            {formatSubjectName(
-                              subject
-                            )}
+                          <span className="text-xs font-bold uppercase tracking-wider text-cyan-600">
+                            {subject}
                           </span>
 
-                          <h3 className="mt-1 font-bold text-slate-200">
+                          <h3 className="mt-1 font-bold text-slate-800">
                             Question{" "}
-                            {getGlobalQuestionNumber(
-                              subject,
-                              index
-                            )}
+                            {getGlobalQuestionNumber(subject, index)}
                           </h3>
                         </div>
 
                         {correct ? (
-                          <span className="inline-flex items-center gap-2 rounded-full bg-emerald-400/10 px-3 py-2 text-xs font-bold text-emerald-400">
-                            <CheckCircle2
-                              size={15}
-                            />
+                          <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
+                            <CheckCircle2 size={15} />
                             Correct
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-2 rounded-full bg-red-400/10 px-3 py-2 text-xs font-bold text-red-400">
-                            <XCircle
-                              size={15}
-                            />
+                          <span className="inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-2 text-xs font-bold text-red-600">
+                            <XCircle size={15} />
                             Incorrect
                           </span>
                         )}
-
                       </div>
 
-                      {/* PASSAGE */}
+                      {getPassageValue(question) && (
+                        <div className="cbt-passage mt-5 rounded-2xl border border-cyan-100 bg-cyan-50/60 p-5">
+                          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-cyan-700">
+                            {getComprehensionName(question) ||
+                              "Passage"}
+                          </p>
 
-                      {isComprehensionQuestion(
-                        question
-                      ) &&
-                        getPassageValue(
-                          question
-                        ) && (
-                          <div className="mt-5 rounded-2xl border border-cyan-400/10 bg-cyan-400/[0.03] p-5">
-
-                            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-cyan-400">
-                              {getComprehensionName(
-                                question
-                              ) ||
-                                "Passage"}
-                            </p>
-
-                            <div className="whitespace-pre-wrap text-sm leading-7 text-slate-300">
-                              <MathText>
-                                {getPassageValue(
-                                  question
-                                )}
-                              </MathText>
-                            </div>
-
+                          <div className="whitespace-pre-wrap text-sm leading-7 text-slate-700">
+                            <MathText>
+                              {getPassageValue(question)}
+                            </MathText>
                           </div>
-                        )}
+                        </div>
+                      )}
 
-                      {/* QUESTION */}
-
-                      <div className="mt-5 text-base leading-8 text-white">
+                      <div className="cbt-question-text mt-5 text-base leading-8 text-slate-800">
                         <MathText>
-                          {getQuestionText(
-                            question
-                          )}
+                          {getQuestionText(question)}
                         </MathText>
                       </div>
 
-                      {/* OPTIONS */}
+                      <div className="cbt-option-list mt-6 space-y-3">
+                        {options.map((option) => {
+                          const isSelected =
+                            normalize(selected) ===
+                              normalize(option.key) ||
+                            normalize(selected) ===
+                              normalize(option.text);
 
-                      <div className="mt-6 space-y-3">
+                          const isCorrectOption =
+                            normalize(option.key) ===
+                              normalize(correctAnswer) ||
+                            normalize(option.text) ===
+                              normalize(correctAnswer);
 
-                        {options.map(
-                          (
-                            option
-                          ) => {
-                            const isSelected =
-                              normalize(
-                                selected
-                              ) ===
-                                normalize(
-                                  option.key
-                                ) ||
-                              normalize(
-                                selected
-                              ) ===
-                                normalize(
-                                  option.text
-                                );
+                          return (
+                            <div
+                              key={option.key}
+                              className={`rounded-2xl border p-4 ${
+                                isCorrectOption
+                                  ? "border-emerald-200 bg-emerald-50"
+                                  : isSelected
+                                  ? "border-red-200 bg-red-50"
+                                  : "border-slate-200 bg-slate-50"
+                              }`}
+                            >
+                              <div className="flex gap-3">
+                                <span className="font-black text-cyan-700">
+                                  {option.key}.
+                                </span>
 
-                            const isCorrectOption =
-                              normalize(
-                                option.key
-                              ) ===
-                                normalize(
-                                  correctAnswer
-                                ) ||
-                              normalize(
-                                option.text
-                              ) ===
-                                normalize(
-                                  correctAnswer
-                                );
-
-                            return (
-                              <div
-                                key={
-                                  option.key
-                                }
-                                className={`rounded-2xl border p-4 ${
-                                  isCorrectOption
-                                    ? "border-emerald-400/30 bg-emerald-400/10"
-                                    : isSelected
-                                    ? "border-red-400/30 bg-red-400/10"
-                                    : "border-white/10 bg-white/[0.02]"
-                                }`}
-                              >
-                                <div className="flex gap-3">
-
-                                  <span className="font-black text-cyan-400">
-                                    {
-                                      option.key
-                                    }
-                                    .
-                                  </span>
-
-                                  <MathText className="text-sm leading-7 text-slate-300">
-                                    {
-                                      option.text
-                                    }
-                                  </MathText>
-
-                                </div>
+                                <MathText className="text-sm leading-7 text-slate-700">
+                                  {option.text}
+                                </MathText>
                               </div>
-                            );
-                          }
-                        )}
-
+                            </div>
+                          );
+                        })}
                       </div>
 
-                      {/* ANSWERS */}
-
                       <div className="mt-5 grid gap-3 md:grid-cols-2">
-
-                        <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                        <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
                           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                             Your Answer
                           </p>
 
-                          <p className="mt-2 text-sm text-slate-200">
-                            {selected ||
-                              "Not answered"}
+                          <p className="mt-2 text-sm text-slate-700">
+                            {selected || "Not answered"}
                           </p>
                         </div>
 
-                        <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                        <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
                           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                             Correct Answer
                           </p>
 
-                          <p className="mt-2 text-sm font-bold text-emerald-400">
-                            {correctAnswer ||
-                              "Not available"}
+                          <p className="mt-2 text-sm font-bold text-emerald-700">
+                            {correctAnswer || "Not available"}
                           </p>
                         </div>
-
                       </div>
 
-                      {/* REASON */}
-
                       {question.reason && (
-                        <div className="mt-5 rounded-2xl border border-cyan-400/10 bg-cyan-400/[0.03] p-5">
-
-                          <p className="text-xs font-bold uppercase tracking-wider text-cyan-400">
+                        <div className="mt-5 rounded-2xl border border-cyan-100 bg-cyan-50/60 p-5">
+                          <p className="text-xs font-bold uppercase tracking-wider text-cyan-700">
                             Explanation
                           </p>
 
-                          <div className="mt-2 text-sm leading-7 text-slate-300">
-                            <MathText>
-                              {
-                                question.reason
-                              }
-                            </MathText>
+                          <div className="mt-2 text-sm leading-7 text-slate-700">
+                            <MathText>{question.reason}</MathText>
                           </div>
-
                         </div>
                       )}
-
                     </div>
                   );
                 }
               )}
-
             </div>
           </div>
         </div>
@@ -3581,298 +1784,193 @@ const CBTExam = () => {
   }
 
   /* ============================================================
-     MAIN EXAM UI
+     EXAM INTERFACE
   ============================================================ */
 
+  const subjectIndex = selectedSubjects.findIndex(
+    (subject) =>
+      normalize(subject) === normalize(activeSubject)
+  );
+
+  const isFirstQuestion =
+    currentIndex === 0 && subjectIndex === 0;
+
+  const isLastQuestion =
+    currentIndex === currentQuestions.length - 1 &&
+    subjectIndex === selectedSubjects.length - 1;
+
   return (
-    <div className="min-h-screen bg-[#020617] text-white">
+    <div className="cbt-light min-h-screen bg-[#edf3f9] text-slate-800">
       <MathStyles />
 
-      {/* BACKGROUND */}
-
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-
-        <div className="absolute left-0 top-0 h-[450px] w-[450px] rounded-full bg-cyan-500/5 blur-[130px]" />
-
-        <div className="absolute bottom-0 right-0 h-[450px] w-[450px] rounded-full bg-blue-500/5 blur-[130px]" />
+        <div className="absolute left-0 top-0 h-[450px] w-[450px] rounded-full bg-cyan-300/10 blur-[130px]" />
+        <div className="absolute bottom-0 right-0 h-[450px] w-[450px] rounded-full bg-blue-300/10 blur-[130px]" />
 
         <div
           className="absolute inset-0 opacity-[0.025]"
           style={{
             backgroundImage:
-              "radial-gradient(circle, white 1px, transparent 1px)",
-            backgroundSize:
-              "24px 24px",
+              "radial-gradient(circle, #64748b 1px, transparent 1px)",
+            backgroundSize: "24px 24px",
           }}
         />
-
       </div>
 
-      {/* ========================================================
-          HEADER
-      ======================================================== */}
+      {/* HEADER */}
 
-      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#020617]/90 backdrop-blur-xl">
-
+      <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 shadow-sm shadow-blue-900/[0.03] backdrop-blur-xl">
         <div className="mx-auto max-w-[1600px] px-4 py-4 sm:px-6">
-
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-
             <div className="flex min-w-0 items-center gap-3">
-
               <button
-                onClick={() =>
-                  navigate(
-                    "/cbt"
-                  )
-                }
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white"
+                onClick={() => navigate("/cbt")}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-cyan-200 hover:bg-cyan-50 hover:text-cyan-700"
               >
-                <ArrowLeft
-                  size={19}
-                />
+                <ArrowLeft size={19} />
               </button>
 
               <div className="min-w-0">
-
-                <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-400">
+                <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-700">
                   CBT Examination
                 </p>
 
-                <h1 className="truncate text-lg font-black sm:text-xl">
+                <h1 className="truncate text-lg font-black text-slate-800 sm:text-xl">
                   {exam}
                 </h1>
-
               </div>
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3">
-
-              {/* TIMER */}
-
               <div
                 className={`flex items-center gap-2 rounded-xl border px-3 py-2 sm:px-4 ${
                   timeLeft <= 300
-                    ? "border-red-400/30 bg-red-400/10 text-red-400"
-                    : "border-white/10 bg-white/[0.04] text-slate-200"
+                    ? "border-red-200 bg-red-50 text-red-600"
+                    : "border-slate-200 bg-slate-50 text-slate-700"
                 }`}
               >
-                <Clock3
-                  size={18}
-                />
+                <Clock3 size={18} />
 
                 <span className="font-mono text-sm font-bold sm:text-base">
-                  {
-                    formattedTime
-                  }
+                  {formattedTime}
                 </span>
               </div>
 
-              {/* NAVIGATOR TOGGLE */}
-
               <button
                 onClick={() =>
-                  setShowNavigator(
-                    (value) =>
-                      !value
-                  )
+                  setShowNavigator((value) => !value)
                 }
-                className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-bold transition ${
+                className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-bold ${
                   showNavigator
-                    ? "border-cyan-400/30 bg-cyan-400/10 text-cyan-400"
-                    : "border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]"
+                    ? "border-cyan-200 bg-cyan-50 text-cyan-700"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                <FileText
-                  size={17}
-                />
-
+                <FileText size={17} />
                 <span className="hidden sm:inline">
                   Questions
                 </span>
               </button>
 
-              {/* FULLSCREEN */}
-
               <button
-                onClick={
-                  toggleFullscreen
-                }
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]"
+                onClick={toggleFullscreen}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
               >
                 {isFullscreen ? (
-                  <Minimize
-                    size={17}
-                  />
+                  <Minimize size={17} />
                 ) : (
-                  <Maximize
-                    size={17}
-                  />
+                  <Maximize size={17} />
                 )}
               </button>
-
             </div>
           </div>
         </div>
       </header>
 
-      {/* ========================================================
-          SUBJECT BAR
-      ======================================================== */}
+      {/* SUBJECT BAR */}
 
-      <div className="relative z-40 border-b border-white/10 bg-[#020617]/80 backdrop-blur-xl">
-
+      <div className="relative z-40 border-b border-slate-200/80 bg-white/75 backdrop-blur-xl">
         <div className="mx-auto max-w-[1600px] px-4 py-3 sm:px-6">
-
           <div className="flex gap-2 overflow-x-auto pb-1">
+            {selectedSubjects.map((subject) => {
+              const questions =
+                questionsBySubject[subject] || [];
 
-            {selectedSubjects.map(
-              (subject) => {
-                const subjectQuestions =
-                  questionsBySubject[
-                    subject
-                  ] || [];
-
-                const subjectAnswered =
-                  subjectQuestions.filter(
-                    (
-                      question
-                    ) => {
-                      const answer =
-                        answers[
-                          String(
-                            question.id
-                          )
-                        ];
-
-                      return (
-                        answer !==
-                          undefined &&
-                        answer !==
-                          null &&
-                        String(
-                          answer
-                        ).trim() !==
-                          ""
-                      );
-                    }
-                  ).length;
-
-                const active =
-                  subjectsMatch(
-                    subject,
-                    activeSubject
-                  );
+              const answered = questions.filter((question) => {
+                const answer = answers[String(question.id)];
 
                 return (
-                  <button
-                    key={
-                      subject
-                    }
-                    onClick={() =>
-                      changeSubject(
-                        subject
-                      )
-                    }
-                    className={`shrink-0 rounded-xl border px-4 py-2.5 text-sm font-bold ${
-                      active
-                        ? "border-cyan-400/30 bg-cyan-400/10 text-cyan-300"
-                        : "border-white/10 bg-white/[0.03] text-slate-400 hover:bg-white/[0.07] hover:text-white"
-                    }`}
-                  >
-
-                    {formatSubjectName(
-                      subject
-                    )}
-
-                    <span className="ml-2 text-xs opacity-60">
-                      {
-                        subjectAnswered
-                      }
-                      /
-                      {
-                        subjectQuestions.length
-                      }
-                    </span>
-
-                  </button>
+                  answer !== undefined &&
+                  answer !== null &&
+                  String(answer).trim() !== ""
                 );
-              }
-            )}
+              }).length;
 
+              const active =
+                normalize(subject) === normalize(activeSubject);
+
+              return (
+                <button
+                  key={subject}
+                  onClick={() => changeSubject(subject)}
+                  className={`shrink-0 rounded-xl border px-4 py-2.5 text-sm font-bold transition ${
+                    active
+                      ? "border-cyan-200 bg-cyan-50 text-cyan-800"
+                      : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                  }`}
+                >
+                  {subject}
+
+                  <span className="ml-2 text-xs opacity-60">
+                    {answered}/{questions.length}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      {/* ========================================================
-          MAIN
-      ======================================================== */}
+      {/* MAIN */}
 
       <main className="relative z-10 mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:py-8">
-
-        {/*
-         * THIS IS THE IMPORTANT GRID FIX.
-         *
-         * Navigator closed:
-         *     one full-width column.
-         *
-         * Navigator open:
-         *     question + right navigator.
-         */}
         <div
-          className={`grid gap-6 ${
+          className={`grid items-start gap-6 ${
             showNavigator
               ? "lg:grid-cols-[minmax(0,1fr)_330px]"
               : "lg:grid-cols-1"
           }`}
         >
-
-          {/* ======================================================
-              QUESTION AREA
-          ====================================================== */}
-
-          <section className="min-w-0">
-
+          <section className="mx-auto w-full min-w-0 max-w-4xl">
             {/* STATS */}
 
             <div className="mb-5 grid gap-3 sm:grid-cols-3">
-
-              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+              <div className="rounded-2xl border border-white/80 bg-white/85 p-4 shadow-sm shadow-blue-900/[0.03]">
                 <p className="text-xs text-slate-500">
                   Total Questions
                 </p>
-
-                <p className="mt-1 text-2xl font-black">
-                  {
-                    totalQuestions
-                  }
+                <p className="mt-1 text-2xl font-black text-slate-800">
+                  {totalQuestions}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+              <div className="rounded-2xl border border-white/80 bg-white/85 p-4 shadow-sm shadow-blue-900/[0.03]">
                 <p className="text-xs text-slate-500">
                   Answered
                 </p>
-
-                <p className="mt-1 text-2xl font-black text-cyan-400">
-                  {
-                    answeredCount
-                  }
+                <p className="mt-1 text-2xl font-black text-cyan-700">
+                  {answeredCount}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+              <div className="rounded-2xl border border-white/80 bg-white/85 p-4 shadow-sm shadow-blue-900/[0.03]">
                 <p className="text-xs text-slate-500">
                   Remaining
                 </p>
-
-                <p className="mt-1 text-2xl font-black">
-                  {
-                    unansweredCount
-                  }
+                <p className="mt-1 text-2xl font-black text-slate-800">
+                  {unansweredCount}
                 </p>
               </div>
-
             </div>
 
             {/* CALCULATOR */}
@@ -3880,806 +1978,454 @@ const CBTExam = () => {
             <AnimatePresence>
               {showCalculator && (
                 <motion.div
-                  initial={{
-                    opacity: 0,
-                    y: -10,
-                  }}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                  }}
-                  exit={{
-                    opacity: 0,
-                    y: -10,
-                  }}
-                  className="mb-5 rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.03] p-5"
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="mb-5 rounded-2xl border border-cyan-100 bg-white p-5 shadow-sm"
                 >
-
                   <div className="mb-3 flex items-center justify-between">
-
                     <div className="flex items-center gap-2">
                       <Calculator
                         size={18}
-                        className="text-cyan-400"
+                        className="text-cyan-700"
                       />
-
-                      <span className="font-bold">
+                      <span className="font-bold text-slate-800">
                         Calculator
                       </span>
                     </div>
 
                     <button
-                      onClick={() =>
-                        setShowCalculator(
-                          false
-                        )
-                      }
-                      className="text-slate-500 hover:text-white"
+                      onClick={() => setShowCalculator(false)}
+                      className="text-slate-400 transition hover:text-slate-800"
                     >
-                      <X
-                        size={18}
-                      />
+                      <X size={18} />
                     </button>
-
                   </div>
 
                   <input
-                    value={
-                      calculatorValue
+                    value={calculatorValue}
+                    onChange={(event) =>
+                      setCalculatorValue(event.target.value)
                     }
-                    onChange={(
-                      event
-                    ) =>
-                      setCalculatorValue(
-                        event.target
-                          .value
-                      )
-                    }
-                    onKeyDown={(
-                      event
-                    ) => {
-                      if (
-                        event.key ===
-                        "Enter"
-                      ) {
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
                         calculateExpression();
                       }
                     }}
                     placeholder="Example: 25 * 4 + 10"
-                    className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 font-mono text-white outline-none focus:border-cyan-400/30"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-slate-800 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100"
                   />
 
                   <div className="mt-3 flex gap-2">
-
                     <button
-                      onClick={
-                        calculateExpression
-                      }
-                      className="rounded-xl bg-cyan-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-cyan-300"
+                      onClick={calculateExpression}
+                      className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-cyan-600"
                     >
                       Calculate
                     </button>
 
                     <button
-                      onClick={() =>
-                        setCalculatorValue(
-                          ""
-                        )
-                      }
-                      className="rounded-xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/[0.05]"
+                      onClick={() => setCalculatorValue("")}
+                      className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
                     >
                       Clear
                     </button>
-
                   </div>
-
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* ====================================================
-                QUESTION CARD
-            ==================================================== */}
+            {/* QUESTION CARD */}
 
             {currentQuestion && (
               <motion.div
                 key={`${activeSubject}-${currentQuestion.id}`}
-                initial={{
-                  opacity: 0,
-                  y: 10,
-                }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                }}
-                className="rounded-3xl border border-white/10 bg-white/[0.035] p-5 shadow-2xl shadow-black/20 sm:p-7"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-xl shadow-blue-900/[0.05] sm:p-7"
               >
-
-                {/* ==================================================
-                    QUESTION HEADER
-
-                    SUBJECT + QUESTION NUMBER ARE TOGETHER.
-                ================================================== */}
-
-                <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-
+                <div className="mb-6 flex flex-col gap-4 border-b border-slate-100 pb-5 md:flex-row md:items-center md:justify-between">
                   <div className="min-w-0">
-
                     <div className="flex flex-wrap items-center gap-2">
-
-                      {/* ACTIVE SUBJECT */}
-
-                      <span className="rounded-full bg-cyan-400/10 px-3 py-1.5 text-xs font-black text-cyan-400">
-                        {formatSubjectName(
-                          activeSubject
-                        )}
+                      <span className="rounded-full bg-cyan-50 px-3 py-1.5 text-xs font-black text-cyan-800">
+                        {activeSubject}
                       </span>
 
-                      {/* QUESTION NUMBER */}
-
-                      <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-bold text-slate-300">
-                        Question{" "}
-                        {currentIndex +
-                          1}{" "}
-                        of{" "}
-                        {
-                          currentQuestions.length
-                        }
+                      <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">
+                        Question {currentIndex + 1} of{" "}
+                        {currentQuestions.length}
                       </span>
-
                     </div>
 
-                    <p className="mt-2 text-xs text-slate-600">
+                    <p className="mt-2 text-xs text-slate-500">
                       Overall question{" "}
                       {getGlobalQuestionNumber(
                         activeSubject,
                         currentIndex
                       )}{" "}
-                      of{" "}
-                      {totalQuestions}
+                      of {totalQuestions}
                     </p>
-
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
-
-                    {/* CALCULATOR */}
-
-                    {normalize(
-                      activeSubject
-                    ).includes(
+                    {normalize(activeSubject).includes(
                       "mathemat"
                     ) && (
                       <button
                         onClick={() =>
-                          setShowCalculator(
-                            (value) =>
-                              !value
-                          )
+                          setShowCalculator((value) => !value)
                         }
-                        className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-bold text-slate-300 hover:bg-white/[0.07] hover:text-white"
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:border-cyan-200 hover:bg-cyan-50 hover:text-cyan-700"
                       >
-                        <Calculator
-                          size={16}
-                        />
-
+                        <Calculator size={16} />
                         <span className="hidden sm:inline">
                           Calculator
                         </span>
                       </button>
                     )}
 
-                    {/* MARK */}
-
                     <button
                       onClick={() =>
-                        toggleMark(
-                          String(
-                            currentQuestion.id
-                          )
-                        )
+                        toggleMark(String(currentQuestion.id))
                       }
-                      className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold ${
-                        marked[
-                          String(
-                            currentQuestion.id
-                          )
-                        ]
-                          ? "border-amber-400/30 bg-amber-400/10 text-amber-400"
-                          : "border-white/10 bg-white/[0.03] text-slate-400 hover:text-white"
+                      className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ${
+                        marked[String(currentQuestion.id)]
+                          ? "border-amber-200 bg-amber-50 text-amber-700"
+                          : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
                       }`}
                     >
-                      <Flag
-                        size={16}
-                      />
-
+                      <Flag size={16} />
                       <span className="hidden sm:inline">
-                        {marked[
-                          String(
-                            currentQuestion.id
-                          )
-                        ]
+                        {marked[String(currentQuestion.id)]
                           ? "Marked"
                           : "Mark"}
                       </span>
                     </button>
-
                   </div>
                 </div>
 
-                {/* ==================================================
-                    PASSAGE
-                ================================================== */}
+                {/* PASSAGE */}
 
-                {isComprehensionQuestion(
-                  currentQuestion
-                ) &&
-                  getPassageValue(
-                    currentQuestion
-                  ) && (
-                    <div className="mb-7 rounded-2xl border border-cyan-400/10 bg-cyan-400/[0.025] p-5">
-
-                      <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-[0.15em] text-cyan-400">
-
-                        <BookOpen
-                          size={15}
-                        />
-
-                        {getComprehensionName(
-                          currentQuestion
-                        ) ||
-                          "Comprehension Passage"}
-
-                      </div>
-
-                      <div className="whitespace-pre-wrap text-sm leading-8 text-slate-300">
-                        <MathText>
-                          {getPassageValue(
-                            currentQuestion
-                          )}
-                        </MathText>
-                      </div>
-
+                {getPassageValue(currentQuestion) && (
+                  <div className="cbt-passage mb-7 rounded-2xl border border-cyan-100 bg-cyan-50/60 p-5">
+                    <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-[0.15em] text-cyan-800">
+                      <BookOpen size={15} />
+                      {getComprehensionName(currentQuestion) ||
+                        "Comprehension Passage"}
                     </div>
-                  )}
 
-                {/* ==================================================
-                    QUESTION TEXT
-                ================================================== */}
+                    <div className="whitespace-pre-wrap text-sm leading-8 text-slate-700">
+                      <MathText>
+                        {getPassageValue(currentQuestion)}
+                      </MathText>
+                    </div>
+                  </div>
+                )}
 
-                <div className="text-lg font-semibold leading-9 text-white sm:text-xl">
+                {/* QUESTION */}
+
+                <div className="cbt-question-text text-lg font-semibold leading-9 text-slate-800 sm:text-xl">
                   <MathText>
-                    {getQuestionText(
-                      currentQuestion
-                    )}
+                    {getQuestionText(currentQuestion)}
                   </MathText>
                 </div>
 
                 {/* IMAGE */}
 
                 {currentQuestion.image && (
-                  <div className="mt-6">
+                  <div className="cbt-question-content mt-6">
                     <img
-                      src={
-                        currentQuestion.image
-                      }
+                      src={currentQuestion.image}
                       alt="Question illustration"
-                      className="max-h-[500px] max-w-full rounded-2xl border border-white/10 object-contain"
+                      className="max-h-[500px] max-w-full rounded-2xl border border-slate-200 object-contain"
                     />
                   </div>
                 )}
 
-                {/* ==================================================
-                    OPTIONS
-                ================================================== */}
+                {/* OPTIONS */}
 
-                <div className="mt-8 space-y-3">
-
-                  {getQuestionOptions(
-                    currentQuestion
-                  ).map(
+                <div className="cbt-option-list mt-8 space-y-3">
+                  {getQuestionOptions(currentQuestion).map(
                     (option) => {
-                      const questionId =
-                        String(
-                          currentQuestion.id
-                        );
+                      const questionId = String(
+                        currentQuestion.id
+                      );
 
-                      const selected =
-                        answers[
-                          questionId
-                        ];
+                      const selected = answers[questionId];
 
                       const active =
-                        normalize(
-                          selected
-                        ) ===
-                          normalize(
-                            option.key
-                          ) ||
-                        normalize(
-                          selected
-                        ) ===
-                          normalize(
-                            option.text
-                          );
+                        normalize(selected) ===
+                          normalize(option.key) ||
+                        normalize(selected) ===
+                          normalize(option.text);
 
                       return (
                         <button
-                          key={
-                            option.key
-                          }
+                          key={option.key}
                           onClick={() =>
-                            selectAnswer(
-                              questionId,
-                              option.key
-                            )
+                            selectAnswer(questionId, option.key)
                           }
                           className={`group flex w-full items-start gap-4 rounded-2xl border p-4 text-left transition ${
                             active
-                              ? "border-cyan-400/40 bg-cyan-400/10"
-                              : "border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
+                              ? "border-cyan-300 bg-cyan-50 shadow-sm shadow-cyan-900/5"
+                              : "border-slate-200 bg-white hover:border-cyan-200 hover:bg-slate-50"
                           }`}
                         >
-
                           <span
                             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-black ${
                               active
-                                ? "border-cyan-400/30 bg-cyan-400/20 text-cyan-300"
-                                : "border-white/10 bg-white/[0.04] text-slate-400 group-hover:text-white"
+                                ? "border-cyan-200 bg-cyan-100 text-cyan-800"
+                                : "border-slate-200 bg-slate-50 text-slate-500 group-hover:border-cyan-200 group-hover:text-cyan-700"
                             }`}
                           >
-                            {
-                              option.key
-                            }
+                            {option.key}
                           </span>
 
-                          <MathText className="pt-1 text-sm leading-7 text-slate-300 sm:text-base">
-                            {
-                              option.text
-                            }
+                          <MathText className="min-w-0 pt-1 text-sm leading-7 text-slate-700 sm:text-base">
+                            {option.text}
                           </MathText>
-
                         </button>
                       );
                     }
                   )}
-
                 </div>
 
-                {/* ==================================================
-                    NAVIGATION
-                ================================================== */}
+                {/* NAVIGATION */}
 
-                <div className="mt-8 flex flex-col gap-3 border-t border-white/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
-
+                <div className="mt-8 flex flex-col gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
                   <button
-                    onClick={
-                      goPrevious
-                    }
-                    disabled={
-                      currentIndex ===
-                        0 &&
-                      selectedSubjects.findIndex(
-                        (
-                          subject
-                        ) =>
-                          subjectsMatch(
-                            subject,
-                            activeSubject
-                          )
-                      ) === 0
-                    }
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-30"
+                    onClick={goPrevious}
+                    disabled={isFirstQuestion}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-30"
                   >
-                    <ChevronLeft
-                      size={18}
-                    />
+                    <ChevronLeft size={18} />
                     Previous
                   </button>
 
                   <button
-                    onClick={
-                      submitExam
-                    }
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-400/20 bg-red-400/10 px-5 py-3 text-sm font-black text-red-400 hover:bg-red-400/15"
+                    onClick={submitExam}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-sm font-black text-red-600 transition hover:bg-red-100"
                   >
-                    <CheckCircle2
-                      size={18}
-                    />
+                    <CheckCircle2 size={18} />
                     Submit Exam
                   </button>
 
                   <button
                     onClick={goNext}
-                    disabled={
-                      currentIndex ===
-                        currentQuestions.length -
-                          1 &&
-                      selectedSubjects.findIndex(
-                        (
-                          subject
-                        ) =>
-                          subjectsMatch(
-                            subject,
-                            activeSubject
-                          )
-                      ) ===
-                        selectedSubjects.length -
-                          1
-                    }
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-black text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-30"
+                    disabled={isLastQuestion}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 px-5 py-3 text-sm font-black text-white transition hover:bg-cyan-600 disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     Next
-                    <ChevronRight
-                      size={18}
-                    />
+                    <ChevronRight size={18} />
                   </button>
-
                 </div>
-
               </motion.div>
             )}
-
           </section>
 
-          {/* ======================================================
-              RIGHT QUESTION NAVIGATOR
-
-              CLOSED BY DEFAULT.
-
-              It appears only when:
-              showNavigator === true
-          ====================================================== */}
+          {/* QUESTION NAVIGATOR */}
 
           {showNavigator && (
-            <aside className="block">
-
+            <aside className="block w-full">
               <div className="sticky top-[130px] space-y-5">
-
-                {/* PROGRESS */}
-
-                <div className="rounded-3xl border border-white/10 bg-white/[0.035] p-5">
-
+                <div className="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-sm shadow-blue-900/[0.04]">
                   <div className="flex items-center justify-between">
-
                     <div>
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                         Progress
                       </p>
 
-                      <p className="mt-1 text-2xl font-black">
-                        {totalQuestions
-                          ? Math.round(
-                              (answeredCount /
-                                totalQuestions) *
-                                100
-                            )
-                          : 0}
+                      <p className="mt-1 text-2xl font-black text-slate-800">
+                        {Math.round(
+                          (answeredCount / totalQuestions) * 100
+                        )}
                         %
                       </p>
                     </div>
 
                     <Target
                       size={26}
-                      className="text-cyan-400"
+                      className="text-cyan-600"
                     />
-
                   </div>
 
-                  <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
+                  <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-cyan-400 transition-all"
+                      className="h-full rounded-full bg-cyan-500 transition-all"
                       style={{
                         width: `${
-                          totalQuestions
-                            ? (
-                                answeredCount /
-                                totalQuestions
-                              ) *
-                              100
-                            : 0
+                          (answeredCount / totalQuestions) * 100
                         }%`,
                       }}
                     />
                   </div>
-
                 </div>
 
-                {/* QUESTION NAVIGATOR */}
-
-                <div className="rounded-3xl border border-white/10 bg-white/[0.035] p-5">
-
+                <div className="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-sm shadow-blue-900/[0.04]">
                   <div className="mb-4 flex items-center justify-between">
-
                     <div>
-                      <h2 className="font-black">
+                      <h2 className="font-black text-slate-800">
                         Question Navigator
                       </h2>
-
                       <p className="mt-1 text-xs text-slate-500">
                         Select a question
                       </p>
                     </div>
 
                     <button
-                      onClick={() =>
-                        setShowNavigator(
-                          false
-                        )
-                      }
-                      className="text-slate-500 hover:text-white"
+                      onClick={() => setShowNavigator(false)}
+                      className="text-slate-400 transition hover:text-slate-800"
                     >
-                      <X
-                        size={18}
-                      />
+                      <X size={18} />
                     </button>
-
                   </div>
 
                   <div className="max-h-[55vh] overflow-y-auto pr-1">
+                    {selectedSubjects.map((subject) => {
+                      const questions =
+                        questionsBySubject[subject] || [];
 
-                    {selectedSubjects.map(
-                      (subject) => {
-                        const questions =
-                          questionsBySubject[
-                            subject
-                          ] || [];
+                      return (
+                        <div
+                          key={subject}
+                          className="mb-5 last:mb-0"
+                        >
+                          <div className="mb-3 flex items-center justify-between">
+                            <span className="truncate text-xs font-bold text-slate-700">
+                              {subject}
+                            </span>
 
-                        return (
-                          <div
-                            key={
-                              subject
-                            }
-                            className="mb-5 last:mb-0"
-                          >
-
-                            {/* SUBJECT */}
-
-                            <div className="mb-3 flex items-center justify-between">
-
-                              <span className="truncate text-xs font-bold text-slate-300">
-                                {formatSubjectName(
-                                  subject
-                                )}
-                              </span>
-
-                              <span className="text-[10px] text-slate-600">
-                                {
-                                  questions.length
-                                }
-                              </span>
-
-                            </div>
-
-                            {/* NUMBER GRID */}
-
-                            <div className="grid grid-cols-5 gap-2">
-
-                              {questions.map(
-                                (
-                                  question,
-                                  index
-                                ) => {
-                                  const id =
-                                    String(
-                                      question.id
-                                    );
-
-                                  const answered =
-                                    answers[
-                                      id
-                                    ] !==
-                                      undefined &&
-                                    answers[
-                                      id
-                                    ] !==
-                                      null &&
-                                    String(
-                                      answers[
-                                        id
-                                      ]
-                                    ).trim() !==
-                                      "";
-
-                                  const current =
-                                    subjectsMatch(
-                                      subject,
-                                      activeSubject
-                                    ) &&
-                                    currentIndex ===
-                                      index;
-
-                                  const isMarked =
-                                    Boolean(
-                                      marked[
-                                        id
-                                      ]
-                                    );
-
-                                  return (
-                                    <button
-                                      key={
-                                        id
-                                      }
-                                      onClick={() => {
-                                        setActiveSubject(
-                                          subject
-                                        );
-
-                                        setCurrentIndex(
-                                          index
-                                        );
-
-                                        /*
-                                         * Close after
-                                         * selecting on
-                                         * small screens.
-                                         */
-                                        if (
-                                          window.innerWidth <
-                                          1024
-                                        ) {
-                                          setShowNavigator(
-                                            false
-                                          );
-                                        }
-                                      }}
-                                      className={`relative flex h-9 items-center justify-center rounded-lg border text-xs font-bold transition ${
-                                        current
-                                          ? "border-cyan-400 bg-cyan-400 text-slate-950"
-                                          : answered
-                                          ? "border-cyan-400/20 bg-cyan-400/10 text-cyan-400"
-                                          : "border-white/10 bg-white/[0.025] text-slate-500 hover:bg-white/[0.08] hover:text-white"
-                                      }`}
-                                    >
-
-                                      {
-                                        index +
-                                        1
-                                      }
-
-                                      {isMarked && (
-                                        <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-amber-400" />
-                                      )}
-
-                                    </button>
-                                  );
-                                }
-                              )}
-
-                            </div>
+                            <span className="text-[10px] text-slate-400">
+                              {questions.length}
+                            </span>
                           </div>
-                        );
-                      }
-                    )}
 
+                          <div className="grid grid-cols-5 gap-2">
+                            {questions.map((question, index) => {
+                              const id = String(question.id);
+
+                              const answered = Boolean(
+                                answers[id] !== undefined &&
+                                  answers[id] !== null &&
+                                  String(answers[id]).trim()
+                              );
+
+                              const current =
+                                normalize(subject) ===
+                                  normalize(activeSubject) &&
+                                currentIndex === index;
+
+                              return (
+                                <button
+                                  key={id}
+                                  onClick={() => {
+                                    setActiveSubject(subject);
+                                    setCurrentIndex(index);
+
+                                    if (
+                                      window.innerWidth < 1024
+                                    ) {
+                                      setShowNavigator(false);
+                                    }
+                                  }}
+                                  className={`relative flex h-9 items-center justify-center rounded-lg border text-xs font-bold transition ${
+                                    current
+                                      ? "border-cyan-500 bg-cyan-500 text-white"
+                                      : answered
+                                      ? "border-cyan-200 bg-cyan-50 text-cyan-800"
+                                      : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
+                                  }`}
+                                >
+                                  {index + 1}
+
+                                  {marked[id] && (
+                                    <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-amber-400" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
                 {/* SUBJECT SUMMARY */}
 
-                <div className="rounded-3xl border border-white/10 bg-white/[0.035] p-5">
-
-                  <h2 className="mb-4 font-black">
+                <div className="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-sm shadow-blue-900/[0.04]">
+                  <h2 className="mb-4 font-black text-slate-800">
                     Subject Summary
                   </h2>
 
                   <div className="space-y-3">
+                    {selectedSubjects.map((subject) => {
+                      const questions =
+                        questionsBySubject[subject] || [];
 
-                    {selectedSubjects.map(
-                      (subject) => {
-                        const questions =
-                          questionsBySubject[
-                            subject
-                          ] || [];
+                      const answered = questions.filter(
+                        (question) => {
+                          const answer =
+                            answers[String(question.id)];
 
-                        const answered =
-                          questions.filter(
-                            (
-                              question
-                            ) => {
-                              const answer =
-                                answers[
-                                  String(
-                                    question.id
-                                  )
-                                ];
-
-                              return (
-                                answer !==
-                                  undefined &&
-                                answer !==
-                                  null &&
-                                String(
-                                  answer
-                                ).trim() !==
-                                  ""
-                              );
-                            }
-                          ).length;
-
-                        const active =
-                          subjectsMatch(
-                            subject,
-                            activeSubject
+                          return (
+                            answer !== undefined &&
+                            answer !== null &&
+                            String(answer).trim() !== ""
                           );
+                        }
+                      ).length;
 
-                        return (
-                          <button
-                            key={
-                              subject
-                            }
-                            onClick={() =>
-                              changeSubject(
-                                subject
-                              )
-                            }
-                            className={`w-full rounded-2xl border p-4 text-left ${
-                              active
-                                ? "border-cyan-400/20 bg-cyan-400/[0.05]"
-                                : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"
-                            }`}
-                          >
+                      const active =
+                        normalize(subject) ===
+                        normalize(activeSubject);
 
-                            <div className="flex items-center justify-between gap-3">
+                      return (
+                        <button
+                          key={subject}
+                          onClick={() => changeSubject(subject)}
+                          className={`w-full rounded-2xl border p-4 text-left transition ${
+                            active
+                              ? "border-cyan-200 bg-cyan-50"
+                              : "border-slate-200 bg-white hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="truncate text-sm font-bold text-slate-700">
+                              {subject}
+                            </span>
 
-                              <span className="truncate text-sm font-bold text-slate-200">
-                                {formatSubjectName(
-                                  subject
-                                )}
-                              </span>
+                            <ChevronRight
+                              size={15}
+                              className="shrink-0 text-slate-400"
+                            />
+                          </div>
 
-                              <ChevronRight
-                                size={15}
-                                className="shrink-0 text-slate-600"
-                              />
+                          <div className="mt-2 flex items-center justify-between text-xs">
+                            <span className="text-slate-500">
+                              {answered} answered
+                            </span>
 
-                            </div>
-
-                            <div className="mt-2 flex items-center justify-between text-xs">
-
-                              <span className="text-slate-500">
-                                {
-                                  answered
-                                }{" "}
-                                answered
-                              </span>
-
-                              <span className="text-slate-600">
-                                {
-                                  questions.length
-                                }{" "}
-                                questions
-                              </span>
-
-                            </div>
-
-                          </button>
-                        );
-                      }
-                    )}
-
+                            <span className="text-slate-400">
+                              {questions.length} questions
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* SUBMIT */}
-
                 <button
-                  onClick={
-                    submitExam
-                  }
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-red-400 px-5 py-4 font-black text-slate-950 hover:bg-red-300"
+                  onClick={submitExam}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-red-500 px-5 py-4 font-black text-white transition hover:bg-red-600"
                 >
-                  <CheckCircle2
-                    size={19}
-                  />
+                  <CheckCircle2 size={19} />
                   Submit Examination
                 </button>
-
               </div>
             </aside>
           )}
-
         </div>
       </main>
     </div>

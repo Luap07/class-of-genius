@@ -1,331 +1,461 @@
+
 import React, { useEffect, useMemo, useState } from "react";
-import { Calendar, momentLocalizer, Views } from "react-big-calendar";
+import {
+  Calendar,
+  momentLocalizer,
+  Views,
+} from "react-big-calendar";
 import moment from "moment";
-import "react-big-calendar/lib/css/react-big-calendar.css";
-import { supabase } from "../lib/supabaseClient";
 import {
   CalendarDays,
   Loader2,
   Plus,
   Trash2,
   X,
+  Clock3,
+  BookOpen,
 } from "lucide-react";
+
+import "react-big-calendar/lib/css/react-big-calendar.css";
 
 const localizer = momentLocalizer(moment);
 
-const MyCalendar = () => {
+const API_ROOT = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+)
+  .replace(/\/+$/, "")
+  .replace(/\/api$/, "");
+
+const API_URL = `${API_ROOT}/api/calendar/events`;
+
+function getToken() {
+  const keys = [
+    "scholiqen_academy_token",
+    "academy_token",
+    "scholiqen_token",
+    "access_token",
+    "token",
+  ];
+
+  for (const key of keys) {
+    const value = localStorage.getItem(key);
+    if (value) return value;
+  }
+
+  return null;
+}
+
+function getEventDate(value) {
+  return value instanceof Date ? value : new Date(value);
+}
+
+export default function MyCalendar() {
   const [events, setEvents] = useState([]);
   const [view, setView] = useState(Views.MONTH);
+  const [date, setDate] = useState(new Date());
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const [selectedEvent, setSelectedEvent] = useState(null);
-
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [taskTitle, setTaskTitle] = useState("");
+  const [error, setError] = useState("");
 
-  /* =========================================================
-     FORMAT DATABASE EVENTS FOR REACT BIG CALENDAR
-  ========================================================= */
+  const formattedEvents = useMemo(
+    () =>
+      events.map((event) => ({
+        ...event,
+        start: getEventDate(event.start),
+        end: getEventDate(event.end),
+      })),
+    [events]
+  );
 
-  const formattedEvents = useMemo(() => {
-    return events.map((event) => ({
-      ...event,
-      start: new Date(event.start),
-      end: new Date(event.end),
-    }));
-  }, [events]);
+  const request = async (url, options = {}) => {
+    const token = getToken();
 
-  /* =========================================================
-     FETCH CURRENT USER'S CALENDAR ONLY
-  ========================================================= */
+    if (!token) {
+      throw new Error("Your session has expired. Please log in again.");
+    }
 
-  useEffect(() => {
-    let mounted = true;
-
-    const loadEvents = async () => {
-      setLoading(true);
-
-      try {
-        const {
-          data: { user },
-          error: userError,
-        } = await supabase.auth.getUser();
-
-        if (userError) {
-          console.error("User error:", userError);
-          return;
-        }
-
-        if (!user) {
-          if (mounted) {
-            setEvents([]);
-          }
-          return;
-        }
-
-        const { data, error } = await supabase
-          .from("calendar_events")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("start", { ascending: true });
-
-        if (error) {
-          console.error("Calendar fetch error:", error);
-          return;
-        }
-
-        if (mounted) {
-          setEvents(data || []);
-        }
-      } catch (error) {
-        console.error("Calendar loading error:", error);
-      } finally {
-        if (mounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    loadEvents();
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  /* =========================================================
-     OPEN TASK CREATION
-  ========================================================= */
-
-  const handleSelectSlot = ({ start, end }) => {
-    setSelectedSlot({
-      start,
-      end,
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
     });
 
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        result.message || "Something went wrong. Please try again."
+      );
+    }
+
+    return result;
+  };
+
+  const fetchEvents = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const result = await request(API_URL);
+
+      setEvents(result.events || []);
+    } catch (err) {
+      console.error("Calendar loading error:", err);
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchEvents();
+  }, []);
+
+  const openTaskModal = (slot = null) => {
+    setSelectedSlot(
+      slot || {
+        start: new Date(),
+        end: moment().add(1, "hour").toDate(),
+      }
+    );
+
     setTaskTitle("");
+    setError("");
+    setSelectedEvent(null);
     setShowTaskModal(true);
   };
 
-  /* =========================================================
-     CREATE TASK
-  ========================================================= */
+  const handleSelectSlot = (slot) => {
+    openTaskModal(slot);
+  };
 
   const handleCreateTask = async (e) => {
     e.preventDefault();
 
-    if (!taskTitle.trim() || !selectedSlot) {
-      return;
-    }
-
-    setSaving(true);
+    if (!taskTitle.trim() || !selectedSlot) return;
 
     try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+      setSaving(true);
+      setError("");
 
-      if (userError || !user) {
-        alert("Please log in to create a study task.");
-        return;
-      }
+      const result = await request(API_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          title: taskTitle.trim(),
+          start: selectedSlot.start,
+          end: selectedSlot.end,
+        }),
+      });
 
-      const newEvent = {
-        user_id: user.id,
-        title: taskTitle.trim(),
-        start: selectedSlot.start.toISOString(),
-        end: selectedSlot.end.toISOString(),
-      };
+      setEvents((previous) => [...previous, result.event]);
 
-      const { data, error } = await supabase
-        .from("calendar_events")
-        .insert([newEvent])
-        .select()
-        .single();
-
-      if (error) {
-        console.error("Create calendar task error:", error);
-        alert("Unable to create this task.");
-        return;
-      }
-
-      setEvents((prev) => [...prev, data]);
-
+      setShowTaskModal(false);
       setTaskTitle("");
       setSelectedSlot(null);
-      setShowTaskModal(false);
-    } catch (error) {
-      console.error("Create task error:", error);
-      alert("Something went wrong while creating the task.");
+    } catch (err) {
+      console.error("Calendar save error:", err);
+      setError(err.message);
     } finally {
       setSaving(false);
     }
   };
 
-  /* =========================================================
-     SELECT EVENT
-  ========================================================= */
-
-  const handleSelectEvent = (event) => {
-    setSelectedEvent(event);
-  };
-
-  /* =========================================================
-     DELETE TASK
-  ========================================================= */
-
-  const handleDeleteEvent = async () => {
-    if (!selectedEvent?.id) return;
+  const handleDeleteTask = async () => {
+    if (!selectedEvent) return;
 
     const confirmed = window.confirm(
-      `Delete "${selectedEvent.title}" from your calendar?`
+      "Are you sure you want to delete this study task?"
     );
 
     if (!confirmed) return;
 
-    setDeleting(true);
-
     try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+      setDeleting(true);
+      setError("");
 
-      if (userError || !user) {
-        alert("Please log in again.");
-        return;
-      }
+      await request(`${API_URL}/${selectedEvent.id}`, {
+        method: "DELETE",
+      });
 
-      const { error } = await supabase
-        .from("calendar_events")
-        .delete()
-        .eq("id", selectedEvent.id)
-        .eq("user_id", user.id);
-
-      if (error) {
-        console.error("Delete calendar task error:", error);
-        alert("Unable to delete this task.");
-        return;
-      }
-
-      setEvents((prev) =>
-        prev.filter((event) => event.id !== selectedEvent.id)
+      setEvents((previous) =>
+        previous.filter((event) => event.id !== selectedEvent.id)
       );
 
       setSelectedEvent(null);
-    } catch (error) {
-      console.error("Delete task error:", error);
-      alert("Something went wrong while deleting the task.");
+    } catch (err) {
+      console.error("Calendar delete error:", err);
+      setError(err.message);
     } finally {
       setDeleting(false);
     }
   };
 
-  /* =========================================================
-     EVENT STYLE
-  ========================================================= */
-
   const eventStyleGetter = () => ({
     style: {
       background:
-        "linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)",
-      borderRadius: "9px",
-      border: "1px solid rgba(147,197,253,0.25)",
+        "linear-gradient(110deg, #2563eb 0%, #0891b2 100%)",
+      border: "none",
+      borderRadius: "8px",
       color: "#ffffff",
-      padding: "4px 7px",
+      padding: "4px 8px",
+      fontWeight: 600,
       fontSize: "12px",
-      fontWeight: "600",
-      boxShadow: "0 6px 18px rgba(37,99,235,0.22)",
+      boxShadow: "0 3px 9px rgba(37, 99, 235, 0.16)",
     },
   });
 
-  return (
-    <div className="relative w-full overflow-hidden rounded-[2rem] p-3 sm:p-5 md:p-7">
+  const components = {
+    toolbar: (props) => (
+      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h3 className="text-xl font-bold text-[#172b4d]">
+            {moment(props.date).format("MMMM YYYY")}
+          </h3>
+          <p className="mt-1 text-sm text-slate-500">
+            Organise your learning schedule.
+          </p>
+        </div>
 
-      {/* =====================================================
-           BACKGROUND
-      ===================================================== */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => props.onNavigate("TODAY")}
+            className="rounded-xl border border-[#dbe5f2] bg-white px-4 py-2 text-sm font-semibold text-[#334b70] transition hover:bg-blue-50"
+          >
+            Today
+          </button>
 
-      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#050812] via-[#091120] to-[#03050b]" />
+          <button
+            onClick={() => props.onNavigate("PREV")}
+            className="rounded-xl border border-[#dbe5f2] bg-white px-3 py-2 text-slate-600 hover:bg-blue-50"
+          >
+            ‹
+          </button>
 
-        <div className="absolute -left-32 -top-32 h-[420px] w-[420px] rounded-full bg-blue-600/10 blur-[140px]" />
+          <button
+            onClick={() => props.onNavigate("NEXT")}
+            className="rounded-xl border border-[#dbe5f2] bg-white px-3 py-2 text-slate-600 hover:bg-blue-50"
+          >
+            ›
+          </button>
 
-        <div className="absolute -right-32 top-1/3 h-[420px] w-[420px] rounded-full bg-indigo-600/10 blur-[150px]" />
-
-        <div className="absolute bottom-[-180px] left-1/3 h-[400px] w-[400px] rounded-full bg-cyan-500/5 blur-[140px]" />
+          <div className="flex rounded-xl border border-[#dbe5f2] bg-[#f4f7fc] p-1">
+            {[
+              ["month", Views.MONTH],
+              ["week", Views.WEEK],
+              ["day", Views.DAY],
+              ["agenda", Views.AGENDA],
+            ].map(([label, value]) => (
+              <button
+                key={value}
+                onClick={() => props.onView(value)}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize transition ${
+                  props.view === value
+                    ? "bg-white text-blue-700 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
+    ),
+  };
 
-      {/* =====================================================
-          HEADER
-      ===================================================== */}
+  return (
+    <section className="min-h-[600px] rounded-[24px] border border-[#e1e8f2] bg-white/90 p-4 shadow-[0_12px_40px_rgba(31,65,114,0.06)] sm:p-6">
+      <style>{`
+        .scholiqen-calendar .rbc-calendar {
+          font-family: inherit;
+          color: #334b70;
+        }
 
-      <div className="relative z-10 mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        .scholiqen-calendar .rbc-header {
+          padding: 12px 5px;
+          border-bottom: 1px solid #e5ebf4;
+          color: #64748b;
+          font-size: 12px;
+          font-weight: 700;
+          text-transform: uppercase;
+        }
 
+        .scholiqen-calendar .rbc-month-view,
+        .scholiqen-calendar .rbc-time-view,
+        .scholiqen-calendar .rbc-agenda-view {
+          border: 1px solid #e5ebf4;
+          border-radius: 14px;
+          overflow: hidden;
+          background: #fff;
+        }
+
+        .scholiqen-calendar .rbc-day-bg,
+        .scholiqen-calendar .rbc-month-row,
+        .scholiqen-calendar .rbc-time-header-content,
+        .scholiqen-calendar .rbc-time-content,
+        .scholiqen-calendar .rbc-timeslot-group {
+          border-color: #edf1f7;
+        }
+
+        .scholiqen-calendar .rbc-off-range-bg {
+          background: #f8fafd;
+        }
+
+        .scholiqen-calendar .rbc-today {
+          background: #eff6ff;
+        }
+
+        .scholiqen-calendar .rbc-date-cell {
+          padding: 7px 9px;
+          color: #475569;
+          font-size: 13px;
+        }
+
+        .scholiqen-calendar .rbc-now .rbc-button-link {
+          color: #2563eb;
+          font-weight: 800;
+        }
+
+        .scholiqen-calendar .rbc-event {
+          border: none;
+          outline: none;
+        }
+
+        .scholiqen-calendar .rbc-event:focus {
+          outline: 2px solid #93c5fd;
+        }
+
+        .scholiqen-calendar .rbc-show-more {
+          color: #2563eb;
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .scholiqen-calendar .rbc-time-gutter,
+        .scholiqen-calendar .rbc-label {
+          color: #94a3b8;
+          font-size: 11px;
+        }
+
+        .scholiqen-calendar .rbc-agenda-date-cell,
+        .scholiqen-calendar .rbc-agenda-time-cell {
+          color: #64748b;
+          padding: 12px;
+        }
+
+        .scholiqen-calendar .rbc-agenda-event-cell {
+          color: #1e40af;
+          padding: 12px;
+          font-weight: 600;
+        }
+
+        .scholiqen-calendar .rbc-slot-selection {
+          background: rgba(37,99,235,.12);
+        }
+
+        @media (max-width: 640px) {
+          .scholiqen-calendar .rbc-toolbar {
+            flex-wrap: wrap;
+          }
+
+          .scholiqen-calendar .rbc-month-view {
+            min-height: 480px;
+          }
+        }
+      `}</style>
+
+      {/* Header */}
+      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
-
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-blue-400/20 bg-blue-500/10 shadow-lg shadow-blue-500/10">
-            <CalendarDays
-              size={21}
-              className="text-blue-400"
-            />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-lg shadow-blue-200">
+            <CalendarDays size={23} />
           </div>
 
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-white">
-              My Study Calendar
+            <h2 className="text-xl font-bold text-[#172b4d]">
+              My Calendar
             </h2>
-
-            <p className="text-xs text-slate-500">
-              Plan and manage your personal learning schedule
+            <p className="text-sm text-slate-500">
+              Plan your study sessions and activities.
             </p>
           </div>
         </div>
 
         <button
-          type="button"
-          onClick={() => {
-            setSelectedSlot({
-              start: new Date(),
-              end: new Date(
-                Date.now() + 60 * 60 * 1000
-              ),
-            });
-
-            setTaskTitle("");
-            setShowTaskModal(true);
-          }}
-          className="flex items-center justify-center gap-2 rounded-xl border border-blue-400/20 bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-900/20 transition hover:from-blue-500 hover:to-indigo-500"
+          onClick={() => openTaskModal()}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-200 transition hover:-translate-y-0.5 hover:shadow-xl"
         >
-          <Plus size={17} />
+          <Plus size={18} />
           Add Study Task
         </button>
       </div>
 
-      {/* =====================================================
-          CALENDAR
-      ===================================================== */}
+      {/* Summary */}
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <BookOpen size={16} className="text-blue-600" />
+            Total tasks
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[#172b4d]">
+            {events.length}
+          </p>
+        </div>
 
-      <div className="relative z-10 overflow-hidden rounded-[1.75rem] border border-white/10 bg-white/[0.035] p-3 shadow-2xl backdrop-blur-2xl sm:p-5">
+        <div className="rounded-2xl border border-cyan-100 bg-gradient-to-br from-cyan-50 to-white p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <CalendarDays size={16} className="text-cyan-600" />
+            This month
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[#172b4d]">
+            {events.filter((event) =>
+              moment(event.start).isSame(new Date(), "month")
+            ).length}
+          </p>
+        </div>
 
+        <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-white p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <Clock3 size={16} className="text-indigo-600" />
+            Upcoming
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[#172b4d]">
+            {events.filter(
+              (event) => new Date(event.start) >= new Date()
+            ).length}
+          </p>
+        </div>
+      </div>
+
+      {error && (
+        <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* Calendar */}
+      <div className="scholiqen-calendar min-h-[550px]">
         {loading ? (
-          <div className="flex h-[600px] flex-col items-center justify-center">
-
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-500/20 bg-blue-500/10">
+          <div className="flex min-h-[450px] items-center justify-center">
+            <div className="text-center">
               <Loader2
-                size={22}
-                className="animate-spin text-blue-400"
+                size={32}
+                className="mx-auto animate-spin text-blue-600"
               />
+              <p className="mt-3 text-sm text-slate-500">
+                Loading your calendar...
+              </p>
             </div>
-
-            <p className="text-sm font-medium text-slate-400">
-              Loading your calendar...
-            </p>
-
           </div>
         ) : (
           <Calendar
@@ -333,410 +463,194 @@ const MyCalendar = () => {
             events={formattedEvents}
             startAccessor="start"
             endAccessor="end"
+            titleAccessor="title"
+            date={date}
+            view={view}
+            onNavigate={setDate}
+            onView={setView}
             selectable
             popup
+            resizable={false}
             onSelectSlot={handleSelectSlot}
-            onSelectEvent={handleSelectEvent}
+            onSelectEvent={(event) => setSelectedEvent(event)}
             eventPropGetter={eventStyleGetter}
-            style={{
-              height: 600,
-            }}
-            view={view}
-            onView={(newView) => setView(newView)}
-            views={[
-              Views.MONTH,
-              Views.WEEK,
-              Views.DAY,
-              Views.AGENDA,
-            ]}
-            className="premium-calendar"
+            components={components}
+            style={{ height: 580 }}
           />
         )}
       </div>
 
-      {/* =====================================================
-          CREATE TASK MODAL
-      ===================================================== */}
-
+      {/* Create Task Modal */}
       {showTaskModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 px-4 backdrop-blur-md">
-
-          <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[#0a1120] p-6 shadow-2xl">
-
-            <div className="absolute -right-20 -top-20 h-40 w-40 rounded-full bg-blue-500/10 blur-3xl" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowTaskModal(false);
-                setSelectedSlot(null);
-              }}
-              className="absolute right-5 top-5 flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-400 transition hover:bg-white/10 hover:text-white"
-            >
-              <X size={17} />
-            </button>
-
-            <div className="relative">
-
-              <div className="mb-6">
-
-                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-500/10">
-                  <CalendarDays
-                    size={20}
-                    className="text-blue-400"
-                  />
-                </div>
-
-                <h3 className="text-xl font-bold text-white">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#10213b]/45 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-blue-50 to-cyan-50 px-6 py-5">
+              <div>
+                <h3 className="text-lg font-bold text-[#172b4d]">
                   Add Study Task
                 </h3>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Create a task for your personal study calendar.
+                <p className="mt-1 text-xs text-slate-500">
+                  Add an activity to your calendar.
                 </p>
               </div>
 
-              <form
-                onSubmit={handleCreateTask}
-                className="space-y-5"
+              <button
+                onClick={() => setShowTaskModal(false)}
+                className="rounded-xl p-2 text-slate-500 hover:bg-white hover:text-slate-800"
               >
-
-                <div>
-                  <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Task Title
-                  </label>
-
-                  <input
-                    type="text"
-                    value={taskTitle}
-                    onChange={(e) =>
-                      setTaskTitle(e.target.value)
-                    }
-                    placeholder="e.g. Chemistry revision"
-                    autoFocus
-                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3.5 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-blue-500/50 focus:bg-white/[0.07] focus:ring-2 focus:ring-blue-500/10"
-                    required
-                  />
-                </div>
-
-                {selectedSlot && (
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
-
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      Scheduled
-                    </p>
-
-                    <p className="mt-1 text-sm font-semibold text-slate-200">
-                      {moment(selectedSlot.start).format(
-                        "MMM D, YYYY • h:mm A"
-                      )}
-                    </p>
-
-                    <p className="mt-1 text-xs text-slate-500">
-                      Until{" "}
-                      {moment(selectedSlot.end).format(
-                        "h:mm A"
-                      )}
-                    </p>
-
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={saving || !taskTitle.trim()}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-900/20 transition hover:from-blue-500 hover:to-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {saving ? (
-                    <>
-                      <Loader2
-                        size={17}
-                        className="animate-spin"
-                      />
-                      Saving Task...
-                    </>
-                  ) : (
-                    <>
-                      <Plus size={17} />
-                      Add Task
-                    </>
-                  )}
-                </button>
-
-              </form>
+                <X size={19} />
+              </button>
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* =====================================================
-          EVENT DETAILS MODAL
-      ===================================================== */}
-
-      {selectedEvent && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 px-4 backdrop-blur-md">
-
-          <div className="relative w-full max-w-sm overflow-hidden rounded-3xl border border-white/10 bg-[#0a1120] p-6 shadow-2xl">
-
-            <button
-              type="button"
-              onClick={() => setSelectedEvent(null)}
-              className="absolute right-5 top-5 flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-400 transition hover:bg-white/10 hover:text-white"
-            >
-              <X size={17} />
-            </button>
-
-            <div className="mb-6">
-
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-500/10">
-                <CalendarDays
-                  size={21}
-                  className="text-blue-400"
+            <form onSubmit={handleCreateTask} className="space-y-5 p-6">
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                  Task title
+                </label>
+                <input
+                  type="text"
+                  value={taskTitle}
+                  onChange={(e) => setTaskTitle(e.target.value)}
+                  placeholder="e.g. Mathematics revision"
+                  required
+                  autoFocus
+                  className="w-full rounded-xl border border-slate-200 bg-[#f8fafd] px-4 py-3 text-sm text-[#172b4d] outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
                 />
               </div>
 
-              <p className="text-xs font-bold uppercase tracking-wider text-blue-400">
-                Study Task
-              </p>
-
-              <h3 className="mt-2 pr-8 text-xl font-bold text-white">
-                {selectedEvent.title}
-              </h3>
-
-            </div>
-
-            <div className="mb-6 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
-
-              <p className="text-sm font-semibold text-slate-200">
-                {moment(selectedEvent.start).format(
-                  "dddd, MMMM D, YYYY"
-                )}
-              </p>
-
-              <p className="mt-1 text-sm text-slate-500">
-                {moment(selectedEvent.start).format(
-                  "h:mm A"
-                )}{" "}
-                –{" "}
-                {moment(selectedEvent.end).format(
-                  "h:mm A"
-                )}
-              </p>
-
-            </div>
-
-            <button
-              type="button"
-              onClick={handleDeleteEvent}
-              disabled={deleting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 py-3 text-sm font-bold text-red-400 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {deleting ? (
-                <>
-                  <Loader2
-                    size={17}
-                    className="animate-spin"
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    Start
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={moment(selectedSlot?.start).format("YYYY-MM-DDTHH:mm")}
+                    onChange={(e) =>
+                      setSelectedSlot((previous) => ({
+                        ...previous,
+                        start: new Date(e.target.value),
+                      }))
+                    }
+                    required
+                    className="w-full rounded-xl border border-slate-200 bg-[#f8fafd] px-3 py-3 text-sm text-slate-700 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
                   />
-                  Deleting...
-                </>
-              ) : (
-                <>
-                  <Trash2 size={17} />
-                  Delete Task
-                </>
-              )}
-            </button>
+                </div>
 
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    End
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={moment(selectedSlot?.end).format("YYYY-MM-DDTHH:mm")}
+                    onChange={(e) =>
+                      setSelectedSlot((previous) => ({
+                        ...previous,
+                        end: new Date(e.target.value),
+                      }))
+                    }
+                    required
+                    className="w-full rounded-xl border border-slate-200 bg-[#f8fafd] px-3 py-3 text-sm text-slate-700 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+                  />
+                </div>
+              </div>
+
+              {error && (
+                <p className="rounded-xl bg-red-50 p-3 text-sm text-red-600">
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={saving || !taskTitle.trim()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 px-5 py-3 font-semibold text-white shadow-lg shadow-blue-100 transition hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    <Plus size={18} />
+                    Save Study Task
+                  </>
+                )}
+              </button>
+            </form>
           </div>
         </div>
       )}
 
-      {/* =====================================================
-           CALENDAR STYLES
-      ===================================================== */}
+      {/* Event Details Modal */}
+      {selectedEvent && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#10213b]/45 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-blue-50 to-cyan-50 px-6 py-5">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">
+                  Calendar event
+                </p>
+                <h3 className="mt-1 text-lg font-bold text-[#172b4d]">
+                  Task details
+                </h3>
+              </div>
 
-      <style>{`
-        .premium-calendar {
-          color: #e2e8f0;
-          font-size: 13px;
-        }
+              <button
+                onClick={() => setSelectedEvent(null)}
+                className="rounded-xl p-2 text-slate-500 hover:bg-white hover:text-slate-800"
+              >
+                <X size={19} />
+              </button>
+            </div>
 
-        .premium-calendar .rbc-toolbar {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 10px;
-          align-items: center;
-          margin-bottom: 20px;
-        }
+            <div className="space-y-4 p-6">
+              <h4 className="text-xl font-bold text-[#172b4d]">
+                {selectedEvent.title}
+              </h4>
 
-        .premium-calendar .rbc-toolbar-label {
-          font-size: 18px;
-          font-weight: 800;
-          color: #dbeafe;
-          letter-spacing: -0.02em;
-        }
+              <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
+                <p className="text-xs font-semibold uppercase text-slate-500">
+                  Starts
+                </p>
+                <p className="mt-1 text-sm font-semibold text-[#172b4d]">
+                  {moment(selectedEvent.start).format("dddd, MMMM D, YYYY")}
+                </p>
+                <p className="text-sm text-slate-600">
+                  {moment(selectedEvent.start).format("h:mm A")}
+                </p>
 
-        .premium-calendar .rbc-btn-group {
-          display: flex;
-          gap: 5px;
-        }
+                <div className="my-3 border-t border-blue-100" />
 
-        .premium-calendar .rbc-btn-group button {
-          background: rgba(255,255,255,0.055);
-          color: #cbd5e1;
-          border: 1px solid rgba(255,255,255,0.09);
-          padding: 7px 12px;
-          border-radius: 10px;
-          transition: all 0.2s ease;
-          font-weight: 600;
-        }
+                <p className="text-xs font-semibold uppercase text-slate-500">
+                  Ends
+                </p>
+                <p className="mt-1 text-sm font-semibold text-[#172b4d]">
+                  {moment(selectedEvent.end).format("dddd, MMMM D, YYYY")}
+                </p>
+                <p className="text-sm text-slate-600">
+                  {moment(selectedEvent.end).format("h:mm A")}
+                </p>
+              </div>
 
-        .premium-calendar .rbc-btn-group button:hover {
-          background: rgba(59,130,246,0.18);
-          color: #ffffff;
-          border-color: rgba(59,130,246,0.35);
-        }
-
-        .premium-calendar .rbc-btn-group button.rbc-active {
-          background: linear-gradient(
-            135deg,
-            #2563eb,
-            #4f46e5
-          );
-          color: white;
-          border-color: transparent;
-          box-shadow: 0 5px 18px rgba(37,99,235,0.25);
-        }
-
-        .premium-calendar .rbc-month-view,
-        .premium-calendar .rbc-time-view,
-        .premium-calendar .rbc-agenda-view {
-          border: 1px solid rgba(255,255,255,0.07);
-          border-radius: 16px;
-          overflow: hidden;
-          background: rgba(255,255,255,0.015);
-        }
-
-        .premium-calendar .rbc-month-row {
-          border-color: rgba(255,255,255,0.06);
-        }
-
-        .premium-calendar .rbc-day-bg {
-          border-color: rgba(255,255,255,0.055);
-          transition: background 0.2s ease;
-        }
-
-        .premium-calendar .rbc-day-bg:hover {
-          background: rgba(59,130,246,0.06);
-        }
-
-        .premium-calendar .rbc-today {
-          background: rgba(59,130,246,0.09) !important;
-        }
-
-        .premium-calendar .rbc-header {
-          padding: 11px 5px;
-          color: #94a3b8;
-          border-color: rgba(255,255,255,0.06);
-          font-size: 11px;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .premium-calendar .rbc-date-cell {
-          padding: 7px;
-          color: #94a3b8;
-        }
-
-        .premium-calendar .rbc-date-cell.rbc-now {
-          color: #60a5fa;
-          font-weight: 800;
-        }
-
-        .premium-calendar .rbc-off-range {
-          color: #475569;
-        }
-
-        .premium-calendar .rbc-off-range-bg {
-          background: rgba(255,255,255,0.01);
-        }
-
-        .premium-calendar .rbc-event {
-          border: none;
-          transition: all 0.2s ease;
-        }
-
-        .premium-calendar .rbc-event:hover {
-          transform: translateY(-1px);
-          box-shadow: 0 7px 20px rgba(37,99,235,0.3);
-        }
-
-        .premium-calendar .rbc-event-label {
-          font-size: 10px;
-          font-weight: 700;
-        }
-
-        .premium-calendar .rbc-time-view .rbc-time-gutter,
-        .premium-calendar .rbc-time-view .rbc-time-content {
-          border-color: rgba(255,255,255,0.06);
-        }
-
-        .premium-calendar .rbc-timeslot-group {
-          border-color: rgba(255,255,255,0.055);
-        }
-
-        .premium-calendar .rbc-time-slot {
-          border-color: rgba(255,255,255,0.035);
-        }
-
-        .premium-calendar .rbc-label {
-          color: #64748b;
-        }
-
-        .premium-calendar .rbc-current-time-indicator {
-          background: #3b82f6;
-          height: 2px;
-        }
-
-        .premium-calendar .rbc-agenda-table {
-          border-color: rgba(255,255,255,0.06);
-        }
-
-        .premium-calendar .rbc-agenda-table tbody > tr > td {
-          border-color: rgba(255,255,255,0.06);
-          color: #cbd5e1;
-          padding: 10px;
-        }
-
-        .premium-calendar .rbc-agenda-date-cell,
-        .premium-calendar .rbc-agenda-time-cell {
-          color: #94a3b8;
-        }
-
-        @media (max-width: 640px) {
-          .premium-calendar .rbc-toolbar {
-            flex-direction: column;
-            align-items: stretch;
-          }
-
-          .premium-calendar .rbc-toolbar-label {
-            text-align: center;
-            order: -1;
-          }
-
-          .premium-calendar .rbc-btn-group {
-            justify-content: center;
-            flex-wrap: wrap;
-          }
-
-          .premium-calendar .rbc-btn-group button {
-            flex: 1;
-          }
-        }
-      `}</style>
-    </div>
+              <button
+                onClick={handleDeleteTask}
+                disabled={deleting}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-5 py-3 font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-60"
+              >
+                {deleting ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : (
+                  <Trash2 size={18} />
+                )}
+                {deleting ? "Deleting..." : "Delete Study Task"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
-};
-
-export default MyCalendar;
+}

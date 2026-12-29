@@ -1,3 +1,4 @@
+
 import React, {
   useCallback,
   useEffect,
@@ -50,7 +51,7 @@ import {
 } from "framer-motion";
 
 /* ============================================================
-   API
+   API CONFIGURATION
 ============================================================ */
 
 const API_BASE_URL = (
@@ -59,18 +60,23 @@ const API_BASE_URL = (
   "http://localhost:5000"
 ).replace(/\/+$/, "");
 
-const ACADEMY_BASE_URL = API_BASE_URL.endsWith("/api/academy")
-  ? API_BASE_URL
-  : `${API_BASE_URL.replace(/\/api$/, "")}/api/academy`;
+const API_ROOT = API_BASE_URL.replace(/\/api$/, "");
 
-const MATERIALS_URL = `${ACADEMY_BASE_URL}/student/materials`;
-const LESSON_RESOURCES_URL = `${ACADEMY_BASE_URL}/student/lesson-resources`;
+const ACADEMY_BASE_URL = `${API_ROOT}/api/academy`;
+const DOCUMENTS_BASE_URL = `${API_ROOT}/api/documents`;
+
+const MATERIALS_URL =
+  `${ACADEMY_BASE_URL}/student/materials`;
+
+const LESSON_RESOURCES_URL =
+  `${ACADEMY_BASE_URL}/student/lesson-resources`;
 
 /* ============================================================
    STORAGE
 ============================================================ */
 
-const MATERIAL_TOKEN_PREFIX = "scholiqen_material_access_";
+const MATERIAL_TOKEN_PREFIX =
+  "scholiqen_material_access_";
 
 const getAcademyToken = () => {
   return (
@@ -80,13 +86,13 @@ const getAcademyToken = () => {
 };
 
 const getStoredStudent = () => {
-  const possibleKeys = [
+  const keys = [
     "scholiqen_academy_user",
     "scholiqen_current_user",
     "scholiqen_auth_user",
   ];
 
-  for (const key of possibleKeys) {
+  for (const key of keys) {
     try {
       const raw = localStorage.getItem(key);
 
@@ -105,13 +111,13 @@ const getStoredStudent = () => {
   return {};
 };
 
-const getMaterialAccessToken = (materialId) => {
-  if (!materialId) return "";
+const getMaterialAccessToken = (id) => {
+  if (!id) return "";
 
   try {
     return (
       sessionStorage.getItem(
-        `${MATERIAL_TOKEN_PREFIX}${materialId}`
+        `${MATERIAL_TOKEN_PREFIX}${id}`
       ) || ""
     ).trim();
   } catch {
@@ -119,20 +125,20 @@ const getMaterialAccessToken = (materialId) => {
   }
 };
 
-const removeMaterialAccessToken = (materialId) => {
-  if (!materialId) return;
+const removeMaterialAccessToken = (id) => {
+  if (!id) return;
 
   try {
     sessionStorage.removeItem(
-      `${MATERIAL_TOKEN_PREFIX}${materialId}`
+      `${MATERIAL_TOKEN_PREFIX}${id}`
     );
   } catch {
-    // Ignore storage errors.
+    // Ignore.
   }
 };
 
 /* ============================================================
-   PDF.JS WORKER
+   PDF WORKER
 ============================================================ */
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -144,30 +150,31 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
    HELPERS
 ============================================================ */
 
-const clamp = (value, min, max) =>
-  Math.min(Math.max(value, min), max);
-
 const clean = (value) => {
-  if (value === undefined || value === null) {
+  if (value === null || value === undefined) {
     return "";
   }
 
   return String(value).trim();
 };
 
-const getResponseError = async (response) => {
-  const contentType =
-    response.headers.get("content-type") || "";
+const clamp = (value, min, max) => {
+  return Math.min(Math.max(value, min), max);
+};
 
+const getResponseError = async (response) => {
   let message = "";
 
   try {
-    if (contentType.includes("application/json")) {
+    const type =
+      response.headers.get("content-type") || "";
+
+    if (type.includes("application/json")) {
       const data = await response.json();
 
       message =
-        data?.error ||
         data?.message ||
+        data?.error ||
         data?.details ||
         "";
     } else {
@@ -177,24 +184,35 @@ const getResponseError = async (response) => {
     message = "";
   }
 
-  message = String(message || "").trim();
+  return (
+    clean(message) ||
+    `Server returned HTTP ${response.status}.`
+  );
+};
 
-  if (!message) {
-    message = `Server returned HTTP ${response.status}.`;
-  }
-
-  return message;
+const getMetadataFromResponse = (data) => {
+  return (
+    data?.document ||
+    data?.material ||
+    data?.resource ||
+    data?.data?.document ||
+    data?.data?.material ||
+    data?.data?.resource ||
+    data?.data ||
+    data?.result ||
+    null
+  );
 };
 
 const getFileName = (file) => {
-  const explicitName = clean(
+  const name = clean(
     file?.file_name ||
     file?.fileName ||
     file?.original_name ||
     file?.originalName
   );
 
-  if (explicitName) return explicitName;
+  if (name) return name;
 
   const title = clean(file?.title);
 
@@ -207,40 +225,14 @@ const getFileName = (file) => {
   return "document.pdf";
 };
 
-const getMetadataFromResponse = (data) => {
-  return (
-    data?.material ||
-    data?.resource ||
-    data?.data?.material ||
-    data?.data?.resource ||
-    data?.data ||
-    data?.result ||
-    null
-  );
-};
-
 /* ============================================================
-   CORRECTED PDF VALIDATION
-
-   IMPORTANT:
-
-   1. Find the PDF signature within the first 1024 bytes.
-   2. Do not remove bytes before the signature.
-   3. Return the ORIGINAL byte array.
-   4. Let PDF.js handle the PDF file.
-
-   The previous implementation used:
-
-      bytes.slice(headerOffset)
-
-   That modified the original PDF data and could cause
-   PDF.js to fail when opening certain valid PDFs.
+   PDF VALIDATION
 ============================================================ */
 
 const normalizePdfData = (arrayBuffer) => {
   if (!(arrayBuffer instanceof ArrayBuffer)) {
     throw new Error(
-      "The server did not return valid binary PDF data."
+      "The server did not return valid PDF data."
     );
   }
 
@@ -253,21 +245,21 @@ const normalizePdfData = (arrayBuffer) => {
   }
 
   const signature = [
-    0x25, // %
-    0x50, // P
-    0x44, // D
-    0x46, // F
-    0x2D, // -
+    0x25,
+    0x50,
+    0x44,
+    0x46,
+    0x2d,
   ];
 
-  const searchLimit = Math.min(
+  const limit = Math.min(
     bytes.length - signature.length,
     1024
   );
 
-  let headerOffset = -1;
+  let found = false;
 
-  for (let i = 0; i <= searchLimit; i++) {
+  for (let i = 0; i <= limit; i++) {
     if (
       bytes[i] === signature[0] &&
       bytes[i + 1] === signature[1] &&
@@ -275,76 +267,44 @@ const normalizePdfData = (arrayBuffer) => {
       bytes[i + 3] === signature[3] &&
       bytes[i + 4] === signature[4]
     ) {
-      headerOffset = i;
+      found = true;
       break;
     }
   }
 
-  if (headerOffset === -1) {
-    const preview = new TextDecoder("utf-8", {
-      fatal: false,
-    }).decode(bytes.slice(0, 150));
+  if (!found) {
+    const preview = new TextDecoder().decode(
+      bytes.slice(0, 180)
+    );
 
-    const hexPreview = Array.from(
-      bytes.slice(0, 20)
-    )
-      .map((byte) =>
-        byte.toString(16).padStart(2, "0")
-      )
-      .join(" ");
-
-    const looksLikeHtml =
-      preview.toLowerCase().includes("<!doctype html") ||
-      preview.toLowerCase().includes("<html");
-
-    const looksLikeJson =
-      preview.trim().startsWith("{") ||
-      preview.trim().startsWith("[");
-
-    if (looksLikeHtml) {
+    if (
+      preview.toLowerCase().includes("<html") ||
+      preview.toLowerCase().includes("<!doctype")
+    ) {
       throw new Error(
-        "The server returned an HTML page instead of the PDF. Check the PDF content endpoint and authentication."
+        "The server returned an HTML page instead of a PDF."
       );
     }
 
-    if (looksLikeJson) {
+    if (
+      preview.trim().startsWith("{") ||
+      preview.trim().startsWith("[")
+    ) {
       throw new Error(
-        `The server returned JSON instead of PDF content: ${preview.slice(0, 120)}`
+        `The server returned JSON instead of PDF data: ${preview.slice(0, 120)}`
       );
     }
 
     throw new Error(
-      `Invalid PDF response. The PDF signature (%PDF-) was not found within the first 1024 bytes. First bytes: ${hexPreview}`
+      "Invalid PDF file. The PDF signature could not be detected."
     );
   }
-
-  console.log(
-    "PDF signature successfully detected."
-  );
-
-  console.log(
-    "PDF signature position:",
-    headerOffset
-  );
-
-  console.log(
-    "Original PDF size:",
-    bytes.byteLength,
-    "bytes"
-  );
-
-  /*
-   * IMPORTANT FIX:
-   *
-   * Return the complete original byte array.
-   * Do not slice from headerOffset.
-   */
 
   return bytes;
 };
 
 /* ============================================================
-   MAIN
+   MAIN COMPONENT
 ============================================================ */
 
 export default function PDFReader() {
@@ -359,13 +319,40 @@ export default function PDFReader() {
     [location.search]
   );
 
-const resourceSource = searchParams.get("source");
+  /* ==========================================================
+     SOURCE DETECTION
 
-const isLessonResource = resourceSource === "lesson";
+     /pdf/:id
+       Free Learning Hub document.
 
-const sourceLabel = isLessonResource
-  ? "Lesson PDF"
-  : "Textbook";
+     /academy/student/pdf/:id?source=document
+       Free Learning Hub document.
+
+     /academy/student/pdf/:id?source=material
+       Academy textbook.
+
+     /academy/student/pdf/:id?source=lesson
+       Tutor lesson PDF.
+  ========================================================== */
+
+  const resourceSource =
+    searchParams.get("source") || "";
+
+  const isLessonResource =
+    resourceSource === "lesson";
+
+  const isAcademyMaterial =
+    resourceSource === "material";
+
+  const isUploadedDocument =
+    !isLessonResource &&
+    !isAcademyMaterial;
+
+  const sourceLabel = isLessonResource
+    ? "Lesson PDF"
+    : isAcademyMaterial
+      ? "Textbook"
+      : "Learning Document";
 
   /* ==========================================================
      STUDENT
@@ -384,16 +371,15 @@ const sourceLabel = isLessonResource
   const studentId = clean(
     student?.studentId ||
     student?.student_id ||
-    student?.id ||
-    ""
+    student?.id
   );
 
   const studentEmail = clean(
-    student?.email || ""
+    student?.email
   );
 
   /* ==========================================================
-     MATERIAL STATE
+     STATE
   ========================================================== */
 
   const [material, setMaterial] = useState(null);
@@ -403,10 +389,6 @@ const sourceLabel = isLessonResource
 
   const [materialError, setMaterialError] =
     useState(null);
-
-  /* ==========================================================
-     PDF STATE
-  ========================================================== */
 
   const [pdfSource, setPdfSource] = useState(null);
 
@@ -452,10 +434,12 @@ const sourceLabel = isLessonResource
   const pdfBlobUrlRef = useRef(null);
 
   /* ==========================================================
-     SOURCE URLS
+     URLS
   ========================================================== */
 
-  const resourceId = encodeURIComponent(String(id || ""));
+  const resourceId = encodeURIComponent(
+    String(id || "")
+  );
 
   const textbookMetadataUrl = id
     ? `${MATERIALS_URL}/${resourceId}`
@@ -473,226 +457,302 @@ const sourceLabel = isLessonResource
     ? `${LESSON_RESOURCES_URL}/${resourceId}/content`
     : null;
 
-  const materialApiUrl = isLessonResource
-    ? lessonMetadataUrl
-    : textbookMetadataUrl;
+  /*
+   * Free Learning Hub document endpoints.
+   *
+   * Metadata:
+   * GET /api/documents/student/materials
+   *
+   * PDF:
+   * GET /api/documents/:id/file
+   */
 
-  const materialContentUrl = isLessonResource
-    ? lessonContentUrl
-    : textbookContentUrl;
+  const uploadedMetadataUrl = id
+    ? `${DOCUMENTS_BASE_URL}/student/materials`
+    : null;
+
+  const uploadedContentUrl = id
+    ? `${DOCUMENTS_BASE_URL}/${resourceId}/file`
+    : null;
+
+  const materialApiUrl = isUploadedDocument
+    ? uploadedMetadataUrl
+    : isLessonResource
+      ? lessonMetadataUrl
+      : textbookMetadataUrl;
+
+  const materialContentUrl = isUploadedDocument
+    ? uploadedContentUrl
+    : isLessonResource
+      ? lessonContentUrl
+      : textbookContentUrl;
 
   /* ==========================================================
-     REQUEST HEADERS
+     HEADERS
   ========================================================== */
 
-  const getStudentHeaders = useCallback(
-    () => {
-      const headers = {
-        Accept: "application/json",
-      };
+  const getStudentHeaders = useCallback(() => {
+    const headers = {
+      Accept: "application/json",
+    };
 
-      if (academyToken) {
-        headers.Authorization = `Bearer ${academyToken}`;
-        headers["x-academy-token"] = academyToken;
-      }
+    if (academyToken) {
+      headers.Authorization =
+        `Bearer ${academyToken}`;
 
-      return headers;
-    },
-    [academyToken]
-  );
+      headers["x-academy-token"] =
+        academyToken;
+    }
+
+    return headers;
+  }, [academyToken]);
 
   const getPdfHeaders = useCallback(
-    (materialAccessToken = "") => {
+    (accessToken = "") => {
       const headers = {
         Accept: "application/pdf",
       };
 
       if (academyToken) {
-        headers.Authorization = `Bearer ${academyToken}`;
-        headers["x-academy-token"] = academyToken;
+        headers.Authorization =
+          `Bearer ${academyToken}`;
+
+        headers["x-academy-token"] =
+          academyToken;
       }
 
-      /*
-       * Only textbook mode uses material access tokens.
-       * Lesson PDFs do not require textbook access codes.
-       */
-
       if (
-        !isLessonResource &&
-        materialAccessToken
+        isAcademyMaterial &&
+        accessToken
       ) {
         headers["X-Material-Access-Token"] =
-          materialAccessToken;
+          accessToken;
       }
 
       return headers;
     },
-    [academyToken, isLessonResource]
+    [academyToken, isAcademyMaterial]
   );
 
   /* ==========================================================
-     LOAD MATERIAL METADATA
+     LOAD DOCUMENT METADATA
   ========================================================== */
 
-  const loadMaterial = useCallback(
-    async () => {
-      if (!id) {
-        setMaterialLoading(false);
+  const loadMaterial = useCallback(async () => {
+    if (!id) {
+      setMaterialLoading(false);
 
-        setMaterialError(
-          new Error("No document ID was provided.")
-        );
+      setMaterialError(
+        new Error("No document ID was provided.")
+      );
 
-        return;
-      }
+      return;
+    }
 
-      setMaterialLoading(true);
-      setMaterialError(null);
-      setMaterial(null);
+    setMaterialLoading(true);
+    setMaterialError(null);
+    setMaterial(null);
 
-      try {
-        console.log("==========================================");
-        console.log("SCHOLIQEN PDF READER");
-        console.log("Source:", sourceLabel);
-        console.log("Document ID:", id);
-        console.log("Metadata URL:", materialApiUrl);
-        console.log(
-          "Academy token:",
-          academyToken ? "YES" : "NO"
-        );
-        console.log("==========================================");
+    try {
+      console.log("PDF METADATA REQUEST", {
+        id,
+        sourceLabel,
+        isUploadedDocument,
+        isAcademyMaterial,
+        isLessonResource,
+        endpoint: materialApiUrl,
+      });
 
-        if (!academyToken) {
-          throw new Error(
-            "Your Academy login session is missing. Please log in again."
-          );
-        }
+      /*
+       * FREE LEARNING HUB DOCUMENT
+       *
+       * Fetch the student collection and locate
+       * the requested document by its database ID.
+       */
 
-        const params = new URLSearchParams();
-
-        if (studentId) {
-          params.set("studentId", studentId);
-        }
-
-        if (studentEmail) {
-          params.set("email", studentEmail);
-        }
-
-        const requestUrl = params.toString()
-          ? `${materialApiUrl}?${params.toString()}`
-          : materialApiUrl;
-          console.log("PDF READER ROUTE DIAGNOSTICS:", {
-  routeId: id,
-  resourceSource,
-  isLessonResource,
-  metadataEndpoint: requestUrl,
-  expectedEndpoint: isLessonResource
-    ? "student/lesson-resources/:id"
-    : "student/materials/:id",
-});
-
-        const response = await fetch(requestUrl, {
-          method: "GET",
-          headers: getStudentHeaders(),
-          cache: "no-store",
-        });
-
-        console.log(
-          "Metadata response status:",
-          response.status
+      if (isUploadedDocument) {
+        const response = await fetch(
+          materialApiUrl,
+          {
+            method: "GET",
+            headers: {
+              Accept: "application/json",
+            },
+            cache: "no-store",
+          }
         );
 
         if (!response.ok) {
-          const message =
-            await getResponseError(response);
-
           throw new Error(
-            `Document server error (${response.status}): ${message}`
+            `Document list error (${response.status}): ${await getResponseError(response)}`
           );
         }
 
         const data = await response.json();
 
-        console.log(
-          "Document metadata response:",
-          data
+        const documents = Array.isArray(data?.documents)
+          ? data.documents
+          : Array.isArray(data?.data?.documents)
+            ? data.data.documents
+            : [];
+
+        const selected = documents.find(
+          (document) =>
+            String(document.id) === String(id)
         );
 
-        const loadedMaterial =
-          getMetadataFromResponse(data);
-
-        if (
-          !loadedMaterial ||
-          typeof loadedMaterial !== "object"
-        ) {
+        if (!selected) {
           throw new Error(
-            "The requested document was not found."
+            "This uploaded document could not be found in the student learning materials. Check that it is active and available to students."
           );
         }
 
-        if (isLessonResource) {
-          const resourceType = clean(
-            loadedMaterial.resource_type ||
-            loadedMaterial.resourceType ||
-            loadedMaterial.type
-          ).toLowerCase();
+        const fileType = clean(
+          selected.file_type ||
+          selected.fileType ||
+          selected.mime_type
+        ).toLowerCase();
 
-          const fileName = clean(
-            loadedMaterial.file_name ||
-            loadedMaterial.fileName ||
-            loadedMaterial.original_name ||
-            loadedMaterial.originalName
+        const fileUrl = clean(
+          selected.file_url ||
+          selected.fileUrl
+        );
+
+        const isPdf =
+          fileType === "pdf" ||
+          fileType === "application/pdf" ||
+          fileUrl.toLowerCase().split("?")[0].endsWith(".pdf") ||
+          clean(selected.original_name)
+            .toLowerCase()
+            .endsWith(".pdf");
+
+        if (!isPdf) {
+          throw new Error(
+            "This document is not a PDF. Only PDF documents can be opened in this reader."
           );
-
-          const mimeType = clean(
-            loadedMaterial.file_type ||
-            loadedMaterial.file_mime_type ||
-            loadedMaterial.mime_type ||
-            loadedMaterial.mimeType
-          ).toLowerCase();
-
-          const isPdf =
-            resourceType.includes("pdf") ||
-            fileName.toLowerCase().endsWith(".pdf") ||
-            mimeType === "application/pdf";
-
-          if (!isPdf) {
-            throw new Error(
-              "This lesson resource is not a PDF document."
-            );
-          }
         }
 
-        setMaterial(loadedMaterial);
-      } catch (error) {
-        console.error(
-          "DOCUMENT METADATA ERROR:",
-          error
-        );
+        setMaterial(selected);
 
-        setMaterialError(
-          error instanceof Error
-            ? error
-            : new Error("Unable to load this document.")
-        );
-      } finally {
-        setMaterialLoading(false);
+        return;
       }
-    },
-    [
-      id,
-      sourceLabel,
-      materialApiUrl,
-      academyToken,
-      studentId,
-      studentEmail,
-      getStudentHeaders,
-      isLessonResource,
-    ]
-  );
+
+      /*
+       * ACADEMY LESSONS AND TEXTBOOKS
+       */
+
+      if (!academyToken) {
+        throw new Error(
+          "Your Academy login session is missing. Please log in again."
+        );
+      }
+
+      const params = new URLSearchParams();
+
+      if (studentId) {
+        params.set("studentId", studentId);
+      }
+
+      if (studentEmail) {
+        params.set("email", studentEmail);
+      }
+
+      const requestUrl = params.toString()
+        ? `${materialApiUrl}?${params.toString()}`
+        : materialApiUrl;
+
+      const response = await fetch(
+        requestUrl,
+        {
+          method: "GET",
+          headers: getStudentHeaders(),
+          cache: "no-store",
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          `Document server error (${response.status}): ${await getResponseError(response)}`
+        );
+      }
+
+      const data = await response.json();
+
+      const loadedMaterial =
+        getMetadataFromResponse(data);
+
+      if (
+        !loadedMaterial ||
+        typeof loadedMaterial !== "object"
+      ) {
+        throw new Error(
+          "The requested document was not found."
+        );
+      }
+
+      if (isLessonResource) {
+        const resourceType = clean(
+          loadedMaterial.resource_type ||
+          loadedMaterial.resourceType ||
+          loadedMaterial.type
+        ).toLowerCase();
+
+        const fileName = clean(
+          loadedMaterial.file_name ||
+          loadedMaterial.fileName ||
+          loadedMaterial.original_name ||
+          loadedMaterial.originalName
+        );
+
+        const mimeType = clean(
+          loadedMaterial.file_type ||
+          loadedMaterial.file_mime_type ||
+          loadedMaterial.mime_type ||
+          loadedMaterial.mimeType
+        ).toLowerCase();
+
+        const isPdf =
+          resourceType.includes("pdf") ||
+          fileName.toLowerCase().endsWith(".pdf") ||
+          mimeType === "application/pdf";
+
+        if (!isPdf) {
+          throw new Error(
+            "This lesson resource is not a PDF document."
+          );
+        }
+      }
+
+      setMaterial(loadedMaterial);
+    } catch (error) {
+      console.error(
+        "DOCUMENT METADATA ERROR:",
+        error
+      );
+
+      setMaterialError(
+        error instanceof Error
+          ? error
+          : new Error("Unable to load document.")
+      );
+    } finally {
+      setMaterialLoading(false);
+    }
+  }, [
+    id,
+    sourceLabel,
+    isUploadedDocument,
+    isAcademyMaterial,
+    isLessonResource,
+    materialApiUrl,
+    academyToken,
+    studentId,
+    studentEmail,
+    getStudentHeaders,
+  ]);
 
   /* ==========================================================
-     INITIAL MATERIAL LOAD
+     INITIAL LOAD
   ========================================================== */
 
   useEffect(() => {
@@ -703,209 +763,171 @@ const sourceLabel = isLessonResource
      LOAD PDF CONTENT
   ========================================================== */
 
-  const loadPdf = useCallback(
-    async () => {
-      if (!id) return;
+  const loadPdf = useCallback(async () => {
+    if (!id || !materialContentUrl) return;
 
-      if (!academyToken) {
+    let accessToken = "";
+
+    if (isAcademyMaterial) {
+      accessToken = getMaterialAccessToken(id);
+
+      if (!accessToken) {
         setPdfError(
           new Error(
-            "Your Academy login session is missing. Please log in again."
+            "This textbook has not been unlocked in this session. Please return to Materials and enter the access code."
           )
         );
 
         setLoadingPdf(false);
+
         return;
       }
+    }
 
-      /*
-       * TEXTBOOK:
-       * Must have access token.
-       *
-       * LESSON PDF:
-       * No textbook access token required.
-       */
+    if (
+      !isUploadedDocument &&
+      !academyToken
+    ) {
+      setPdfError(
+        new Error(
+          "Your Academy login session is missing. Please log in again."
+        )
+      );
 
-      let materialAccessToken = "";
+      setLoadingPdf(false);
 
-      if (!isLessonResource) {
-        materialAccessToken =
-          getMaterialAccessToken(id);
+      return;
+    }
 
-        if (!materialAccessToken) {
-          setPdfError(
-            new Error(
-              "This textbook has not been unlocked in this session. Please return to Materials and enter the access code."
-            )
-          );
+    setLoadingPdf(true);
+    setPdfError(null);
+    setPdfSource(null);
+    setNumPages(null);
+    setPageNumber(1);
 
-          setLoadingPdf(false);
-          return;
+    if (pdfBlobUrlRef.current) {
+      URL.revokeObjectURL(
+        pdfBlobUrlRef.current
+      );
+
+      pdfBlobUrlRef.current = null;
+    }
+
+    try {
+      console.log("PDF CONTENT REQUEST", {
+        sourceLabel,
+        id,
+        url: materialContentUrl,
+        uploadedDocument: isUploadedDocument,
+        academyMaterial: isAcademyMaterial,
+        lessonResource: isLessonResource,
+      });
+
+      const response = await fetch(
+        materialContentUrl,
+        {
+          method: "GET",
+          headers: getPdfHeaders(accessToken),
+          cache: "no-store",
         }
+      );
+
+      console.log(
+        "PDF RESPONSE:",
+        response.status,
+        response.headers.get("content-type")
+      );
+
+      if (!response.ok) {
+        const message =
+          await getResponseError(response);
+
+        if (
+          isAcademyMaterial &&
+          (
+            response.status === 401 ||
+            response.status === 403
+          )
+        ) {
+          removeMaterialAccessToken(id);
+
+          throw new Error(
+            "Your textbook access has expired or is invalid. Please unlock it again."
+          );
+        }
+
+        throw new Error(
+          `PDF server error (${response.status}): ${message}`
+        );
       }
 
-      setLoadingPdf(true);
-      setPdfError(null);
+      const contentType = (
+        response.headers.get("content-type") || ""
+      ).toLowerCase();
+
+      if (
+        contentType.includes("application/json") ||
+        contentType.includes("text/html")
+      ) {
+        throw new Error(
+          "The PDF endpoint returned a webpage or JSON response instead of a PDF."
+        );
+      }
+
+      const arrayBuffer =
+        await response.arrayBuffer();
+
+      const pdfBytes =
+        normalizePdfData(arrayBuffer);
+
+      const blob = new Blob(
+        [pdfBytes],
+        {
+          type: "application/pdf",
+        }
+      );
+
+      const blobUrl =
+        URL.createObjectURL(blob);
+
+      pdfBlobUrlRef.current = blobUrl;
+
+      setPdfSource(blobUrl);
+
+      console.log(
+        "PDF READY:",
+        pdfBytes.byteLength,
+        "bytes"
+      );
+    } catch (error) {
+      console.error(
+        "PDF CONTENT ERROR:",
+        error
+      );
+
       setPdfSource(null);
-      setNumPages(null);
-      setPageNumber(1);
 
-      if (pdfBlobUrlRef.current) {
-        URL.revokeObjectURL(pdfBlobUrlRef.current);
-        pdfBlobUrlRef.current = null;
-      }
-
-      try {
-        console.log("==========================================");
-        console.log("SCHOLIQEN PDF CONTENT REQUEST");
-        console.log("Source:", sourceLabel);
-        console.log("Document ID:", id);
-        console.log("Content URL:", materialContentUrl);
-        console.log(
-          "Textbook access token:",
-          materialAccessToken ? "YES" : "NOT REQUIRED"
-        );
-        console.log("==========================================");
-
-        const response = await fetch(
-          materialContentUrl,
-          {
-            method: "GET",
-            headers: getPdfHeaders(materialAccessToken),
-            cache: "no-store",
-          }
-        );
-
-        console.log(
-          "PDF response status:",
-          response.status
-        );
-
-        console.log(
-          "PDF response content-type:",
-          response.headers.get("content-type")
-        );
-
-        console.log(
-          "PDF response content-length:",
-          response.headers.get("content-length")
-        );
-
-        if (!response.ok) {
-          const message =
-            await getResponseError(response);
-
-          if (
-            !isLessonResource &&
-            (
-              response.status === 401 ||
-              response.status === 403
-            )
-          ) {
-            removeMaterialAccessToken(id);
-
-            throw new Error(
-              "Your textbook access has expired or is invalid. Please return to Materials and unlock this textbook again."
-            );
-          }
-
-          if (
-            isLessonResource &&
-            (
-              response.status === 401 ||
-              response.status === 403
-            )
-          ) {
-            throw new Error(
-              `Your student session could not access this lesson PDF. ${message}`
-            );
-          }
-
-          throw new Error(
-            `PDF server error (${response.status}): ${message}`
-          );
-        }
-
-        /*
-         * READ THE ACTUAL BINARY RESPONSE.
-         */
-
-        const arrayBuffer = await response.arrayBuffer();
-
-        console.log(
-          "PDF response size:",
-          arrayBuffer.byteLength,
-          "bytes"
-        );
-
-        if (!arrayBuffer.byteLength) {
-          throw new Error(
-            "The server returned an empty PDF."
-          );
-        }
-
-        /*
-         * VALIDATE THE PDF WITHOUT MODIFYING ITS BYTES.
-         */
-
-        const pdfBytes = normalizePdfData(arrayBuffer);
-
-        console.log(
-          "Original PDF data preserved:",
-          pdfBytes.byteLength,
-          "bytes"
-        );
-
-        /*
-         * Create the PDF Blob from the complete
-         * original binary response.
-         */
-
-        const pdfBlob = new Blob(
-          [pdfBytes],
-          {
-            type: "application/pdf",
-          }
-        );
-
-        const blobUrl = URL.createObjectURL(pdfBlob);
-
-        pdfBlobUrlRef.current = blobUrl;
-
-        setPdfSource(blobUrl);
-
-        console.log(
-          "PDF successfully prepared:",
-          sourceLabel
-        );
-      } catch (error) {
-        console.error(
-          "PDF CONTENT ERROR:",
-          error
-        );
-
-        setPdfSource(null);
-        setLoadingPdf(false);
-
-        setPdfError(
-          error instanceof Error
-            ? error
-            : new Error(String(error))
-        );
-      }
-    },
-    [
-      id,
-      academyToken,
-      isLessonResource,
-      sourceLabel,
-      materialContentUrl,
-      getPdfHeaders,
-    ]
-  );
+      setPdfError(
+        error instanceof Error
+          ? error
+          : new Error("Unable to load PDF.")
+      );
+    } finally {
+      setLoadingPdf(false);
+    }
+  }, [
+    id,
+    academyToken,
+    isUploadedDocument,
+    isAcademyMaterial,
+    isLessonResource,
+    sourceLabel,
+    materialContentUrl,
+    getPdfHeaders,
+  ]);
 
   /* ==========================================================
-     LOAD PDF AFTER METADATA LOAD
+     LOAD PDF AFTER METADATA
   ========================================================== */
 
   useEffect(() => {
@@ -917,7 +939,10 @@ const sourceLabel = isLessonResource
 
     return () => {
       if (pdfBlobUrlRef.current) {
-        URL.revokeObjectURL(pdfBlobUrlRef.current);
+        URL.revokeObjectURL(
+          pdfBlobUrlRef.current
+        );
+
         pdfBlobUrlRef.current = null;
       }
     };
@@ -928,7 +953,7 @@ const sourceLabel = isLessonResource
   ]);
 
   /* ==========================================================
-     RESPONSIVE WIDTH
+     RESPONSIVE PAGE WIDTH
   ========================================================== */
 
   useEffect(() => {
@@ -936,20 +961,32 @@ const sourceLabel = isLessonResource
       const width = window.innerWidth;
 
       if (width < 640) {
-        setPageWidth(Math.max(width - 28, 260));
+        setPageWidth(
+          Math.max(width - 28, 260)
+        );
       } else if (width < 1024) {
-        setPageWidth(Math.min(width - 70, 850));
+        setPageWidth(
+          Math.min(width - 70, 850)
+        );
       } else {
-        setPageWidth(Math.min(width - 170, 1100));
+        setPageWidth(
+          Math.min(width - 170, 1100)
+        );
       }
     };
 
     updateWidth();
 
-    window.addEventListener("resize", updateWidth);
+    window.addEventListener(
+      "resize",
+      updateWidth
+    );
 
     return () => {
-      window.removeEventListener("resize", updateWidth);
+      window.removeEventListener(
+        "resize",
+        updateWidth
+      );
     };
   }, []);
 
@@ -970,23 +1007,20 @@ const sourceLabel = isLessonResource
     pageRefs.current = {};
 
     if (pdfBlobUrlRef.current) {
-      URL.revokeObjectURL(pdfBlobUrlRef.current);
+      URL.revokeObjectURL(
+        pdfBlobUrlRef.current
+      );
+
       pdfBlobUrlRef.current = null;
     }
-  }, [id, isLessonResource]);
+  }, [id, resourceSource]);
 
   /* ==========================================================
-     PDF LOAD SUCCESS
+     PDF SUCCESS
   ========================================================== */
 
   const handleLoadSuccess = useCallback(
     ({ numPages: totalPages }) => {
-      console.log(
-        "PDF LOAD SUCCESS:",
-        totalPages,
-        "pages"
-      );
-
       setNumPages(totalPages);
       setPageNumber(1);
       setLoadingPdf(false);
@@ -996,13 +1030,13 @@ const sourceLabel = isLessonResource
   );
 
   /* ==========================================================
-     PDF LOAD ERROR
+     PDF FAILURE
   ========================================================== */
 
   const handleLoadError = useCallback(
     (error) => {
       console.error(
-        "REACT-PDF LOAD ERROR:",
+        "REACT PDF ERROR:",
         error
       );
 
@@ -1018,20 +1052,25 @@ const sourceLabel = isLessonResource
   );
 
   /* ==========================================================
-     PAGE SCROLL
+     PAGE NAVIGATION
   ========================================================== */
 
   const scrollToPage = useCallback(
     (page) => {
       if (!numPages) return;
 
-      const targetPage = clamp(page, 1, numPages);
+      const target = clamp(
+        page,
+        1,
+        numPages
+      );
 
-      const element = pageRefs.current[targetPage];
+      const element =
+        pageRefs.current[target];
 
       if (!element) return;
 
-      setPageNumber(targetPage);
+      setPageNumber(target);
       setIsProgrammaticScroll(true);
 
       element.scrollIntoView({
@@ -1053,24 +1092,23 @@ const sourceLabel = isLessonResource
   useEffect(() => {
     if (!numPages) return;
 
-    if (observerRef.current) {
-      observerRef.current.disconnect();
-    }
+    observerRef.current?.disconnect();
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (isProgrammaticScroll) return;
 
-        const visibleEntries = entries
+        const visible = entries
           .filter((entry) => entry.isIntersecting)
           .sort(
             (a, b) =>
-              b.intersectionRatio - a.intersectionRatio
+              b.intersectionRatio -
+              a.intersectionRatio
           );
 
-        if (visibleEntries.length) {
+        if (visible.length) {
           const page = Number(
-            visibleEntries[0].target.dataset.page
+            visible[0].target.dataset.page
           );
 
           if (page && page !== pageNumber) {
@@ -1081,13 +1119,21 @@ const sourceLabel = isLessonResource
       {
         root: null,
         rootMargin: "-15% 0px -55% 0px",
-        threshold: [0.05, 0.15, 0.3, 0.5, 0.75],
+        threshold: [
+          0.05,
+          0.15,
+          0.3,
+          0.5,
+          0.75,
+        ],
       }
     );
 
     Object.values(pageRefs.current).forEach(
       (element) => {
-        if (element) observer.observe(element);
+        if (element) {
+          observer.observe(element);
+        }
       }
     );
 
@@ -1178,10 +1224,16 @@ const sourceLabel = isLessonResource
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener(
+      "keydown",
+      handleKeyDown
+    );
 
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener(
+        "keydown",
+        handleKeyDown
+      );
     };
   }, [
     pageNumber,
@@ -1189,9 +1241,9 @@ const sourceLabel = isLessonResource
     scrollToPage,
   ]);
 
-  /* ============================================================
+  /* ==========================================================
      RETRY
-  ============================================================ */
+  ========================================================== */
 
   const retryPdf = () => {
     setPdfError(null);
@@ -1205,50 +1257,35 @@ const sourceLabel = isLessonResource
     pageRefs.current = {};
 
     if (pdfBlobUrlRef.current) {
-      URL.revokeObjectURL(pdfBlobUrlRef.current);
+      URL.revokeObjectURL(
+        pdfBlobUrlRef.current
+      );
+
       pdfBlobUrlRef.current = null;
     }
 
     setReloadKey((current) => current + 1);
   };
 
-  /* ============================================================
-     DOWNLOAD PDF
-  ============================================================ */
+  /* ==========================================================
+     DOWNLOAD
+  ========================================================== */
 
   const handleDownload = async () => {
-    if (!id) return;
+    if (!id || !materialContentUrl) return;
 
     try {
-      const token = getAcademyToken();
-
-      if (!token) {
-        throw new Error(
-          "Your Academy login session has expired. Please log in again."
-        );
-      }
-
       let accessToken = "";
 
-      /*
-       * Textbook downloads require access token.
-       * Lesson PDF downloads do not.
-       */
-
-      if (!isLessonResource) {
+      if (isAcademyMaterial) {
         accessToken = getMaterialAccessToken(id);
 
         if (!accessToken) {
           throw new Error(
-            "This textbook is not unlocked. Please return to Materials and unlock it first."
+            "This textbook is not unlocked. Please unlock it again."
           );
         }
       }
-
-      console.log(
-        "Downloading PDF:",
-        materialContentUrl
-      );
 
       const response = await fetch(
         materialContentUrl,
@@ -1260,60 +1297,47 @@ const sourceLabel = isLessonResource
       );
 
       if (!response.ok) {
-        const message =
-          await getResponseError(response);
-
-        if (
-          !isLessonResource &&
-          (
-            response.status === 401 ||
-            response.status === 403
-          )
-        ) {
-          removeMaterialAccessToken(id);
-
-          throw new Error(
-            "Your textbook access has expired. Please return to Materials and unlock it again."
-          );
-        }
-
         throw new Error(
-          `Download failed (${response.status}): ${message}`
+          `Download failed (${response.status}): ${await getResponseError(response)}`
         );
       }
 
-      /*
-       * Use the same corrected PDF validation.
-       * Preserve the original binary response.
-       */
+      const arrayBuffer =
+        await response.arrayBuffer();
 
-      const arrayBuffer = await response.arrayBuffer();
-
-      const pdfBytes = normalizePdfData(arrayBuffer);
+      const bytes =
+        normalizePdfData(arrayBuffer);
 
       const blob = new Blob(
-        [pdfBytes],
+        [bytes],
         {
           type: "application/pdf",
         }
       );
 
-      const downloadUrl = URL.createObjectURL(blob);
+      const url =
+        URL.createObjectURL(blob);
 
-      const link = document.createElement("a");
+      const link =
+        document.createElement("a");
 
-      link.href = downloadUrl;
+      link.href = url;
       link.download = getFileName(material);
 
       document.body.appendChild(link);
+
       link.click();
-      document.body.removeChild(link);
+
+      link.remove();
 
       window.setTimeout(() => {
-        URL.revokeObjectURL(downloadUrl);
-      }, 1000);
+        URL.revokeObjectURL(url);
+      }, 1500);
     } catch (error) {
-      console.error("DOWNLOAD ERROR:", error);
+      console.error(
+        "PDF DOWNLOAD ERROR:",
+        error
+      );
 
       setPdfError(
         error instanceof Error
@@ -1323,9 +1347,9 @@ const sourceLabel = isLessonResource
     }
   };
 
-  /* ============================================================
-     ZOOM
-  ============================================================ */
+  /* ==========================================================
+     CONTROLS
+  ========================================================== */
 
   const zoomIn = () => {
     setScale((current) =>
@@ -1347,67 +1371,56 @@ const sourceLabel = isLessonResource
     );
   };
 
-  /* ============================================================
-     FULLSCREEN
-  ============================================================ */
-
-  const toggleFullscreen = () => {
-    setIsFullscreen((current) => !current);
-  };
-
-  /* ============================================================
-     PAGE INPUT
-  ============================================================ */
-
   const handlePageInput = (event) => {
-    const value = Number(event.target.value);
+    const value = Number(
+      event.target.value
+    );
 
-    if (!Number.isNaN(value) && numPages) {
+    if (
+      !Number.isNaN(value) &&
+      numPages
+    ) {
       scrollToPage(value);
     }
   };
-
-  /* ============================================================
-     SEARCH
-  ============================================================ */
 
   const handleSearch = (event) => {
     setSearchTerm(event.target.value);
   };
 
-  /* ============================================================
-     MATERIAL LOADING
-  ============================================================ */
+  /* ==========================================================
+     LOADING SCREEN
+  ========================================================== */
 
   if (materialLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#02040a] text-white">
+      <div className="flex min-h-screen items-center justify-center bg-[#eaf4ff] text-[#15365f]">
         <div className="text-center">
           <Loader2
             size={42}
-            className="mx-auto animate-spin text-cyan-400"
+            className="mx-auto animate-spin text-blue-600"
           />
 
-          <p className="mt-4 text-sm font-semibold text-slate-400">
-            Loading {isLessonResource ? "lesson PDF" : "textbook"}...
+          <p className="mt-4 text-sm font-semibold text-slate-500">
+            Loading {sourceLabel}...
           </p>
         </div>
       </div>
     );
   }
 
-  /* ============================================================
-     MATERIAL ERROR
-  ============================================================ */
+  /* ==========================================================
+     METADATA ERROR
+  ========================================================== */
 
   if (materialError || !material) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#02040a] px-6 text-white">
-        <div className="w-full max-w-lg rounded-[32px] border border-slate-800 bg-slate-900/80 p-8 text-center shadow-2xl backdrop-blur-xl">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-cyan-500/10">
+      <div className="flex min-h-screen items-center justify-center bg-[#eaf4ff] px-6 text-[#15365f]">
+        <div className="w-full max-w-lg rounded-[30px] border border-blue-100 bg-white p-8 text-center shadow-xl shadow-blue-900/5">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-blue-50">
             <FileText
               size={42}
-              className="text-cyan-400"
+              className="text-blue-600"
             />
           </div>
 
@@ -1415,13 +1428,13 @@ const sourceLabel = isLessonResource
             Document Not Found
           </h1>
 
-          <p className="mt-3 text-sm leading-6 text-slate-400">
-            The {isLessonResource ? "lesson PDF" : "textbook"} you are trying to open could not be found.
+          <p className="mt-3 text-sm leading-6 text-slate-500">
+            The {sourceLabel.toLowerCase()} you are trying to open could not be found.
           </p>
 
           {materialError && (
-            <div className="mt-5 rounded-2xl border border-red-500/20 bg-red-500/[0.04] p-4 text-left">
-              <p className="break-words text-xs leading-5 text-red-300">
+            <div className="mt-5 rounded-2xl border border-red-100 bg-red-50 p-4 text-left">
+              <p className="break-words text-xs leading-5 text-red-600">
                 {materialError.message}
               </p>
             </div>
@@ -1431,7 +1444,7 @@ const sourceLabel = isLessonResource
             <button
               type="button"
               onClick={retryPdf}
-              className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-cyan-400"
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700"
             >
               <RefreshCw size={17} />
               Retry
@@ -1440,7 +1453,7 @@ const sourceLabel = isLessonResource
             <button
               type="button"
               onClick={() => navigate(-1)}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-700"
+              className="inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-5 py-3 text-sm font-bold text-[#15365f] transition hover:bg-blue-100"
             >
               <ArrowLeft size={17} />
               Go Back
@@ -1451,27 +1464,18 @@ const sourceLabel = isLessonResource
     );
   }
 
-  /* ============================================================
+  /* ==========================================================
      PDF ERROR
-  ============================================================ */
+  ========================================================== */
 
   if (pdfError) {
-    const accessExpired =
-      !isLessonResource &&
-      pdfError.message?.toLowerCase().includes("access") &&
-      (
-        pdfError.message?.toLowerCase().includes("expired") ||
-        pdfError.message?.toLowerCase().includes("unlock") ||
-        pdfError.message?.toLowerCase().includes("invalid")
-      );
-
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#02040a] px-6 text-white">
-        <div className="w-full max-w-lg rounded-[32px] border border-red-500/20 bg-slate-900/80 p-8 text-center shadow-2xl backdrop-blur-xl">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-red-500/10">
+      <div className="flex min-h-screen items-center justify-center bg-[#eaf4ff] px-6 text-[#15365f]">
+        <div className="w-full max-w-lg rounded-[30px] border border-red-100 bg-white p-8 text-center shadow-xl shadow-blue-900/5">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-red-50">
             <AlertCircle
               size={40}
-              className="text-red-400"
+              className="text-red-500"
             />
           </div>
 
@@ -1479,18 +1483,18 @@ const sourceLabel = isLessonResource
             PDF Could Not Load
           </h1>
 
-          <p className="mt-3 text-sm leading-6 text-slate-400">
-            The {isLessonResource ? "lesson PDF was found" : "textbook was found"}, but its PDF content could not be loaded.
+          <p className="mt-3 text-sm leading-6 text-slate-500">
+            The document was found, but its PDF content could not be loaded.
           </p>
 
-          <div className="mt-5 overflow-hidden rounded-2xl border border-slate-800 bg-black/30 p-4 text-left">
-            <p className="break-words text-xs leading-5 text-red-300">
+          <div className="mt-5 overflow-hidden rounded-2xl border border-red-100 bg-red-50 p-4 text-left">
+            <p className="break-words text-xs leading-5 text-red-600">
               {pdfError.message || "Unknown PDF error"}
             </p>
           </div>
 
-          <div className="mt-5 rounded-2xl border border-cyan-400/10 bg-cyan-400/[0.03] p-4 text-left">
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-600">
+          <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-left">
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
               Content endpoint
             </p>
 
@@ -1503,7 +1507,7 @@ const sourceLabel = isLessonResource
             <button
               type="button"
               onClick={retryPdf}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-cyan-400"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700"
             >
               <RefreshCw size={17} />
               Retry
@@ -1512,7 +1516,7 @@ const sourceLabel = isLessonResource
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-700"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-5 py-3 text-sm font-bold text-[#15365f] transition hover:bg-blue-100"
             >
               <Download size={17} />
               Download
@@ -1520,14 +1524,8 @@ const sourceLabel = isLessonResource
 
             <button
               type="button"
-              onClick={() => {
-                if (accessExpired) {
-                  removeMaterialAccessToken(id);
-                }
-
-                navigate(-1);
-              }}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-700"
+              onClick={() => navigate(-1)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-5 py-3 text-sm font-bold text-[#15365f] transition hover:bg-blue-100"
             >
               <ArrowLeft size={17} />
               Go Back
@@ -1538,76 +1536,73 @@ const sourceLabel = isLessonResource
     );
   }
 
-  /* ============================================================
+  /* ==========================================================
      MAIN READER
-  ============================================================ */
+  ========================================================== */
 
   return (
     <div
-      className={`min-h-screen overflow-x-hidden bg-[#02040a] text-white ${
-        isFullscreen ? "fixed inset-0 z-[9999]" : ""
+      className={`min-h-screen overflow-x-hidden bg-[#eaf4ff] text-[#15365f] ${
+        isFullscreen
+          ? "fixed inset-0 z-[9999]"
+          : ""
       }`}
     >
       {/* BACKGROUND */}
 
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#111c35_0%,#050912_38%,#02040a_75%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#ffffff_0%,#eaf4ff_55%,#dcecff_100%)]" />
 
-        <div className="absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-cyan-500/10 blur-[150px]" />
+        <div className="absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-blue-400/10 blur-[150px]" />
 
-        <div className="absolute -right-40 top-[20%] h-[620px] w-[620px] rounded-full bg-blue-600/10 blur-[170px]" />
-
-        <div className="absolute bottom-[-250px] left-1/3 h-[500px] w-[500px] rounded-full bg-indigo-500/5 blur-[150px]" />
+        <div className="absolute -right-40 top-[20%] h-[620px] w-[620px] rounded-full bg-indigo-400/10 blur-[170px]" />
       </div>
 
-      {/* TOP HEADER */}
+      {/* HEADER */}
 
-      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#050914]/85 shadow-[0_8px_40px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
+      <header className="sticky top-0 z-50 border-b border-blue-100 bg-white/90 shadow-sm backdrop-blur-2xl">
         <div className="mx-auto flex min-h-[68px] max-w-[1700px] items-center gap-2 px-3 sm:gap-3 sm:px-6">
           <button
             type="button"
             onClick={() => navigate(-1)}
             title="Go back"
-            className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition-all duration-300 hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-300"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:border-blue-300 hover:bg-blue-100"
           >
-            <ArrowLeft
-              size={18}
-              className="transition-transform duration-300 group-hover:-translate-x-0.5"
-            />
+            <ArrowLeft size={18} />
           </button>
 
           <button
             type="button"
             onClick={() => navigate("/")}
             title="Home"
-            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition-all duration-300 hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-300 sm:flex"
+            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:bg-blue-100 sm:flex"
           >
             <Home size={18} />
           </button>
 
-          <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-400/15 bg-cyan-400/10 sm:flex">
+          <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 sm:flex">
             <FileText
               size={18}
-              className="text-cyan-300"
+              className="text-blue-600"
             />
           </div>
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h1 className="truncate text-sm font-black tracking-tight text-white sm:text-base">
+              <h1 className="truncate text-sm font-black tracking-tight text-[#15365f] sm:text-base">
                 {material.title ||
                   material.lesson_title ||
                   material.file_name ||
                   "PDF Reader"}
               </h1>
 
-              <span className="hidden items-center gap-1 rounded-full border border-cyan-400/15 bg-cyan-400/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-cyan-300 md:inline-flex">
+              <span className="hidden items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-blue-600 md:inline-flex">
                 <Sparkles size={10} />
                 {sourceLabel}
               </span>
             </div>
 
-            <p className="hidden truncate text-[11px] text-slate-500 sm:block">
+            <p className="hidden truncate text-[11px] text-slate-400 sm:block">
               {(
                 material.file_mime_type ||
                 material.file_type ||
@@ -1623,17 +1618,17 @@ const sourceLabel = isLessonResource
             </p>
           </div>
 
-          <div className="hidden items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 transition focus-within:border-cyan-400/30 focus-within:bg-cyan-400/[0.04] lg:flex">
+          <div className="hidden items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 lg:flex">
             <Search
               size={16}
-              className="text-slate-500"
+              className="text-slate-400"
             />
 
             <input
               value={searchTerm}
               onChange={handleSearch}
               placeholder="Search document..."
-              className="w-36 bg-transparent py-2.5 text-xs text-white outline-none placeholder:text-slate-600 xl:w-48"
+              className="w-36 bg-transparent py-2.5 text-xs text-[#15365f] outline-none placeholder:text-slate-400 xl:w-48"
             />
           </div>
 
@@ -1643,28 +1638,33 @@ const sourceLabel = isLessonResource
               setSidebarOpen((current) => !current)
             }
             title="Reader menu"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-300 lg:hidden"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:bg-blue-100 lg:hidden"
           >
-            {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
+            {sidebarOpen
+              ? <X size={18} />
+              : <Menu size={18} />}
           </button>
 
           <button
             type="button"
             onClick={handleDownload}
             title="Download"
-            className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition-all duration-300 hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-300"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:border-blue-300 hover:bg-blue-100"
           >
-            <Download
-              size={17}
-              className="transition-transform duration-300 group-hover:-translate-y-0.5"
-            />
+            <Download size={17} />
           </button>
 
           <button
             type="button"
-            onClick={toggleFullscreen}
-            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-300 sm:flex"
+            onClick={() =>
+              setIsFullscreen((current) => !current)
+            }
+            title={
+              isFullscreen
+                ? "Exit fullscreen"
+                : "Fullscreen"
+            }
+            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:bg-blue-100 sm:flex"
           >
             {isFullscreen
               ? <Minimize2 size={17} />
@@ -1675,30 +1675,31 @@ const sourceLabel = isLessonResource
 
       {/* TOOLBAR */}
 
-      <div className="sticky top-[68px] z-40 border-b border-white/[0.05] bg-[#050914]/80 shadow-[0_10px_35px_rgba(0,0,0,0.25)] backdrop-blur-2xl">
+      <div className="sticky top-[68px] z-40 border-b border-blue-100 bg-white/85 shadow-sm backdrop-blur-2xl">
         <div className="mx-auto flex max-w-[1700px] items-center justify-between gap-3 px-3 py-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => scrollToPage(pageNumber - 1)}
+              onClick={() =>
+                scrollToPage(pageNumber - 1)
+              }
               disabled={pageNumber <= 1}
-              title="Previous page"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-25"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <ChevronLeft size={17} />
             </button>
 
-            <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.035] px-2.5 py-1.5">
+            <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-blue-100 bg-blue-50 px-2.5 py-1.5">
               <input
                 type="number"
                 min={1}
                 max={numPages || 1}
                 value={pageNumber}
                 onChange={handlePageInput}
-                className="w-9 bg-transparent text-center text-xs font-black text-white outline-none"
+                className="w-9 bg-transparent text-center text-xs font-black text-[#15365f] outline-none"
               />
 
-              <span className="text-slate-700">/</span>
+              <span className="text-slate-300">/</span>
 
               <span className="min-w-[25px] text-xs font-bold text-slate-500">
                 {numPages || "—"}
@@ -1707,10 +1708,14 @@ const sourceLabel = isLessonResource
 
             <button
               type="button"
-              onClick={() => scrollToPage(pageNumber + 1)}
-              disabled={!numPages || pageNumber >= numPages}
-              title="Next page"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-25"
+              onClick={() =>
+                scrollToPage(pageNumber + 1)
+              }
+              disabled={
+                !numPages ||
+                pageNumber >= numPages
+              }
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <ChevronRight size={17} />
             </button>
@@ -1721,13 +1726,12 @@ const sourceLabel = isLessonResource
               type="button"
               onClick={zoomOut}
               disabled={scale <= 0.5}
-              title="Zoom out"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition hover:bg-white/[0.07] disabled:opacity-25"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:bg-blue-100 disabled:opacity-30"
             >
               <ZoomOut size={16} />
             </button>
 
-            <div className="min-w-[58px] rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 py-2 text-center text-[11px] font-black text-slate-400">
+            <div className="min-w-[58px] rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-center text-[11px] font-black text-slate-500">
               {Math.round(scale * 100)}%
             </div>
 
@@ -1735,21 +1739,22 @@ const sourceLabel = isLessonResource
               type="button"
               onClick={zoomIn}
               disabled={scale >= 2.5}
-              title="Zoom in"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition hover:bg-white/[0.07] disabled:opacity-25"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:bg-blue-100 disabled:opacity-30"
             >
               <ZoomIn size={16} />
             </button>
 
-            <div className="mx-1 h-6 w-px bg-white/[0.07]" />
+            <div className="mx-1 h-6 w-px bg-blue-100" />
 
             <button
               type="button"
               onClick={() =>
-                setRotation((current) => (current + 90) % 360)
+                setRotation(
+                  (current) => (current + 90) % 360
+                )
               }
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:bg-blue-100"
               title="Rotate"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-300"
             >
               <RotateCw size={16} />
             </button>
@@ -1762,7 +1767,7 @@ const sourceLabel = isLessonResource
                 setShowPagePanel((current) => !current)
               }
               title="Page overview"
-              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 transition hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-300 md:flex"
+              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] transition hover:bg-blue-100 md:flex"
             >
               {showPagePanel
                 ? <PanelRightClose size={16} />
@@ -1774,7 +1779,7 @@ const sourceLabel = isLessonResource
                 type="button"
                 onClick={zoomOut}
                 disabled={scale <= 0.5}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 disabled:opacity-25"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] disabled:opacity-30"
               >
                 <ZoomOut size={15} />
               </button>
@@ -1787,7 +1792,7 @@ const sourceLabel = isLessonResource
                 type="button"
                 onClick={zoomIn}
                 disabled={scale >= 2.5}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-slate-300 disabled:opacity-25"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-[#15365f] disabled:opacity-30"
               >
                 <ZoomIn size={15} />
               </button>
@@ -1801,22 +1806,31 @@ const sourceLabel = isLessonResource
       <AnimatePresence>
         {sidebarOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="sticky top-[116px] z-30 border-b border-white/[0.05] bg-[#050914]/95 px-4 py-3 backdrop-blur-2xl lg:hidden"
+            initial={{
+              opacity: 0,
+              y: -10,
+            }}
+            animate={{
+              opacity: 1,
+              y: 0,
+            }}
+            exit={{
+              opacity: 0,
+              y: -10,
+            }}
+            className="sticky top-[116px] z-30 border-b border-blue-100 bg-white/95 px-4 py-3 backdrop-blur-2xl lg:hidden"
           >
-            <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.035] px-3">
+            <div className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3">
               <Search
                 size={16}
-                className="text-slate-500"
+                className="text-slate-400"
               />
 
               <input
                 value={searchTerm}
                 onChange={handleSearch}
                 placeholder="Search document..."
-                className="min-w-0 flex-1 bg-transparent py-2.5 text-xs text-white outline-none placeholder:text-slate-600"
+                className="min-w-0 flex-1 bg-transparent py-2.5 text-xs text-[#15365f] outline-none placeholder:text-slate-400"
               />
             </div>
           </motion.div>
@@ -1829,8 +1843,6 @@ const sourceLabel = isLessonResource
         ref={readerRef}
         className="relative min-h-[calc(100vh-120px)] overflow-y-auto overflow-x-hidden px-2 py-6 sm:px-5 sm:py-8 lg:px-8"
       >
-        <div className="pointer-events-none absolute left-1/2 top-0 h-48 w-[70%] -translate-x-1/2 rounded-full bg-cyan-500/[0.035] blur-[100px]" />
-
         <div className="relative mx-auto flex w-full max-w-[1500px] justify-center">
           <div className="w-full min-w-0">
             {pdfSource && (
@@ -1860,21 +1872,30 @@ const sourceLabel = isLessonResource
                             }
                           }}
                           data-page={page}
-                          initial={{ opacity: 0, y: 12 }}
-                          animate={{ opacity: 1, y: 0 }}
+                          initial={{
+                            opacity: 0,
+                            y: 12,
+                          }}
+                          animate={{
+                            opacity: 1,
+                            y: 0,
+                          }}
                           transition={{
                             duration: 0.25,
-                            delay: Math.min(index * 0.015, 0.25),
+                            delay: Math.min(
+                              index * 0.015,
+                              0.25
+                            ),
                           }}
                           className="relative mb-7 w-fit max-w-full sm:mb-9"
                         >
                           <div className="absolute -left-1 -top-6 flex items-center gap-2 sm:-left-10 sm:top-2 sm:flex-col">
-                            <span className="rounded-full border border-white/[0.07] bg-[#080d18]/90 px-2.5 py-1 text-[9px] font-black uppercase tracking-widest text-slate-600 shadow-xl backdrop-blur-xl sm:rotate-[-90deg]">
+                            <span className="rounded-full border border-blue-100 bg-white px-2.5 py-1 text-[9px] font-black uppercase tracking-widest text-slate-500 shadow-sm sm:rotate-[-90deg]">
                               Page {page}
                             </span>
                           </div>
 
-                          <div className="relative overflow-hidden rounded-sm border border-white/[0.06] bg-white shadow-[0_25px_80px_rgba(0,0,0,0.5)]">
+                          <div className="relative overflow-hidden rounded-sm border border-blue-100 bg-white shadow-[0_20px_60px_rgba(21,54,95,0.12)]">
                             <Page
                               pageNumber={page}
                               width={pageWidth * scale}
@@ -1885,13 +1906,14 @@ const sourceLabel = isLessonResource
                                 <div
                                   className="flex items-center justify-center bg-white"
                                   style={{
-                                    width: pageWidth * scale,
+                                    width:
+                                      pageWidth * scale,
                                     minHeight: 500,
                                   }}
                                 >
                                   <Loader2
                                     size={28}
-                                    className="animate-spin text-slate-400"
+                                    className="animate-spin text-blue-500"
                                   />
                                 </div>
                               }
@@ -1904,35 +1926,6 @@ const sourceLabel = isLessonResource
                   )}
               </Document>
             )}
-
-            {loadingPdf && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[#02040a]/45 backdrop-blur-[2px]"
-              >
-                <div className="rounded-3xl border border-white/[0.08] bg-[#080d18]/95 px-7 py-6 shadow-[0_25px_80px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
-                  <div className="flex items-center gap-4">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cyan-400/10">
-                      <Loader2
-                        size={23}
-                        className="animate-spin text-cyan-300"
-                      />
-                    </div>
-
-                    <div>
-                      <p className="text-sm font-black text-white">
-                        Opening {isLessonResource ? "lesson PDF" : "textbook"}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-500">
-                        Preparing your reading experience...
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            )}
           </div>
 
           {/* PAGE OVERVIEW */}
@@ -1940,26 +1933,37 @@ const sourceLabel = isLessonResource
           <AnimatePresence>
             {showPagePanel && numPages && (
               <motion.aside
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 20 }}
-                className="sticky right-0 top-[145px] ml-5 hidden h-fit w-52 shrink-0 overflow-hidden rounded-2xl border border-white/[0.07] bg-[#070c17]/90 p-3 shadow-2xl backdrop-blur-2xl lg:block"
+                initial={{
+                  opacity: 0,
+                  x: 20,
+                }}
+                animate={{
+                  opacity: 1,
+                  x: 0,
+                }}
+                exit={{
+                  opacity: 0,
+                  x: 20,
+                }}
+                className="sticky right-0 top-[145px] ml-5 hidden h-fit w-52 shrink-0 overflow-hidden rounded-2xl border border-blue-100 bg-white p-3 shadow-xl lg:block"
               >
                 <div className="mb-3 flex items-center justify-between px-1">
                   <div>
-                    <p className="text-xs font-black text-white">
+                    <p className="text-xs font-black text-[#15365f]">
                       Pages
                     </p>
 
-                    <p className="text-[10px] text-slate-600">
+                    <p className="text-[10px] text-slate-400">
                       {numPages} total
                     </p>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => setShowPagePanel(false)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-white/[0.05] hover:text-white"
+                    onClick={() =>
+                      setShowPagePanel(false)
+                    }
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-blue-50 hover:text-[#15365f]"
                   >
                     <X size={14} />
                   </button>
@@ -1970,23 +1974,29 @@ const sourceLabel = isLessonResource
                     { length: numPages },
                     (_, index) => {
                       const page = index + 1;
-                      const active = page === pageNumber;
+
+                      const active =
+                        page === pageNumber;
 
                       return (
                         <button
                           type="button"
                           key={page}
-                          onClick={() => scrollToPage(page)}
+                          onClick={() =>
+                            scrollToPage(page)
+                          }
                           className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition ${
                             active
-                              ? "border border-cyan-400/20 bg-cyan-400/10 text-cyan-300"
-                              : "text-slate-500 hover:bg-white/[0.04] hover:text-slate-200"
+                              ? "border border-blue-200 bg-blue-50 text-blue-700"
+                              : "text-slate-500 hover:bg-blue-50 hover:text-[#15365f]"
                           }`}
                         >
-                          <span>Page {page}</span>
+                          <span>
+                            Page {page}
+                          </span>
 
                           {active && (
-                            <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.8)]" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
                           )}
                         </button>
                       );
@@ -1999,26 +2009,65 @@ const sourceLabel = isLessonResource
         </div>
       </main>
 
-      {/* FLOATING CURRENT PAGE */}
+      {/* LOADING OVERLAY */}
+
+      {loadingPdf && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[#eaf4ff]/60 backdrop-blur-[2px]"
+        >
+          <div className="rounded-3xl border border-blue-100 bg-white px-7 py-6 shadow-xl">
+            <div className="flex items-center gap-4">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50">
+                <Loader2
+                  size={23}
+                  className="animate-spin text-blue-600"
+                />
+              </div>
+
+              <div>
+                <p className="text-sm font-black text-[#15365f]">
+                  Opening {sourceLabel}
+                </p>
+
+                <p className="mt-1 text-xs text-slate-400">
+                  Preparing your reading experience...
+                </p>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* CURRENT PAGE */}
 
       {numPages && (
         <div className="pointer-events-none fixed bottom-5 left-1/2 z-40 -translate-x-1/2">
           <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#070c17]/90 px-4 py-2 shadow-[0_15px_50px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+            initial={{
+              opacity: 0,
+              y: 15,
+            }}
+            animate={{
+              opacity: 1,
+              y: 0,
+            }}
+            className="flex items-center gap-2 rounded-full border border-blue-100 bg-white/95 px-4 py-2 shadow-xl backdrop-blur-2xl"
           >
-            <div className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.8)]" />
+            <div className="h-1.5 w-1.5 rounded-full bg-blue-600" />
 
-            <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+            <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
               Page
             </span>
 
-            <span className="text-xs font-black text-white">
+            <span className="text-xs font-black text-[#15365f]">
               {pageNumber}
             </span>
 
-            <span className="text-xs text-slate-700">/</span>
+            <span className="text-xs text-slate-300">
+              /
+            </span>
 
             <span className="text-xs font-bold text-slate-500">
               {numPages}

@@ -1,3 +1,4 @@
+
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -9,7 +10,6 @@ import {
   GraduationCap,
   Sparkles,
   Target,
-  X,
   Trophy,
 } from "lucide-react";
 
@@ -142,14 +142,13 @@ const exams = [
 
 const CBT = () => {
   const navigate = useNavigate();
-
   const examinationLibraryRef = useRef(null);
 
   const [questionCount, setQuestionCount] = useState(0);
   const [questionsLoading, setQuestionsLoading] = useState(true);
 
   /* =======================================================
-     FETCH QUESTION COUNT FROM NEON API
+     FETCH QUESTION COUNT
   ======================================================= */
 
   useEffect(() => {
@@ -201,10 +200,7 @@ const CBT = () => {
           setQuestionCount(total);
         }
       } catch (error) {
-        console.error(
-          "❌ CBT Question Count Error:",
-          error
-        );
+        console.error("❌ CBT Question Count Error:", error);
 
         if (mounted) {
           setQuestionCount(0);
@@ -240,7 +236,6 @@ const CBT = () => {
 
   const handleExamSelect = (examName) => {
     const encodedExam = encodeURIComponent(examName);
-
     navigate(`/cbt/exam/${encodedExam}`);
   };
 
@@ -284,30 +279,31 @@ const CBT = () => {
   ======================================================= */
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#050816] text-white">
+    <div className="relative min-h-screen overflow-hidden bg-[#e5e7eb] text-[#142d50]">
+
       {/* =====================================================
           BACKGROUND
       ====================================================== */}
 
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute left-[-180px] top-[-180px] h-[520px] w-[520px] rounded-full bg-blue-600/10 blur-[150px]" />
+        <div className="absolute left-[-180px] top-[-180px] h-[520px] w-[520px] rounded-full bg-blue-400/20 blur-[150px]" />
 
-        <div className="absolute right-[-180px] top-[20%] h-[520px] w-[520px] rounded-full bg-purple-600/10 blur-[150px]" />
+        <div className="absolute right-[-180px] top-[20%] h-[520px] w-[520px] rounded-full bg-purple-400/15 blur-[150px]" />
 
-        <div className="absolute bottom-[-200px] left-[25%] h-[500px] w-[500px] rounded-full bg-cyan-500/[0.06] blur-[150px]" />
+        <div className="absolute bottom-[-200px] left-[25%] h-[500px] w-[500px] rounded-full bg-cyan-400/15 blur-[150px]" />
 
         <div
-          className="absolute inset-0 opacity-[0.18]"
+          className="absolute inset-0 opacity-[0.22]"
           style={{
             backgroundImage:
-              "radial-gradient(rgba(255,255,255,0.18) 1px, transparent 1px)",
+              "radial-gradient(rgba(20,45,80,0.12) 1px, transparent 1px)",
             backgroundSize: "28px 28px",
           }}
         />
 
-        <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-blue-500/[0.05] to-transparent" />
+        <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-blue-400/[0.10] to-transparent" />
 
-        <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-purple-500/[0.05] to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-purple-400/[0.08] to-transparent" />
       </div>
 
       {/* =====================================================
@@ -315,29 +311,23 @@ const CBT = () => {
       ====================================================== */}
 
       <main className="relative z-10 mx-auto max-w-7xl px-5 pb-20 sm:px-8 lg:px-10">
+
         {/* ===================================================
             HERO
         ==================================================== */}
 
         <section className="pt-14 sm:pt-20 lg:pt-24">
           <div className="mx-auto max-w-4xl text-center">
+
             {/* STATUS */}
 
             <motion.div
-              initial={{
-                opacity: 0,
-                y: -15,
-              }}
-              animate={{
-                opacity: 1,
-                y: 0,
-              }}
-              transition={{
-                duration: 0.5,
-              }}
-              className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-500/[0.08] px-4 py-2 text-xs font-medium text-blue-300 backdrop-blur-xl"
+              initial={{ opacity: 0, y: -15 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+              className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/75 px-4 py-2 text-xs font-semibold text-blue-700 shadow-sm backdrop-blur-xl"
             >
-              <Sparkles size={14} />
+              <Sparkles size={14} className="text-blue-500" />
 
               <span>
                 Scholiqen Computer-Based Testing
@@ -347,22 +337,14 @@ const CBT = () => {
             {/* TITLE */}
 
             <motion.h1
-              initial={{
-                opacity: 0,
-                y: 20,
-              }}
-              animate={{
-                opacity: 1,
-                y: 0,
-              }}
-              transition={{
-                duration: 0.6,
-              }}
-              className="text-4xl font-black tracking-tight sm:text-5xl lg:text-7xl"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6 }}
+              className="text-4xl font-black tracking-tight text-[#142d50] sm:text-5xl lg:text-7xl"
             >
               Scholiqen{" "}
 
-              <span className="bg-gradient-to-r from-blue-400 via-cyan-300 to-purple-400 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-blue-600 via-cyan-500 to-indigo-600 bg-clip-text text-transparent">
                 CBT Portal
               </span>
             </motion.h1>
@@ -370,19 +352,10 @@ const CBT = () => {
             {/* DESCRIPTION */}
 
             <motion.p
-              initial={{
-                opacity: 0,
-                y: 15,
-              }}
-              animate={{
-                opacity: 1,
-                y: 0,
-              }}
-              transition={{
-                duration: 0.6,
-                delay: 0.15,
-              }}
-              className="mx-auto mt-6 max-w-2xl text-sm leading-7 text-slate-400 sm:text-base"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.15 }}
+              className="mx-auto mt-6 max-w-2xl text-sm leading-7 text-slate-600 sm:text-base"
             >
               Prepare smarter with structured computer-based
               practice, exam-style questions, timed sessions,
@@ -393,24 +366,15 @@ const CBT = () => {
             {/* START PRACTICE */}
 
             <motion.div
-              initial={{
-                opacity: 0,
-                y: 15,
-              }}
-              animate={{
-                opacity: 1,
-                y: 0,
-              }}
-              transition={{
-                duration: 0.6,
-                delay: 0.25,
-              }}
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.25 }}
               className="mt-8 flex justify-center"
             >
               <button
                 type="button"
                 onClick={scrollToExaminationLibrary}
-                className="group flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-6 py-3 text-sm font-semibold shadow-lg shadow-blue-500/20 transition hover:scale-[1.02] hover:shadow-blue-500/30"
+                className="group flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-500/20 transition hover:scale-[1.02] hover:shadow-blue-500/30"
               >
                 Start Practice
 
@@ -428,18 +392,16 @@ const CBT = () => {
         ==================================================== */}
 
         <div className="relative mx-auto mt-14 max-w-6xl">
-          <div className="h-px bg-gradient-to-r from-transparent via-blue-400/30 to-transparent" />
+          <div className="h-px bg-gradient-to-r from-transparent via-blue-400/40 to-transparent" />
 
           <motion.div
-            animate={{
-              x: ["-100%", "500%"],
-            }}
+            animate={{ x: ["-100%", "500%"] }}
             transition={{
               duration: 4,
               repeat: Infinity,
               ease: "linear",
             }}
-            className="absolute left-0 top-0 h-px w-40 bg-gradient-to-r from-transparent via-cyan-300 to-transparent"
+            className="absolute left-0 top-0 h-px w-40 bg-gradient-to-r from-transparent via-cyan-500 to-transparent"
           />
         </div>
 
@@ -454,32 +416,26 @@ const CBT = () => {
             return (
               <motion.div
                 key={stat.label}
-                initial={{
-                  opacity: 0,
-                  y: 20,
-                }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                }}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{
                   duration: 0.5,
                   delay: 0.1 + index * 0.08,
                 }}
-                className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.035] p-5 backdrop-blur-xl"
+                className="group relative overflow-hidden rounded-2xl border border-white/80 bg-white/85 p-5 shadow-[0_8px_30px_rgba(30,64,120,0.06)] backdrop-blur-xl transition duration-300 hover:-translate-y-1 hover:shadow-[0_12px_35px_rgba(30,64,120,0.11)]"
               >
-                <div className="absolute inset-0 bg-gradient-to-br from-blue-500/[0.06] to-transparent opacity-0 transition group-hover:opacity-100" />
+                <div className="absolute inset-0 bg-gradient-to-br from-blue-50/80 to-transparent opacity-0 transition group-hover:opacity-100" />
 
                 <div className="relative">
-                  <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-blue-400/10 bg-blue-500/10 text-blue-400">
+                  <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
                     <Icon size={17} />
                   </div>
 
-                  <div className="text-2xl font-bold text-white">
+                  <div className="text-2xl font-bold text-[#142d50]">
                     {stat.value}
                   </div>
 
-                  <div className="mt-1 text-[11px] text-slate-500">
+                  <div className="mt-1 text-[11px] font-medium text-slate-500">
                     {stat.label}
                   </div>
                 </div>
@@ -500,17 +456,17 @@ const CBT = () => {
 
           <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-blue-400">
+              <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
                 <GraduationCap size={15} />
 
                 Examination Library
               </div>
 
-              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              <h2 className="text-2xl font-bold tracking-tight text-[#142d50] sm:text-3xl">
                 Choose your examination
               </h2>
 
-              <p className="mt-2 max-w-xl text-sm text-slate-500">
+              <p className="mt-2 max-w-xl text-sm text-slate-600">
                 Select an examination to choose your
                 subjects and begin your CBT practice.
               </p>
@@ -518,8 +474,8 @@ const CBT = () => {
 
             {/* SYSTEM STATUS */}
 
-            <div className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/[0.06] px-4 py-2 text-xs text-emerald-300">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+            <div className="flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-white/80 px-4 py-2 text-xs font-semibold text-emerald-700 shadow-sm">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
 
               CBT System Online
             </div>
@@ -534,48 +490,34 @@ const CBT = () => {
               <motion.button
                 key={exam.name}
                 type="button"
-                initial={{
-                  opacity: 0,
-                  y: 25,
-                }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                }}
+                initial={{ opacity: 0, y: 25 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{
                   duration: 0.45,
-                  delay: Math.min(
-                    index * 0.035,
-                    0.5
-                  ),
+                  delay: Math.min(index * 0.035, 0.5),
                 }}
                 whileHover={{
                   y: -5,
-                  transition: {
-                    duration: 0.2,
-                  },
+                  transition: { duration: 0.2 },
                 }}
-                whileTap={{
-                  scale: 0.98,
-                }}
-                onClick={() =>
-                  handleExamSelect(exam.name)
-                }
-                className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.035] p-5 text-left backdrop-blur-xl transition-colors duration-300 hover:border-white/[0.16] hover:bg-white/[0.055]"
+                whileTap={{ scale: 0.98 }}
+                onClick={() => handleExamSelect(exam.name)}
+                className="group relative overflow-hidden rounded-2xl border border-white/90 bg-white/85 p-5 text-left shadow-[0_8px_30px_rgba(30,64,120,0.055)] backdrop-blur-xl transition-all duration-300 hover:border-blue-200 hover:shadow-[0_15px_40px_rgba(30,64,120,0.12)]"
               >
                 {/* TOP GRADIENT */}
 
                 <div
-                  className={`absolute left-0 right-0 top-0 h-[2px] bg-gradient-to-r ${exam.accent} opacity-40 transition-opacity group-hover:opacity-100`}
+                  className={`absolute left-0 right-0 top-0 h-[3px] bg-gradient-to-r ${exam.accent} opacity-50 transition-opacity group-hover:opacity-100`}
                 />
 
                 {/* HOVER GLOW */}
 
                 <div
-                  className={`absolute -right-16 -top-16 h-36 w-36 rounded-full bg-gradient-to-br ${exam.accent} opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-10`}
+                  className={`absolute -right-16 -top-16 h-36 w-36 rounded-full bg-gradient-to-br ${exam.accent} opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-15`}
                 />
 
                 <div className="relative">
+
                   {/* ICON */}
 
                   <div className="flex items-start justify-between">
@@ -589,7 +531,7 @@ const CBT = () => {
                   {/* NAME */}
 
                   <div className="mt-5">
-                    <h3 className="text-lg font-bold tracking-tight text-white">
+                    <h3 className="text-lg font-bold tracking-tight text-[#142d50]">
                       {exam.name}
                     </h3>
 
@@ -600,7 +542,7 @@ const CBT = () => {
 
                   {/* SUBJECTS */}
 
-                  <div className="mt-5 space-y-2 border-t border-white/[0.06] pt-4">
+                  <div className="mt-5 space-y-2 border-t border-slate-100 pt-4">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="flex items-center gap-2 text-slate-500">
                         <BookOpen size={13} />
@@ -608,7 +550,7 @@ const CBT = () => {
                         Subjects
                       </span>
 
-                      <span className="max-w-[150px] text-right text-slate-300">
+                      <span className="max-w-[150px] text-right font-medium text-slate-700">
                         {exam.subjects}
                       </span>
                     </div>
@@ -620,7 +562,7 @@ const CBT = () => {
                         Practice
                       </span>
 
-                      <span className="text-slate-300">
+                      <span className="font-medium text-emerald-600">
                         Available
                       </span>
                     </div>
@@ -629,13 +571,13 @@ const CBT = () => {
                   {/* ACTION */}
 
                   <div className="mt-5 flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-500 transition group-hover:text-blue-400">
+                    <span className="text-xs font-semibold text-slate-500 transition group-hover:text-blue-600">
                       Start examination
                     </span>
 
                     <ArrowRight
                       size={15}
-                      className="text-slate-600 transition-all group-hover:translate-x-1 group-hover:text-blue-400"
+                      className="text-slate-400 transition-all group-hover:translate-x-1 group-hover:text-blue-600"
                     />
                   </div>
                 </div>
@@ -649,39 +591,29 @@ const CBT = () => {
         ==================================================== */}
 
         <motion.section
-          initial={{
-            opacity: 0,
-            y: 30,
-          }}
-          whileInView={{
-            opacity: 1,
-            y: 0,
-          }}
-          viewport={{
-            once: true,
-          }}
-          transition={{
-            duration: 0.6,
-          }}
-          className="relative mt-16 overflow-hidden rounded-3xl border border-blue-400/10 bg-gradient-to-br from-blue-500/[0.09] via-white/[0.025] to-purple-500/[0.08] p-7 sm:p-9"
+          initial={{ opacity: 0, y: 30 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.6 }}
+          className="relative mt-16 overflow-hidden rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white/90 to-indigo-50 p-7 shadow-[0_12px_40px_rgba(30,64,120,0.07)] sm:p-9"
         >
-          <div className="absolute right-[-100px] top-[-100px] h-64 w-64 rounded-full bg-blue-500/10 blur-[90px]" />
+          <div className="absolute right-[-100px] top-[-100px] h-64 w-64 rounded-full bg-blue-300/20 blur-[90px]" />
 
-          <div className="absolute bottom-[-100px] left-[-100px] h-64 w-64 rounded-full bg-purple-500/10 blur-[90px]" />
+          <div className="absolute bottom-[-100px] left-[-100px] h-64 w-64 rounded-full bg-purple-300/20 blur-[90px]" />
 
           <div className="relative">
             <div className="max-w-3xl">
-              <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-400">
+              <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-cyan-700">
                 <Clock3 size={14} />
 
                 Built for serious preparation
               </div>
 
-              <h3 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              <h3 className="text-2xl font-bold tracking-tight text-[#142d50] sm:text-3xl">
                 Practice like the real examination.
               </h3>
 
-              <p className="mt-3 text-sm leading-6 text-slate-400">
+              <p className="mt-3 text-sm leading-6 text-slate-600">
                 Train under realistic CBT conditions,
                 improve your speed, strengthen weak
                 subjects, and build confidence before the
@@ -695,13 +627,13 @@ const CBT = () => {
             FOOTER
         ==================================================== */}
 
-        <footer className="mt-16 border-t border-white/[0.06] pt-8 text-center">
+        <footer className="mt-16 border-t border-slate-300/70 pt-8 text-center">
           <p className="text-xs text-slate-500">
             Practice exam-standard CBT questions across
             multiple examination bodies.
           </p>
 
-          <div className="mt-3 text-[10px] uppercase tracking-[0.18em] text-slate-700">
+          <div className="mt-3 text-[10px] font-medium uppercase tracking-[0.18em] text-slate-400">
             Powered by Scholiqen CBT System ©{" "}
             {new Date().getFullYear()}
           </div>

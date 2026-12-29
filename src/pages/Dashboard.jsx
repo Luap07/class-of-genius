@@ -22,7 +22,6 @@ import {
   Library,
   MessageCircle,
   PlayCircle,
-  ShieldCheck,
   Sparkles,
   Trophy,
   Users,
@@ -31,7 +30,22 @@ import {
 
 
 /* =========================================================
-   MAIN CARD
+   THEME
+========================================================= */
+
+const COLORS = {
+  page: "#f3f6fb",
+  surface: "#ffffff",
+  surfaceSoft: "#f8faff",
+  navy: "#172b4d",
+  muted: "#64748b",
+  blue: "#2563eb",
+  border: "#e1e8f2",
+};
+
+
+/* =========================================================
+   MAIN IMAGE CARD
 ========================================================= */
 
 const Card = ({
@@ -52,13 +66,16 @@ const Card = ({
       transition={{ duration: 0.6, delay }}
       whileHover={{ y: -8 }}
       whileTap={{ scale: 0.98 }}
-      className="group relative min-h-[300px] overflow-hidden rounded-[1.7rem] border border-white/10 bg-slate-900 text-left shadow-xl transition-all duration-500 hover:border-cyan-400/30 hover:shadow-cyan-500/10"
+      className="group relative min-h-[300px] overflow-hidden rounded-[1.7rem] border border-white/20 bg-slate-900 text-left shadow-[0_12px_35px_rgba(30,64,110,0.12)] transition-all duration-500 hover:border-cyan-300/40 hover:shadow-[0_18px_45px_rgba(30,64,110,0.18)]"
     >
-      <img
-        src={image}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-110"
-      />
+      {image && (
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-110"
+        />
+      )}
 
       <div className="absolute inset-0 bg-slate-950/65 transition duration-500 group-hover:bg-slate-950/55" />
 
@@ -66,12 +83,12 @@ const Card = ({
 
       <div className="relative z-10 flex min-h-[300px] flex-col justify-between p-6">
         <div className="flex items-start justify-between">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/10 text-cyan-300 backdrop-blur-md">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-cyan-300 backdrop-blur-md">
             <Icon size={23} />
           </div>
 
           {badge && (
-            <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-300">
+            <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-300 backdrop-blur-md">
               {badge}
             </span>
           )}
@@ -121,21 +138,21 @@ const SchoolTypeCard = ({
       transition={{ duration: 0.55, delay }}
       whileHover={{ y: -6 }}
       whileTap={{ scale: 0.98 }}
-      className="group rounded-[1.5rem] border border-white/10 bg-white/[0.035] p-6 text-left transition-all duration-500 hover:border-cyan-400/30 hover:bg-white/[0.06]"
+      className="group rounded-[1.5rem] border border-[#e1e8f2] bg-white/85 p-6 text-left shadow-[0_8px_25px_rgba(30,64,110,0.05)] transition-all duration-500 hover:border-blue-200 hover:bg-white hover:shadow-[0_15px_35px_rgba(30,64,110,0.10)]"
     >
-      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-400/10 text-cyan-300 transition duration-500 group-hover:scale-110 group-hover:bg-cyan-400/15">
+      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-600 transition duration-500 group-hover:scale-110 group-hover:bg-blue-100">
         <Icon size={23} />
       </div>
 
-      <h3 className="text-xl font-black text-white">
+      <h3 className="text-xl font-black text-[#172b4d]">
         {title}
       </h3>
 
-      <p className="mt-2 text-sm leading-6 text-slate-400">
+      <p className="mt-2 text-sm leading-6 text-[#64748b]">
         {description}
       </p>
 
-      <div className="mt-5 flex items-center gap-2 text-sm font-bold text-cyan-300">
+      <div className="mt-5 flex items-center gap-2 text-sm font-bold text-blue-600">
         Explore
 
         <ChevronRight
@@ -190,20 +207,20 @@ const FAQItem = ({
   const isOpen = open === index;
 
   return (
-    <div className="border-b border-white/10 last:border-b-0">
+    <div className="border-b border-[#e8edf5] last:border-b-0">
       <button
         type="button"
         onClick={() => setOpen(isOpen ? null : index)}
         className="flex w-full items-center justify-between gap-5 py-5 text-left"
       >
-        <span className="font-bold text-white">
+        <span className="font-bold text-[#263c5b] transition-colors hover:text-blue-600">
           {question}
         </span>
 
         <motion.div
           animate={{ rotate: isOpen ? 45 : 0 }}
           transition={{ duration: 0.25 }}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/5 text-cyan-300"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600"
         >
           <X size={17} />
         </motion.div>
@@ -218,7 +235,7 @@ const FAQItem = ({
             transition={{ duration: 0.3 }}
             className="overflow-hidden"
           >
-            <p className="pb-5 pr-10 text-sm leading-7 text-slate-400">
+            <p className="pb-5 pr-10 text-sm leading-7 text-[#64748b]">
               {answer}
             </p>
           </motion.div>
@@ -254,50 +271,31 @@ const Dashboard = () => {
       if (!deleting) {
         index += 1;
 
-        setTypedWelcome(
-          welcomeText.slice(0, index)
-        );
+        setTypedWelcome(welcomeText.slice(0, index));
 
         if (index >= welcomeText.length) {
           deleting = true;
 
-          timeoutId = setTimeout(
-            animateText,
-            1800
-          );
-
+          timeoutId = setTimeout(animateText, 1800);
           return;
         }
 
-        timeoutId = setTimeout(
-          animateText,
-          105
-        );
-
+        timeoutId = setTimeout(animateText, 105);
         return;
       }
 
       index -= 1;
 
-      setTypedWelcome(
-        welcomeText.slice(0, index)
-      );
+      setTypedWelcome(welcomeText.slice(0, index));
 
       if (index <= 0) {
         deleting = false;
 
-        timeoutId = setTimeout(
-          animateText,
-          500
-        );
-
+        timeoutId = setTimeout(animateText, 500);
         return;
       }
 
-      timeoutId = setTimeout(
-        animateText,
-        65
-      );
+      timeoutId = setTimeout(animateText, 65);
     };
 
     animateText();
@@ -309,20 +307,18 @@ const Dashboard = () => {
 
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-slate-950 text-white">
+    <div className="relative min-h-screen overflow-x-hidden bg-[#f3f6fb] text-[#172b4d]">
 
       {/* =====================================================
           BACKGROUND AMBIENCE
       ===================================================== */}
 
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      <div className="pointer-events-none fixed inset-0 -z-0 overflow-hidden">
+        <div className="absolute left-[-10%] top-[10%] h-[500px] w-[500px] rounded-full bg-blue-300/[0.16] blur-[130px]" />
 
-        <div className="absolute left-[-10%] top-[10%] h-[500px] w-[500px] rounded-full bg-cyan-500/[0.035] blur-[120px]" />
+        <div className="absolute right-[-10%] top-[40%] h-[500px] w-[500px] rounded-full bg-indigo-300/[0.12] blur-[130px]" />
 
-        <div className="absolute right-[-10%] top-[40%] h-[500px] w-[500px] rounded-full bg-blue-600/[0.04] blur-[120px]" />
-
-        <div className="absolute bottom-[-10%] left-[30%] h-[450px] w-[450px] rounded-full bg-indigo-500/[0.03] blur-[120px]" />
-
+        <div className="absolute bottom-[-10%] left-[30%] h-[450px] w-[450px] rounded-full bg-sky-200/[0.20] blur-[130px]" />
       </div>
 
 
@@ -330,7 +326,7 @@ const Dashboard = () => {
           CONTENT
       ===================================================== */}
 
-      <main className="mx-auto w-full max-w-[1500px] px-4 pb-20 pt-8 sm:px-6 lg:px-10">
+      <main className="relative z-10 mx-auto w-full max-w-[1500px] px-4 pb-20 pt-8 sm:px-6 lg:px-10">
 
 
         {/* ===================================================
@@ -341,10 +337,8 @@ const Dashboard = () => {
           initial={{ opacity: 0, y: 25 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7 }}
-          className="group relative mb-10 min-h-[430px] overflow-hidden rounded-[2rem] border border-white/10 bg-slate-900 shadow-2xl"
+          className="group relative mb-10 min-h-[430px] overflow-hidden rounded-[2rem] border border-white/20 bg-slate-900 shadow-[0_20px_55px_rgba(15,35,65,0.18)]"
         >
-
-          {/* HOME BACKGROUND */}
 
           {home_d && (
             <img
@@ -357,60 +351,29 @@ const Dashboard = () => {
             />
           )}
 
-
-          {/* GENERAL OVERLAY */}
-
           <div className="absolute inset-0 bg-slate-950/40" />
-
-
-          {/* LEFT OVERLAY
-              Still dark enough for text,
-              but allows the image to show through. */}
 
           <div className="absolute inset-y-0 left-0 w-[65%] bg-gradient-to-r from-slate-950/80 via-slate-950/48 to-transparent" />
 
-
-          {/* RIGHT OVERLAY */}
-
           <div className="absolute inset-y-0 right-0 w-[35%] bg-gradient-to-l from-slate-950/15 to-transparent" />
-
-
-          {/* BOTTOM DARKNESS */}
 
           <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-slate-950/75 to-transparent" />
 
-
-          {/* TOP FADE */}
-
           <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-slate-950/25 to-transparent" />
-
-
-          {/* CYAN LIGHT */}
 
           <div className="absolute right-[15%] top-[15%] h-72 w-72 rounded-full bg-cyan-400/[0.08] blur-3xl" />
 
 
-          {/* CONTENT */}
+          {/* HERO CONTENT */}
 
           <div className="relative z-10 flex min-h-[430px] items-center p-7 sm:p-10 lg:p-14">
 
             <div className="max-w-3xl">
 
-              {/* SMALL LABEL */}
-
               <motion.div
-                initial={{
-                  opacity: 0,
-                  x: -20,
-                }}
-                animate={{
-                  opacity: 1,
-                  x: 0,
-                }}
-                transition={{
-                  duration: 0.6,
-                  delay: 0.25,
-                }}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.6, delay: 0.25 }}
                 className="mb-5 inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-cyan-300 backdrop-blur-md"
               >
                 <Sparkles size={14} />
@@ -419,23 +382,10 @@ const Dashboard = () => {
               </motion.div>
 
 
-              {/* =================================================
-                  TYPEWRITER
-              ================================================= */}
-
               <motion.h1
-                initial={{
-                  opacity: 0,
-                  y: 15,
-                }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                }}
-                transition={{
-                  duration: 0.7,
-                  delay: 0.15,
-                }}
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.7, delay: 0.15 }}
                 className="min-h-[1.2em] text-4xl font-black tracking-tight text-white sm:text-5xl lg:text-6xl"
               >
                 {typedWelcome}
@@ -446,21 +396,10 @@ const Dashboard = () => {
               </motion.h1>
 
 
-              {/* DESCRIPTION */}
-
               <motion.p
-                initial={{
-                  opacity: 0,
-                  y: 15,
-                }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                }}
-                transition={{
-                  duration: 0.7,
-                  delay: 0.35,
-                }}
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.7, delay: 0.35 }}
                 className="mt-5 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg"
               >
                 Everything you need to learn, practice, explore and grow is
@@ -468,21 +407,10 @@ const Dashboard = () => {
               </motion.p>
 
 
-              {/* BUTTONS */}
-
               <motion.div
-                initial={{
-                  opacity: 0,
-                  y: 15,
-                }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                }}
-                transition={{
-                  duration: 0.7,
-                  delay: 0.45,
-                }}
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.7, delay: 0.45 }}
                 className="mt-8 flex flex-wrap gap-3"
               >
 
@@ -517,42 +445,25 @@ const Dashboard = () => {
               </motion.div>
 
 
-              {/* FEATURE PILLS */}
-
               <motion.div
-                initial={{
-                  opacity: 0,
-                }}
-                animate={{
-                  opacity: 1,
-                }}
-                transition={{
-                  duration: 0.8,
-                  delay: 0.7,
-                }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.8, delay: 0.7 }}
                 className="mt-8 flex flex-wrap gap-2"
               >
-
-                <span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-xs font-semibold text-slate-300 backdrop-blur-sm">
-                  Learn
-                </span>
-
-                <span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-xs font-semibold text-slate-300 backdrop-blur-sm">
-                  Practice
-                </span>
-
-                <span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-xs font-semibold text-slate-300 backdrop-blur-sm">
-                  Grow
-                </span>
-
+                {["Learn", "Practice", "Grow"].map((item) => (
+                  <span
+                    key={item}
+                    className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-xs font-semibold text-slate-300 backdrop-blur-sm"
+                  >
+                    {item}
+                  </span>
+                ))}
               </motion.div>
 
             </div>
-
           </div>
 
-
-          {/* BOTTOM LINE */}
 
           <div className="absolute inset-x-0 bottom-0 z-20 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent opacity-80" />
 
@@ -567,24 +478,20 @@ const Dashboard = () => {
         <section className="mb-20">
 
           <div className="mb-7 flex items-end justify-between gap-5">
-
             <div>
-
-              <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-cyan-400">
+              <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-blue-600">
                 Explore
               </p>
 
-              <h2 className="text-3xl font-black tracking-tight text-white">
+              <h2 className="text-3xl font-black tracking-tight text-[#172b4d]">
                 Your Learning Hub
               </h2>
 
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-[#64748b]">
                 Jump into the tools and resources that power your learning
                 journey.
               </p>
-
             </div>
-
           </div>
 
 
@@ -636,66 +543,65 @@ const Dashboard = () => {
 
 
 
-     {/* ===================================================
-    SCHOLIQEN ACADEMY
-========================================================= */}
+        {/* ===================================================
+            SCHOLIQEN ACADEMY
+        =================================================== */}
 
-<section className="mb-20">
+        <section className="mb-20">
 
-  <motion.div
-    initial={{ opacity: 0, y: 25 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true, amount: 0.2 }}
-    transition={{ duration: 0.7 }}
-    className="group relative min-h-[400px] overflow-hidden rounded-[2rem] border border-white/10 bg-slate-900"
-  >
+          <motion.div
+            initial={{ opacity: 0, y: 25 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.7 }}
+            className="group relative min-h-[400px] overflow-hidden rounded-[2rem] border border-white/20 bg-slate-900 shadow-[0_18px_50px_rgba(15,35,65,0.14)]"
+          >
 
-    {/* BACKGROUND IMAGE */}
-    <img
-      src={school}
-      alt=""
-      className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105"
-    />
+            <img
+              src={school}
+              alt=""
+              loading="lazy"
+              className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105"
+            />
 
-    {/* EVEN DARK OVERLAY */}
-    <div className="absolute inset-0 bg-slate-950/70" />
+            <div className="absolute inset-0 bg-slate-950/70" />
 
-    {/* CENTERED CONTENT */}
-    <div className="relative z-10 flex min-h-[400px] items-center justify-center px-6 py-10 text-center sm:px-10 lg:px-14">
+            <div className="relative z-10 flex min-h-[400px] items-center justify-center px-6 py-10 text-center sm:px-10 lg:px-14">
 
-      <div className="mx-auto max-w-3xl">
+              <div className="mx-auto max-w-3xl">
 
-        <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-cyan-300">
-          <GraduationCap size={14} />
-          Scholiqen Academy
-        </span>
+                <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-cyan-300">
+                  <GraduationCap size={14} />
+                  Scholiqen Academy
+                </span>
 
-        <h2 className="mt-5 text-3xl font-black tracking-tight text-white sm:text-4xl lg:text-5xl">
-          Discover where your
-          <span className="text-cyan-300"> future begins.</span>
-        </h2>
+                <h2 className="mt-5 text-3xl font-black tracking-tight text-white sm:text-4xl lg:text-5xl">
+                  Discover where your
+                  <span className="text-cyan-300"> future begins.</span>
+                </h2>
 
-        <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
-          Explore universities, colleges and polytechnics and discover
-          programmes that can shape your academic journey.
-        </p>
+                <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
+                  Explore universities, colleges and polytechnics and discover
+                  programmes that can shape your academic journey.
+                </p>
 
-        <button
-          type="button"
-          onClick={() => navigate("/academy")}
-          className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-black text-slate-950 transition duration-300 hover:bg-cyan-300"
-        >
-          Explore Academy
-          <ArrowUpRight size={17} />
-        </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/academy")}
+                  className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-black text-slate-950 transition duration-300 hover:bg-cyan-300"
+                >
+                  Explore Academy
+                  <ArrowUpRight size={17} />
+                </button>
 
-      </div>
+              </div>
+            </div>
 
-    </div>
+          </motion.div>
 
-  </motion.div>
+        </section>
 
-</section>
+
 
         {/* ===================================================
             SCHOOLS
@@ -705,15 +611,15 @@ const Dashboard = () => {
 
           <div className="mb-7">
 
-            <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-cyan-400">
+            <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-blue-600">
               Institutions
             </p>
 
-            <h2 className="text-3xl font-black text-white">
+            <h2 className="text-3xl font-black text-[#172b4d]">
               Explore Schools
             </h2>
 
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#64748b]">
               Discover institutions and explore programmes available for your
               academic journey.
             </p>
@@ -761,24 +667,24 @@ const Dashboard = () => {
 
           <div className="mb-7">
 
-            <p className="mb-2 flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-cyan-400">
+            <p className="mb-2 flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-blue-600">
               <CalendarDays size={14} />
 
               Your Schedule
             </p>
 
-            <h2 className="text-3xl font-black text-white">
+            <h2 className="text-3xl font-black text-[#172b4d]">
               My Calendar
             </h2>
 
-            <p className="mt-2 text-sm text-slate-400">
+            <p className="mt-2 text-sm text-[#64748b]">
               Keep track of your learning activities and important dates.
             </p>
 
           </div>
 
 
-          <div className="overflow-hidden rounded-[1.8rem] border border-white/10 bg-white/[0.025] p-4 sm:p-6">
+          <div className="overflow-hidden rounded-[1.8rem] border border-[#e1e8f2] bg-white/85 p-4 shadow-[0_8px_25px_rgba(30,64,110,0.05)] sm:p-6">
 
             <MyCalendar />
 
@@ -798,19 +704,19 @@ const Dashboard = () => {
 
             <div>
 
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-400/10 text-cyan-300">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-600">
                 <HelpCircle size={23} />
               </div>
 
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-400">
+              <p className="text-xs font-black uppercase tracking-[0.2em] text-blue-600">
                 Help Centre
               </p>
 
-              <h2 className="mt-3 text-3xl font-black text-white">
+              <h2 className="mt-3 text-3xl font-black text-[#172b4d]">
                 Frequently Asked Questions
               </h2>
 
-              <p className="mt-4 max-w-md text-sm leading-7 text-slate-400">
+              <p className="mt-4 max-w-md text-sm leading-7 text-[#64748b]">
                 Everything you need to know about using your Scholiqen learning
                 space.
               </p>
@@ -818,7 +724,7 @@ const Dashboard = () => {
               <button
                 type="button"
                 onClick={() => navigate("/help")}
-                className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-cyan-300 transition hover:text-cyan-200"
+                className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-blue-600 transition hover:text-blue-700"
               >
                 Visit Help Centre
 
@@ -828,7 +734,7 @@ const Dashboard = () => {
             </div>
 
 
-            <div className="rounded-[1.8rem] border border-white/10 bg-white/[0.025] px-6">
+            <div className="rounded-[1.8rem] border border-[#e1e8f2] bg-white/85 px-6 shadow-[0_8px_25px_rgba(30,64,110,0.05)]">
 
               {faqs.map((faq, index) => (
                 <FAQItem
@@ -853,30 +759,22 @@ const Dashboard = () => {
         =================================================== */}
 
         <motion.section
-          initial={{
-            opacity: 0,
-            y: 25,
-          }}
-          whileInView={{
-            opacity: 1,
-            y: 0,
-          }}
-          viewport={{
-            once: true,
-          }}
-          transition={{
-            duration: 0.7,
-          }}
-          className="relative overflow-hidden rounded-[2rem] border border-cyan-400/10 bg-gradient-to-br from-cyan-400/[0.08] via-blue-500/[0.05] to-transparent p-8 sm:p-10 lg:p-12"
+          initial={{ opacity: 0, y: 25 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.7 }}
+          className="relative overflow-hidden rounded-[2rem] border border-[#dce7f5] bg-gradient-to-br from-white via-[#f0f6ff] to-[#e9f1ff] p-8 shadow-[0_15px_45px_rgba(30,64,110,0.07)] sm:p-10 lg:p-12"
         >
 
-          <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-cyan-400/[0.08] blur-3xl" />
+          <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-blue-300/[0.18] blur-3xl" />
+
+          <div className="absolute -bottom-24 left-[30%] h-64 w-64 rounded-full bg-indigo-200/[0.20] blur-3xl" />
 
           <div className="relative z-10 flex flex-col justify-between gap-7 lg:flex-row lg:items-center">
 
             <div>
 
-              <div className="mb-3 flex items-center gap-2 text-cyan-300">
+              <div className="mb-3 flex items-center gap-2 text-blue-600">
 
                 <MessageCircle size={18} />
 
@@ -886,11 +784,11 @@ const Dashboard = () => {
 
               </div>
 
-              <h2 className="text-2xl font-black text-white sm:text-3xl">
+              <h2 className="text-2xl font-black text-[#172b4d] sm:text-3xl">
                 Keep learning. Keep growing.
               </h2>
 
-              <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">
+              <p className="mt-2 max-w-xl text-sm leading-6 text-[#64748b]">
                 Your next lesson, practice session or discovery is only a few
                 clicks away.
               </p>
@@ -901,7 +799,7 @@ const Dashboard = () => {
             <button
               type="button"
               onClick={() => navigate("/contact")}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-cyan-400 px-6 py-3 text-sm font-black text-slate-950 transition duration-300 hover:bg-cyan-300 hover:shadow-lg hover:shadow-cyan-500/20"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#1d4ed8] px-6 py-3 text-sm font-black text-white shadow-lg shadow-blue-600/15 transition duration-300 hover:bg-[#1e40af] hover:shadow-blue-600/25"
             >
               Get Support
 
@@ -920,29 +818,29 @@ const Dashboard = () => {
           FOOTER
       ===================================================== */}
 
-      <footer className="border-t border-white/10 bg-slate-950">
+      <footer className="relative z-10 border-t border-[#e1e8f2] bg-[#edf2f8]">
 
         <div className="mx-auto flex max-w-[1500px] flex-col gap-5 px-4 py-8 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-10">
 
           <div>
 
-            <p className="text-sm font-black text-white">
+            <p className="text-sm font-black text-[#172b4d]">
               Scholiqen
             </p>
 
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#718096]">
               Learn • Practice • Grow
             </p>
 
           </div>
 
 
-          <div className="flex flex-wrap gap-5 text-xs font-semibold text-slate-500">
+          <div className="flex flex-wrap gap-5 text-xs font-semibold text-[#64748b]">
 
             <button
               type="button"
               onClick={() => navigate("/help")}
-              className="transition hover:text-cyan-300"
+              className="transition hover:text-blue-600"
             >
               Help
             </button>
@@ -950,7 +848,7 @@ const Dashboard = () => {
             <button
               type="button"
               onClick={() => navigate("/contact")}
-              className="transition hover:text-cyan-300"
+              className="transition hover:text-blue-600"
             >
               Contact
             </button>
@@ -958,7 +856,7 @@ const Dashboard = () => {
             <button
               type="button"
               onClick={() => navigate("/privacy")}
-              className="transition hover:text-cyan-300"
+              className="transition hover:text-blue-600"
             >
               Privacy
             </button>
@@ -966,7 +864,7 @@ const Dashboard = () => {
             <button
               type="button"
               onClick={() => navigate("/terms")}
-              className="transition hover:text-cyan-300"
+              className="transition hover:text-blue-600"
             >
               Terms
             </button>

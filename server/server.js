@@ -57,6 +57,7 @@ import schoolStudentExamRoutes from "./routes/schoolStudentExamRoutes.js";
 import academyTutorMaterialsRoutes from "./routes/academyTutorMaterials.js";
 import academyLiveClassChatRoutes from "./routes/academyLiveClassChatRoutes.js";
 import academyClassGroupChatRoutes from "./routes/academyClassGroupChatRoutes.js";
+import calendarRoutes from "./routes/calendarRoutes.js";
 // ============================================================
 // PATHS AND ENVIRONMENT
 // ============================================================
@@ -2166,6 +2167,7 @@ app.use(
   "/api/academy/tutor",
   academyTutorAttendanceRoutes
 );
+app.use("/api/calendar", calendarRoutes);
 
 app.use(
   "/api/academy/tutor",

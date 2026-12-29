@@ -5,431 +5,298 @@ import {
   Atom,
   Brain,
   ArrowRight,
+  Microscope,
+  Sparkles,
+  BookOpen,
+  Play,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import labhero from "../assets/labhero.jpg";
 
+const subjects = [
+  { name: "Physics", icon: Atom, color: "text-blue-700" },
+  { name: "Chemistry", icon: FlaskConical, color: "text-teal-700" },
+  { name: "Biology", icon: Brain, color: "text-cyan-700" },
+  { name: "Mathematics", icon: null, color: "text-indigo-700" },
+];
+
 const Hero = () => {
   const navigate = useNavigate();
 
   return (
-    <section className="relative flex min-h-screen w-full items-center overflow-hidden text-white">
+    <section className="relative isolate flex min-h-screen w-full items-center overflow-hidden bg-[#d5deea] text-[#102747]">
 
-      {/* =====================================================
-          BACKGROUND IMAGE
-      ===================================================== */}
-
-      <div className="absolute inset-0 z-0">
+      {/* Background Image */}
+      <div className="absolute inset-0 -z-20">
         <motion.img
           src={labhero}
-          alt="Students performing science experiments in a laboratory"
+          alt="Students exploring science in a modern laboratory"
           initial={{ scale: 1.08 }}
           animate={{ scale: 1 }}
           transition={{
-            duration: 1.8,
+            duration: 2.5,
             ease: "easeOut",
           }}
-          className="
-            absolute
-            inset-0
-            h-full
-            w-full
-            object-cover
-            object-center
-          "
+          className="h-full w-full object-cover object-[65%_center]"
         />
-
-        {/* Left-heavy overlay for text readability */}
-
-        <div
-          className="
-            absolute
-            inset-0
-            bg-gradient-to-r
-            from-slate-950
-            via-slate-950/80
-            to-slate-950/25
-          "
-        />
-
-        {/* Bottom fade */}
-
-        <div
-          className="
-            absolute
-            inset-x-0
-            bottom-0
-            h-48
-            bg-gradient-to-t
-            from-slate-950/80
-            to-transparent
-          "
-        />
-
-        {/* Subtle blue atmosphere */}
-
-        <div className="absolute inset-0 bg-blue-950/10 mix-blend-multiply" />
       </div>
 
-      {/* =====================================================
-          ATMOSPHERIC GLOW
-      ===================================================== */}
+      {/* Main Image Overlay */}
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#d5deea]/95 via-[#d5deea]/85 via-40% to-[#64748b]/20" />
 
-      <div
-        className="
-          pointer-events-none
-          absolute
-          left-[8%]
-          top-[20%]
-          z-[1]
-          h-72
-          w-72
-          rounded-full
-          bg-blue-500/10
-          blur-[140px]
-        "
-      />
+      {/* Soft Atmospheric Tint */}
+      <div className="absolute inset-0 -z-10 bg-slate-900/10" />
 
-      <div
-        className="
-          pointer-events-none
-          absolute
-          bottom-[10%]
-          right-[12%]
-          z-[1]
-          h-80
-          w-80
-          rounded-full
-          bg-teal-400/10
-          blur-[150px]
-        "
-      />
+      {/* Bottom Fade */}
+      <div className="absolute inset-x-0 bottom-0 -z-10 h-48 bg-gradient-to-t from-[#d5deea] via-[#d5deea]/40 to-transparent" />
 
-      {/* =====================================================
-          SUBTLE GRID
-      ===================================================== */}
+      {/* Subtle Background Atmosphere */}
+      <div className="pointer-events-none absolute -left-40 top-20 -z-10 h-[450px] w-[450px] rounded-full bg-blue-400/10 blur-[140px]" />
 
-      <div
-        className="pointer-events-none absolute inset-0 z-[1] opacity-[0.035]"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(255,255,255,.3) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.3) 1px, transparent 1px)",
-          backgroundSize: "55px 55px",
-        }}
-      />
+      <div className="pointer-events-none absolute bottom-10 right-10 -z-10 h-[350px] w-[350px] rounded-full bg-cyan-400/10 blur-[130px]" />
 
-      {/* =====================================================
-          CONTENT
-      ===================================================== */}
-
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-28 lg:px-12">
+      {/* Main Content */}
+      <div className="mx-auto w-full max-w-7xl px-6 py-32 sm:px-10 lg:px-12">
 
         <motion.div
-          initial={{
-            opacity: 0,
-            x: -45,
-          }}
-          animate={{
-            opacity: 1,
-            x: 0,
-          }}
+          initial={{ opacity: 0, y: 35 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{
-            duration: 0.85,
+            duration: 0.9,
             ease: "easeOut",
           }}
           className="max-w-3xl"
         >
 
-          {/* =================================================
-              BADGE
-          ================================================= */}
-
+          {/* Platform Badge */}
           <motion.div
-            initial={{
-              opacity: 0,
-              y: 15,
-            }}
-            animate={{
-              opacity: 1,
-              y: 0,
-            }}
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
             transition={{
+              delay: 0.2,
               duration: 0.6,
-              delay: 0.15,
             }}
             className="
-              inline-flex
-              items-center
-              gap-2.5
+              inline-flex items-center gap-3
               rounded-full
-              border
-              border-cyan-300/20
-              bg-slate-950/45
-              px-4
-              py-2
-              text-sm
-              font-semibold
-              text-cyan-200
-              shadow-lg
-              backdrop-blur-md
+              border border-slate-300/80
+              bg-white/80
+              px-4 py-2.5
+              shadow-lg shadow-slate-900/5
+              backdrop-blur-xl
             "
           >
             <span className="relative flex h-2.5 w-2.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400 opacity-60" />
-
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-teal-400 shadow-[0_0_14px_rgba(45,212,191,0.9)]" />
+              <span className="absolute h-full w-full animate-ping rounded-full bg-teal-500 opacity-60" />
+              <span className="relative h-2.5 w-2.5 rounded-full bg-teal-600" />
             </span>
 
-            Interactive Science Platform
+            <span className="text-xs font-extrabold uppercase tracking-[0.13em] text-blue-900 sm:text-sm">
+              Scholiqen Interactive Laboratory
+            </span>
+
+            <Sparkles size={15} className="text-cyan-700" />
           </motion.div>
 
-          {/* =================================================
-              HEADING
-          ================================================= */}
+          {/* Main Heading */}
+          <h1 className="
+            mt-9
+            text-5xl sm:text-6xl md:text-7xl lg:text-[82px]
+            font-black
+            leading-[1.02]
+            tracking-[-0.055em]
+            text-[#102747]
+          ">
+            Science Is Better
 
-          <h1
-            className="
-              mt-8
-              text-5xl
-              font-black
-              leading-[0.98]
-              tracking-[-0.04em]
-              drop-shadow-[0_5px_25px_rgba(0,0,0,0.5)]
-              sm:text-6xl
-              md:text-7xl
-              lg:text-8xl
-            "
-          >
-            Learn Science
-
-            <span
-              className="
-                mt-2
-                block
-                bg-gradient-to-r
-                from-blue-200
-                via-cyan-300
-                to-teal-300
-                bg-clip-text
-                text-transparent
-              "
-            >
-              By Doing.
+            <span className="
+              mt-2 block pb-2
+              bg-gradient-to-r
+              from-blue-800 via-cyan-700 to-teal-700
+              bg-clip-text
+              text-transparent
+            ">
+              When You Explore.
             </span>
           </h1>
 
-          {/* =================================================
-              DESCRIPTION
-          ================================================= */}
-
-          <p
-            className="
-              mt-8
-              max-w-2xl
-              text-lg
-              leading-8
-              text-slate-200
-              drop-shadow-[0_3px_15px_rgba(0,0,0,0.6)]
-              md:text-xl
-              md:leading-9
-            "
-          >
-            Step beyond the classroom with interactive laboratory
-            experiments, simulations and practical learning tools
-            that help you understand science by actually doing it.
+          {/* Description */}
+          <p className="
+            mt-7 max-w-2xl
+            text-base sm:text-lg md:text-xl
+            font-medium
+            leading-8
+            text-slate-700
+          ">
+            Discover the science behind the world around you. Explore
+            interactive experiments, virtual simulations and practical
+            learning experiences designed to turn curiosity into knowledge.
           </p>
 
-          {/* =================================================
-              SUBJECTS
-          ================================================= */}
+          {/* Subject Categories */}
+          <div className="mt-9 flex flex-wrap gap-3">
 
-          <div
-            className="
-              mt-9
-              flex
-              flex-wrap
-              items-center
-              gap-x-5
-              gap-y-4
-              text-sm
-              font-medium
-              text-slate-200
-              md:text-base
-            "
-          >
+            {subjects.map((subject, index) => {
+              const Icon = subject.icon;
 
-            <div className="flex items-center gap-2.5">
-              <Atom
-                size={19}
-                className="text-blue-300"
-              />
+              return (
+                <motion.div
+                  key={subject.name}
+                  initial={{ opacity: 0, y: 15 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    delay: 0.35 + index * 0.1,
+                  }}
+                  className="
+                    flex items-center gap-2.5
+                    rounded-xl
+                    border border-slate-200/80
+                    bg-white/80
+                    px-4 py-3
+                    shadow-sm
+                    backdrop-blur-md
+                    transition-all duration-300
+                    hover:-translate-y-1
+                    hover:border-blue-300
+                    hover:shadow-md
+                  "
+                >
+                  {Icon ? (
+                    <Icon size={19} className={subject.color} />
+                  ) : (
+                    <span className={`text-xl font-black ${subject.color}`}>
+                      ∑
+                    </span>
+                  )}
 
-              Physics
-            </div>
-
-            <span className="text-slate-500">
-              •
-            </span>
-
-            <div className="flex items-center gap-2.5">
-              <FlaskConical
-                size={19}
-                className="text-teal-300"
-              />
-
-              Chemistry
-            </div>
-
-            <span className="text-slate-500">
-              •
-            </span>
-
-            <div className="flex items-center gap-2.5">
-              <Brain
-                size={19}
-                className="text-cyan-300"
-              />
-
-              Biology
-            </div>
-
-            <span className="text-slate-500">
-              •
-            </span>
-
-            <div className="flex items-center gap-2.5">
-              <span className="text-lg font-bold text-blue-200">
-                ∑
-              </span>
-
-              Mathematics
-            </div>
+                  <span className="text-sm font-bold text-slate-700">
+                    {subject.name}
+                  </span>
+                </motion.div>
+              );
+            })}
 
           </div>
 
-          {/* =================================================
-              CTA
-          ================================================= */}
-
-          <div className="mt-11 flex flex-wrap gap-4">
+          {/* Action Buttons */}
+          <div className="mt-11 flex flex-col gap-4 sm:flex-row">
 
             <motion.button
               type="button"
               onClick={() => navigate("/lab")}
-              whileHover={{
-                y: -3,
-              }}
-              whileTap={{
-                scale: 0.97,
-              }}
+              whileHover={{ y: -4, scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
               className="
-                group
-                inline-flex
-                items-center
-                gap-3
+                group inline-flex items-center justify-center gap-3
                 rounded-2xl
                 bg-gradient-to-r
-                from-blue-500
-                via-cyan-500
-                to-teal-400
-                px-7
-                py-4
-                text-sm
-                font-black
-                text-slate-950
-                shadow-[0_15px_40px_rgba(6,182,212,0.18)]
-                transition-all
-                duration-300
-                hover:shadow-[0_18px_50px_rgba(6,182,212,0.3)]
+                from-blue-800 via-blue-700 to-cyan-700
+                px-8 py-4
+                text-sm font-extrabold text-white
+                shadow-xl shadow-blue-900/15
+                transition-all duration-300
+                hover:shadow-2xl hover:shadow-cyan-700/20
               "
             >
+              <Microscope size={20} />
+
               Explore Laboratory
 
               <ArrowRight
                 size={19}
-                className="
-                  transition-transform
-                  duration-300
-                  group-hover:translate-x-1.5
-                "
+                className="transition-transform duration-300 group-hover:translate-x-1.5"
               />
+            </motion.button>
+
+            <motion.button
+              type="button"
+              onClick={() => navigate("/lab")}
+              whileHover={{ y: -3 }}
+              whileTap={{ scale: 0.97 }}
+              className="
+                inline-flex items-center justify-center gap-3
+                rounded-2xl
+                border border-slate-300/90
+                bg-white/80
+                px-8 py-4
+                text-sm font-extrabold text-blue-900
+                shadow-lg shadow-slate-900/5
+                backdrop-blur-xl
+                transition-all duration-300
+                hover:border-blue-400
+                hover:bg-white
+              "
+            >
+              <Play size={18} className="fill-blue-700 text-blue-700" />
+
+              Start Exploring
             </motion.button>
 
           </div>
 
-          {/* =================================================
-              BOTTOM INFORMATION
-          ================================================= */}
-
+          {/* Bottom Message */}
           <motion.div
-            initial={{
-              opacity: 0,
-            }}
-            animate={{
-              opacity: 1,
-            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             transition={{
+              delay: 0.9,
               duration: 0.8,
-              delay: 0.8,
             }}
-            className="mt-10 flex items-center gap-4"
+            className="mt-12 flex items-center gap-4"
           >
+            <div className="h-px w-12 bg-gradient-to-r from-blue-700/70 to-transparent" />
 
-            <div className="h-px w-12 bg-gradient-to-r from-cyan-400/60 to-transparent" />
-
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-slate-300/70">
-              Interactive practical learning
+            <p className="
+              text-xs font-extrabold uppercase
+              tracking-[0.2em]
+              text-slate-600
+            ">
+              Learn • Experiment • Discover • Innovate
             </p>
-
           </motion.div>
 
         </motion.div>
-
       </div>
 
-      {/* =====================================================
-          IMAGE-SIDE INDICATOR
-      ===================================================== */}
-
+      {/* Floating Laboratory Information */}
       <motion.div
-        initial={{
-          opacity: 0,
-          x: 30,
-        }}
-        animate={{
-          opacity: 1,
-          x: 0,
-        }}
+        initial={{ opacity: 0, x: 30 }}
+        animate={{ opacity: 1, x: 0 }}
         transition={{
-          duration: 0.8,
           delay: 1,
+          duration: 0.8,
         }}
         className="
-          pointer-events-none
-          absolute
-          bottom-10
-          right-8
-          z-10
-          hidden
-          items-center
-          gap-3
-          rounded-full
-          border
-          border-white/10
-          bg-slate-950/40
-          px-4
-          py-2.5
-          text-xs
-          font-semibold
-          text-slate-300
-          backdrop-blur-md
-          lg:flex
+          absolute bottom-10 right-10
+          hidden lg:flex
+          items-center gap-4
+          rounded-2xl
+          border border-white/70
+          bg-white/80
+          p-4
+          shadow-xl shadow-slate-900/10
+          backdrop-blur-xl
         "
       >
-        <span className="h-2 w-2 rounded-full bg-teal-400 shadow-[0_0_12px_rgba(45,212,191,0.8)]" />
+        <div className="
+          flex h-12 w-12 items-center justify-center
+          rounded-xl
+          bg-blue-100
+          text-blue-800
+        ">
+          <BookOpen size={24} />
+        </div>
 
-        Real-world practical learning
+        <div>
+          <p className="text-sm font-extrabold text-[#102747]">
+            Learn Through Discovery
+          </p>
+
+          <p className="mt-1 text-xs font-medium text-slate-600">
+            Making science practical and engaging
+          </p>
+        </div>
       </motion.div>
 
     </section>

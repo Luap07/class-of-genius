@@ -1,3 +1,4 @@
+
 import React from "react";
 import { motion } from "framer-motion";
 import {
@@ -56,21 +57,19 @@ const SubjectSection = () => {
   };
 
   return (
-    <section className="relative overflow-hidden bg-[#020617] px-6 py-28 text-white">
+    <section className="relative overflow-hidden bg-[#e5e7eb] px-6 py-28 text-[#172b4d]">
 
-      {/* =====================================================
-          BACKGROUND GLOW
-      ===================================================== */}
+      {/* BACKGROUND ATMOSPHERE */}
 
-      <div className="pointer-events-none absolute left-0 top-0 h-96 w-96 rounded-full bg-cyan-500/10 blur-[140px]" />
+      <div className="pointer-events-none absolute -left-20 top-0 h-96 w-96 rounded-full bg-cyan-400/[0.12] blur-[140px]" />
 
-      <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-purple-500/10 blur-[140px]" />
+      <div className="pointer-events-none absolute -bottom-20 right-0 h-96 w-96 rounded-full bg-purple-400/[0.10] blur-[140px]" />
+
+      <div className="pointer-events-none absolute left-1/2 top-1/2 h-96 w-96 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-300/[0.08] blur-[140px]" />
 
       <div className="relative z-10 mx-auto max-w-7xl">
 
-        {/* =====================================================
-            HEADER
-        ===================================================== */}
+        {/* HEADER */}
 
         <motion.div
           initial={{
@@ -89,29 +88,26 @@ const SubjectSection = () => {
           }}
           className="mb-16 text-center"
         >
-          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/[0.07] px-4 py-2 text-xs font-black uppercase tracking-widest text-cyan-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-600/20 bg-white/75 px-4 py-2 text-xs font-black uppercase tracking-widest text-cyan-800 shadow-sm backdrop-blur-xl">
             <Atom size={14} />
-
             Virtual Laboratory
           </div>
 
-          <h2 className="mt-5 text-4xl font-black md:text-6xl">
+          <h2 className="mt-5 text-4xl font-black tracking-tight text-[#142d50] md:text-6xl">
             Choose Your
-            <span className="text-cyan-400">
+            <span className="text-cyan-600">
               {" "}Laboratory
             </span>
           </h2>
 
-          <p className="mx-auto mt-6 max-w-2xl text-slate-400">
+          <p className="mx-auto mt-6 max-w-2xl text-slate-600">
             Explore interactive laboratories, simulations and
             practical learning tools designed to make complex
             concepts easier to understand.
           </p>
         </motion.div>
 
-        {/* =====================================================
-            SUBJECT CARDS
-        ===================================================== */}
+        {/* SUBJECT CARDS */}
 
         <div className="grid gap-8 md:grid-cols-2 xl:grid-cols-4">
 
@@ -143,72 +139,62 @@ const SubjectSection = () => {
                 className="group relative"
               >
 
-                {/* Glow */}
+                {/* CARD GLOW */}
 
                 <div
                   className={`
                     pointer-events-none
-                    absolute
-                    inset-0
+                    absolute inset-0
                     rounded-3xl
                     bg-gradient-to-br
                     ${subject.color}
-                    opacity-10
+                    opacity-[0.07]
                     blur-xl
-                    transition
-                    duration-500
-                    group-hover:opacity-30
+                    transition duration-500
+                    group-hover:opacity-20
                   `}
                 />
 
-                {/* Card */}
+                {/* CARD */}
 
                 <div
                   className="
-                    relative
-                    h-full
-                    overflow-hidden
+                    relative h-full overflow-hidden
                     rounded-3xl
-                    border
-                    border-white/10
-                    bg-slate-900/80
+                    border border-white/90
+                    bg-white/80
                     p-8
+                    shadow-[0_12px_40px_rgba(15,35,65,0.07)]
                     backdrop-blur-xl
-                    transition-all
-                    duration-300
-                    group-hover:border-white/20
+                    transition-all duration-300
+                    group-hover:border-white
+                    group-hover:bg-white
+                    group-hover:shadow-[0_20px_50px_rgba(15,35,65,0.12)]
                   "
                 >
 
-                  {/* Gradient Accent */}
+                  {/* TOP ACCENT */}
 
                   <div
                     className={`
-                      absolute
-                      left-0
-                      top-0
-                      h-1
-                      w-full
+                      absolute left-0 top-0
+                      h-1 w-full
                       bg-gradient-to-r
                       ${subject.color}
                     `}
                   />
 
-                  {/* Icon */}
+                  {/* ICON */}
 
                   <div
                     className={`
-                      flex
-                      h-16
-                      w-16
-                      items-center
-                      justify-center
+                      flex h-16 w-16
+                      items-center justify-center
                       rounded-2xl
                       bg-gradient-to-br
                       ${subject.color}
                       shadow-lg
-                      transition-transform
-                      duration-300
+                      transition-transform duration-300
                       group-hover:scale-110
                     `}
                   >
@@ -218,75 +204,68 @@ const SubjectSection = () => {
                     />
                   </div>
 
-                  {/* Title */}
+                  {/* TITLE */}
 
-                  <h3 className="mt-6 text-2xl font-black">
+                  <h3 className="mt-6 text-2xl font-black text-[#142d50]">
                     {subject.title}
                   </h3>
 
-                  {/* Description */}
+                  {/* DESCRIPTION */}
 
-                  <p className="mt-4 min-h-[84px] leading-relaxed text-slate-400">
+                  <p className="mt-4 min-h-[84px] leading-relaxed text-slate-600">
                     {subject.description}
                   </p>
 
-                  {/* Experiments */}
+                  {/* EXPERIMENTS */}
 
-                  <div className="mt-6 flex items-center justify-between">
+                  <div className="mt-6 flex items-center justify-between gap-2">
 
-                    <span className="text-sm font-bold text-cyan-400">
+                    <span className="text-sm font-bold text-cyan-700">
                       {subject.experiments} Experiments
                     </span>
 
-                    <span className="rounded-full bg-cyan-400/[0.08] px-3 py-1 text-xs font-bold text-cyan-300">
+                    <span className="rounded-full border border-emerald-600/10 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
                       Available
                     </span>
 
                   </div>
 
-                  {/* Divider */}
+                  {/* DIVIDER */}
 
-                  <div className="my-6 h-px bg-white/[0.08]" />
+                  <div className="my-6 h-px bg-slate-200" />
 
-                  {/* Access */}
+                  {/* ACCESS */}
 
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
                       Laboratory
                     </p>
 
-                    <p className="mt-1 text-sm font-bold text-slate-300">
+                    <p className="mt-1 text-sm font-bold text-slate-700">
                       Interactive Virtual Lab
                     </p>
                   </div>
 
-                  {/* Explore Button */}
+                  {/* EXPLORE BUTTON */}
 
                   <button
                     type="button"
                     onClick={() => handleExplore(subject)}
                     className="
-                      mt-6
-                      flex
-                      w-full
-                      items-center
-                      justify-center
-                      gap-2
+                      mt-6 flex w-full items-center
+                      justify-center gap-2
                       rounded-2xl
                       bg-gradient-to-r
-                      from-cyan-400
-                      via-blue-500
-                      to-indigo-500
-                      px-5
-                      py-3.5
-                      text-sm
-                      font-black
-                      text-slate-950
-                      shadow-lg
-                      shadow-cyan-500/10
-                      transition-all
+                      from-cyan-500
+                      via-blue-600
+                      to-indigo-600
+                      px-5 py-3.5
+                      text-sm font-black text-white
+                      shadow-lg shadow-blue-600/15
+                      transition-all duration-300
                       hover:-translate-y-1
-                      hover:shadow-cyan-500/20
+                      hover:shadow-xl
+                      hover:shadow-blue-600/25
                       active:scale-[0.98]
                     "
                   >
@@ -298,23 +277,19 @@ const SubjectSection = () => {
                     />
                   </button>
 
-                  {/* Bottom Glow */}
+                  {/* BOTTOM GLOW */}
 
                   <div
                     className={`
                       pointer-events-none
-                      absolute
-                      -bottom-10
-                      -right-10
-                      h-32
-                      w-32
+                      absolute -bottom-10 -right-10
+                      h-32 w-32
                       rounded-full
                       bg-gradient-to-br
                       ${subject.color}
-                      opacity-10
+                      opacity-[0.08]
                       blur-3xl
-                      transition
-                      duration-500
+                      transition duration-500
                       group-hover:opacity-20
                     `}
                   />

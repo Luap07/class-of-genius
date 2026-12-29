@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 
 import {
   Bell,
@@ -31,55 +31,91 @@ import {
 import { useOutletContext } from "react-router-dom";
 
 /* =========================================================
-   HELPERS
+   CONFIGURATION
 ========================================================= */
 
-const readStoredStudent = () => {
-  const keys = [
-    "scholiqen_academy_user",
-    "scholiqen_student",
-    "academyStudent",
-    "student",
-    "scholiqen_user",
-  ];
+const API_BASE = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/$/, "");
 
-  for (const key of keys) {
+const STORAGE_KEYS = [
+  "scholiqen_academy_user",
+  "scholiqen_student",
+  "academyStudent",
+  "student",
+  "scholiqen_user",
+];
+
+const TOKEN_KEYS = [
+  "scholiqen_academy_token",
+  "academy_token",
+  "scholiqen_token",
+  "access_token",
+  "token",
+];
+
+/* =========================================================
+   STUDENT HELPERS
+========================================================= */
+
+const unwrapStudent = (value) => {
+  if (!value || typeof value !== "object") return {};
+
+  return value.user || value.student || value;
+};
+
+const readStoredStudent = () => {
+  for (const key of STORAGE_KEYS) {
     try {
       const stored = localStorage.getItem(key);
 
-      if (stored) {
-        const parsed = JSON.parse(stored);
+      if (!stored) continue;
 
-        if (parsed && typeof parsed === "object") {
-          return parsed;
-        }
+      const parsed = JSON.parse(stored);
+
+      if (parsed && typeof parsed === "object") {
+        return unwrapStudent(parsed);
       }
     } catch {
-      // Continue checking other storage keys.
+      // Continue checking storage keys.
     }
   }
 
   return {};
 };
 
+const getStudentToken = () => {
+  for (const key of TOKEN_KEYS) {
+    const token = localStorage.getItem(key);
+
+    if (token) return token;
+  }
+
+  return "";
+};
+
 const getValue = (object, keys, fallback = "") => {
   for (const key of keys) {
+    const value = object?.[key];
+
     if (
-      object?.[key] !== undefined &&
-      object?.[key] !== null &&
-      String(object[key]).trim() !== ""
+      value !== undefined &&
+      value !== null &&
+      String(value).trim() !== ""
     ) {
-      return String(object[key]);
+      return String(value);
     }
   }
 
   return fallback;
 };
 
-const getProfileImage = (student = {}) => {
-  return getValue(student, [
+const getProfileImage = (student = {}) =>
+  getValue(student, [
     "profileImage",
     "profile_image",
+    "profile_image_url",
+    "profileImageUrl",
     "avatar",
     "avatarUrl",
     "avatar_url",
@@ -90,6 +126,22 @@ const getProfileImage = (student = {}) => {
     "imageUrl",
     "image_url",
   ]);
+
+const makeImageUrlAbsolute = (url) => {
+  if (!url) return "";
+
+  const imageUrl = String(url).trim();
+
+  if (
+    imageUrl.startsWith("http://") ||
+    imageUrl.startsWith("https://") ||
+    imageUrl.startsWith("data:") ||
+    imageUrl.startsWith("blob:")
+  ) {
+    return imageUrl;
+  }
+
+  return `${API_BASE}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
 };
 
 const getProfileForm = (student = {}) => ({
@@ -109,6 +161,7 @@ const getProfileForm = (student = {}) => ({
     "phone",
     "phoneNumber",
     "phone_number",
+    "student_phone",
   ]),
 
   dateOfBirth: getValue(student, [
@@ -139,60 +192,52 @@ const getProfileForm = (student = {}) => ({
 });
 
 /* =========================================================
-   SAVE STUDENT LOCALLY
+   LOCAL STORAGE
 ========================================================= */
 
 const saveStudentLocally = (updatedStudent) => {
-  const storageKeys = [
-    "scholiqen_academy_user",
-    "scholiqen_student",
-    "academyStudent",
-    "student",
-    "scholiqen_user",
-  ];
-
   let saved = false;
 
-  storageKeys.forEach((key) => {
+  STORAGE_KEYS.forEach((key) => {
     try {
-      if (localStorage.getItem(key)) {
-        localStorage.setItem(
-          key,
-          JSON.stringify(updatedStudent)
-        );
+      const existingText = localStorage.getItem(key);
 
-        saved = true;
+      if (!existingText) return;
+
+      const existing = JSON.parse(existingText);
+
+      let updatedValue = updatedStudent;
+
+      if (existing?.user) {
+        updatedValue = {
+          ...existing,
+          user: updatedStudent,
+        };
+      } else if (existing?.student) {
+        updatedValue = {
+          ...existing,
+          student: updatedStudent,
+        };
       }
-    } catch (error) {
-      console.error(
-        `Unable to update ${key}:`,
-        error
+
+      localStorage.setItem(
+        key,
+        JSON.stringify(updatedValue)
       );
+
+      saved = true;
+    } catch (error) {
+      console.error(`Unable to update ${key}:`, error);
     }
   });
 
   if (!saved) {
-    try {
-      localStorage.setItem(
-        "scholiqen_academy_user",
-        JSON.stringify(updatedStudent)
-      );
-    } catch (error) {
-      console.error(
-        "Unable to save student profile:",
-        error
-      );
-
-      throw new Error(
-        "Your browser could not save this profile. Try using a smaller image."
-      );
-    }
+    localStorage.setItem(
+      "scholiqen_academy_user",
+      JSON.stringify(updatedStudent)
+    );
   }
 };
-
-/* =========================================================
-   NOTIFY STUDENT DASHBOARD
-========================================================= */
 
 const notifyStudentProfileUpdated = (updatedStudent) => {
   window.dispatchEvent(
@@ -203,45 +248,37 @@ const notifyStudentProfileUpdated = (updatedStudent) => {
 };
 
 /* =========================================================
-   COMPRESS PROFILE IMAGE
+   IMAGE HELPERS
 ========================================================= */
 
 const compressProfileImage = (file) => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
 
-    reader.onerror = () => {
-      reject(
-        new Error("Unable to read the selected image.")
-      );
-    };
+    reader.onerror = () =>
+      reject(new Error("Unable to read the selected image."));
 
     reader.onload = () => {
       const image = new window.Image();
 
-      image.onerror = () => {
-        reject(
-          new Error("The selected image could not be opened.")
-        );
-      };
+      image.onerror = () =>
+        reject(new Error("The selected image could not be opened."));
 
       image.onload = () => {
         try {
-          const MAX_DIMENSION = 600;
+          const maxDimension = 600;
 
           let width = image.width;
           let height = image.height;
 
           if (!width || !height) {
-            reject(
-              new Error("Invalid image dimensions.")
-            );
+            reject(new Error("Invalid image dimensions."));
             return;
           }
 
           const scale = Math.min(
             1,
-            MAX_DIMENSION / Math.max(width, height)
+            maxDimension / Math.max(width, height)
           );
 
           width = Math.round(width * scale);
@@ -256,9 +293,7 @@ const compressProfileImage = (file) => {
 
           if (!context) {
             reject(
-              new Error(
-                "Image processing is not supported by this browser."
-              )
+              new Error("Image processing is not supported by this browser.")
             );
             return;
           }
@@ -266,24 +301,11 @@ const compressProfileImage = (file) => {
           context.fillStyle = "#ffffff";
           context.fillRect(0, 0, width, height);
 
-          context.drawImage(
-            image,
-            0,
-            0,
-            width,
-            height
-          );
+          context.drawImage(image, 0, 0, width, height);
 
-          const compressedImage = canvas.toDataURL(
-            "image/jpeg",
-            0.78
-          );
-
-          resolve(compressedImage);
-        } catch (error) {
-          reject(
-            new Error("Unable to process this image.")
-          );
+          resolve(canvas.toDataURL("image/jpeg", 0.78));
+        } catch {
+          reject(new Error("Unable to process this image."));
         }
       };
 
@@ -292,6 +314,54 @@ const compressProfileImage = (file) => {
 
     reader.readAsDataURL(file);
   });
+};
+
+const dataUrlToFile = async (dataUrl) => {
+  const response = await fetch(dataUrl);
+
+  if (!response.ok) {
+    throw new Error("Unable to prepare your profile photo.");
+  }
+
+  const blob = await response.blob();
+
+  return new File(
+    [blob],
+    "student-profile.jpg",
+    { type: "image/jpeg" }
+  );
+};
+
+/* =========================================================
+   API HELPER
+========================================================= */
+
+const profileRequest = async (url, options = {}) => {
+  const token = getStudentToken();
+
+  const response = await fetch(`${API_BASE}${url}`, {
+    credentials: "include",
+    ...options,
+    headers: {
+      ...(options.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
+      ...(token
+        ? { Authorization: `Bearer ${token}` }
+        : {}),
+      ...options.headers,
+    },
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || data.success === false) {
+    throw new Error(
+      data.message || `Request failed (${response.status}).`
+    );
+  }
+
+  return data;
 };
 
 /* =========================================================
@@ -305,41 +375,126 @@ export default function StudentProfile() {
 
   const imageInputRef = useRef(null);
 
-  const [student, setStudent] = useState(
-    () => contextStudent || readStoredStudent()
-  );
+  const initialStudent =
+    contextStudent || readStoredStudent();
+
+  const [student, setStudent] = useState(initialStudent);
 
   const [isEditing, setIsEditing] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const [saving, setSaving] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
+
   const [imageError, setImageError] = useState("");
 
   const [profileImage, setProfileImage] = useState(
-    () =>
-      getProfileImage(
-        contextStudent || readStoredStudent()
-      )
+    () => makeImageUrlAbsolute(getProfileImage(initialStudent))
   );
 
-  const [form, setForm] = useState(() =>
-    getProfileForm(
-      contextStudent || readStoredStudent()
-    )
+  const [form, setForm] = useState(
+    () => getProfileForm(initialStudent)
   );
 
   /* =========================================================
-     SYNC STUDENT DATA
+     SYNC INITIAL STUDENT
   ========================================================= */
 
   useEffect(() => {
-    const currentStudent =
-      contextStudent || readStoredStudent();
+    if (!contextStudent) return;
 
-    setStudent(currentStudent);
-    setForm(getProfileForm(currentStudent));
-    setProfileImage(getProfileImage(currentStudent));
+    const current = {
+      ...readStoredStudent(),
+      ...contextStudent,
+    };
+
+    setStudent(current);
+    setForm(getProfileForm(current));
+
+    const image = makeImageUrlAbsolute(
+      getProfileImage(current)
+    );
+
+    if (image) setProfileImage(image);
   }, [contextStudent]);
+
+  /* =========================================================
+     LOAD SERVER PROFILE
+     Local information is retained if server fields are empty.
+  ========================================================= */
+
+  useEffect(() => {
+    let active = true;
+
+    const loadServerProfile = async () => {
+      const token = getStudentToken();
+
+      if (!token) return;
+
+      try {
+        const data = await profileRequest(
+          "/api/academy/student/profile",
+          { method: "GET" }
+        );
+
+        if (!active) return;
+
+        const serverStudent =
+          data.student ||
+          data.profile ||
+          {};
+
+        const localStudent = {
+          ...readStoredStudent(),
+          ...(contextStudent || {}),
+        };
+
+        const nonEmptyServerFields = Object.fromEntries(
+          Object.entries(serverStudent).filter(
+            ([, value]) =>
+              value !== null &&
+              value !== undefined &&
+              value !== ""
+          )
+        );
+
+        const mergedStudent = {
+          ...localStudent,
+          ...nonEmptyServerFields,
+        };
+
+        const serverImage = makeImageUrlAbsolute(
+          getProfileImage(serverStudent) ||
+          getProfileImage(localStudent)
+        );
+
+        const finalStudent = {
+          ...mergedStudent,
+          profileImage: serverImage,
+          profile_image: serverImage,
+          profile_image_url: serverImage,
+          profileImageUrl: serverImage,
+          avatar: serverImage,
+          avatar_url: serverImage,
+        };
+
+        setStudent(finalStudent);
+        setForm(getProfileForm(finalStudent));
+        setProfileImage(serverImage);
+
+        saveStudentLocally(finalStudent);
+        notifyStudentProfileUpdated(finalStudent);
+      } catch (error) {
+        console.error("SERVER PROFILE LOAD ERROR:", error);
+      }
+    };
+
+    loadServerProfile();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   /* =========================================================
      STUDENT DETAILS
@@ -384,35 +539,24 @@ export default function StudentProfile() {
 
   const accountStatus = getValue(
     student,
-    [
-      "accountStatus",
-      "account_status",
-      "status",
-    ],
+    ["accountStatus", "account_status", "status"],
     "Active"
   );
 
   const enrollmentStatus = getValue(
     student,
-    [
-      "enrollmentStatus",
-      "enrollment_status",
-    ],
+    ["enrollmentStatus", "enrollment_status"],
     "Verified"
   );
 
   const initials = useMemo(() => {
-    const parts = fullName
-      .split(" ")
-      .filter(Boolean);
+    const parts = fullName.split(" ").filter(Boolean);
 
     if (parts.length === 1) {
       return parts[0].slice(0, 2).toUpperCase();
     }
 
-    return `${parts[0][0]}${
-      parts[parts.length - 1][0]
-    }`.toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }, [fullName]);
 
   /* =========================================================
@@ -426,10 +570,12 @@ export default function StudentProfile() {
       ...previous,
       [name]: value,
     }));
+
+    setSaved(false);
   };
 
   /* =========================================================
-     IMAGE UPLOAD
+     SELECT PROFILE PHOTO
   ========================================================= */
 
   const handleImageSelect = async (event) => {
@@ -456,9 +602,7 @@ export default function StudentProfile() {
       return;
     }
 
-    const MAX_UPLOAD_SIZE = 10 * 1024 * 1024;
-
-    if (file.size > MAX_UPLOAD_SIZE) {
+    if (file.size > 10 * 1024 * 1024) {
       setImageError(
         "Your image is too large. Please choose an image below 10MB."
       );
@@ -473,29 +617,10 @@ export default function StudentProfile() {
       const compressedImage =
         await compressProfileImage(file);
 
-      const updatedStudent = {
-        ...student,
-        profileImage: compressedImage,
-        profile_image: compressedImage,
-        avatar: compressedImage,
-      };
-
-      saveStudentLocally(updatedStudent);
-      notifyStudentProfileUpdated(updatedStudent);
-
-      setStudent(updatedStudent);
       setProfileImage(compressedImage);
-
-      setImageError("");
     } catch (error) {
-      console.error(
-        "Profile image upload error:",
-        error
-      );
-
       setImageError(
-        error?.message ||
-        "Unable to upload your profile picture."
+        error.message || "Unable to process your profile picture."
       );
     } finally {
       setImageUploading(false);
@@ -506,101 +631,207 @@ export default function StudentProfile() {
     }
   };
 
-  /* =========================================================
-     REMOVE PROFILE IMAGE
-  ========================================================= */
-
   const handleRemoveImage = () => {
-    try {
-      const updatedStudent = {
-        ...student,
-        profileImage: "",
-        profile_image: "",
-        avatar: "",
-      };
-
-      saveStudentLocally(updatedStudent);
-      notifyStudentProfileUpdated(updatedStudent);
-
-      setStudent(updatedStudent);
-      setProfileImage("");
-      setImageError("");
-    } catch (error) {
-      setImageError(
-        error?.message ||
-        "Unable to remove your profile picture."
-      );
-    }
+    setProfileImage("");
+    setImageError("");
+    setSaved(false);
   };
 
   /* =========================================================
-     SAVE PROFILE
+     UPLOAD PROFILE PHOTO
   ========================================================= */
 
-  const handleSave = () => {
+  const uploadProfilePhoto = async (imageData) => {
+    const imageFile = await dataUrlToFile(imageData);
+
+    const formData = new FormData();
+
+    formData.append("profileImage", imageFile);
+
+    const data = await profileRequest(
+      "/api/academy/student/profile/photo",
+      {
+        method: "POST",
+        body: formData,
+      }
+    );
+
+    return makeImageUrlAbsolute(
+      data.profile_image_url ||
+      data.profileImageUrl ||
+      data.profileImage ||
+      data.student?.profile_image_url ||
+      ""
+    );
+  };
+
+  const removeProfilePhotoFromServer = async () => {
+    await profileRequest(
+      "/api/academy/student/profile/photo",
+      { method: "DELETE" }
+    );
+
+    return "";
+  };
+
+  /* =========================================================
+     SAVE PROFILE DETAILS AND PHOTO
+  ========================================================= */
+
+  const handleSave = async () => {
+    if (imageUploading || saving) return;
+
+    if (!getStudentToken()) {
+      setImageError(
+        "Your student session has expired. Please log in again."
+      );
+      return;
+    }
+
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      setImageError("Please enter your first name and last name.");
+      return;
+    }
+
+    setSaving(true);
+    setImageError("");
+    setSaved(false);
+
     try {
+      /*
+       * FIRST: Save personal and academic information
+       * to the backend database.
+       *
+       * This requires:
+       * PUT /api/academy/student/profile
+       */
+
+      const profilePayload = {
+        first_name: form.firstName.trim(),
+        last_name: form.lastName.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        date_of_birth: form.dateOfBirth || null,
+        gender: form.gender,
+        address: form.address.trim(),
+        school: form.school.trim(),
+        grade: form.grade.trim(),
+      };
+
+      const profileData = await profileRequest(
+        "/api/academy/student/profile",
+        {
+          method: "PUT",
+          body: JSON.stringify(profilePayload),
+        }
+      );
+
+      const serverStudent =
+        profileData.student ||
+        profileData.profile ||
+        {};
+
+      /*
+       * SECOND: Save photo changes.
+       */
+
+      const originalImage = makeImageUrlAbsolute(
+        getProfileImage(student)
+      );
+
+      let finalImage = originalImage;
+
+      if (profileImage && profileImage !== originalImage) {
+        finalImage = await uploadProfilePhoto(profileImage);
+      } else if (!profileImage && originalImage) {
+        finalImage = await removeProfilePhotoFromServer();
+      }
+
+      /*
+       * THIRD: Merge server response with the form.
+       */
+
       const updatedStudent = {
         ...student,
+        ...serverStudent,
 
-        firstName: form.firstName,
-        first_name: form.firstName,
+        firstName: form.firstName.trim(),
+        first_name: form.firstName.trim(),
 
-        lastName: form.lastName,
-        last_name: form.lastName,
+        lastName: form.lastName.trim(),
+        last_name: form.lastName.trim(),
 
-        email: form.email,
-        phone: form.phone,
+        fullName: `${form.firstName} ${form.lastName}`.trim(),
+        full_name: `${form.firstName} ${form.lastName}`.trim(),
+
+        email: form.email.trim(),
+        phone: form.phone.trim(),
 
         dateOfBirth: form.dateOfBirth,
         date_of_birth: form.dateOfBirth,
 
         gender: form.gender,
-        address: form.address,
 
-        school: form.school,
-        grade: form.grade,
+        address: form.address.trim(),
+        homeAddress: form.address.trim(),
+        home_address: form.address.trim(),
 
-        fullName: `${form.firstName} ${form.lastName}`.trim(),
+        school: form.school.trim(),
+        schoolName: form.school.trim(),
+        school_name: form.school.trim(),
 
-        profileImage,
-        profile_image: profileImage,
-        avatar: profileImage,
+        grade: form.grade.trim(),
+
+        profileImage: finalImage,
+        profile_image: finalImage,
+        profile_image_url: finalImage,
+        profileImageUrl: finalImage,
+        avatar: finalImage,
+        avatar_url: finalImage,
       };
 
       saveStudentLocally(updatedStudent);
       notifyStudentProfileUpdated(updatedStudent);
 
       setStudent(updatedStudent);
+      setForm(getProfileForm(updatedStudent));
+      setProfileImage(finalImage);
+
       setIsEditing(false);
       setSaved(true);
-
-      window.setTimeout(() => {
-        setSaved(false);
-      }, 2500);
+      setImageError("");
     } catch (error) {
-      console.error(
-        "Profile save error:",
-        error
-      );
+      console.error("PROFILE SAVE ERROR:", error);
 
       setImageError(
-        error?.message ||
-        "Unable to save your profile."
+        error.message || "Unable to save your profile."
       );
+    } finally {
+      setSaving(false);
     }
   };
 
   /* =========================================================
-     CANCEL
+     CANCEL EDITING
   ========================================================= */
 
   const handleCancel = () => {
     setForm(getProfileForm(student));
+
+    setProfileImage(
+      makeImageUrlAbsolute(getProfileImage(student))
+    );
+
+    setImageError("");
     setIsEditing(false);
+
+    if (imageInputRef.current) {
+      imageInputRef.current.value = "";
+    }
   };
 
   /* =========================================================
-     REUSABLE STYLES
+     STYLES
   ========================================================= */
 
   const inputClass =
@@ -617,20 +848,19 @@ export default function StudentProfile() {
   ========================================================= */
 
   return (
-    <div className="min-h-full bg-[#F5F7FB] px-4 py-6 text-slate-800 sm:px-6 lg:px-8">
+    <div className="min-h-full bg-[#edf3f9] px-4 py-6 text-slate-800 sm:px-6 lg:px-8">
 
       {/* HEADER */}
 
       <div className="mb-8">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-
           <div>
             <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-blue-600">
               <User size={14} />
               Student Profile
             </div>
 
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">
+            <h1 className="text-3xl font-bold tracking-tight text-[#10294f] md:text-4xl">
               My Profile
             </h1>
 
@@ -643,8 +873,15 @@ export default function StudentProfile() {
           {!isEditing ? (
             <button
               type="button"
-              onClick={() => setIsEditing(true)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-300 hover:bg-blue-50"
+              onClick={() => {
+                setForm(getProfileForm(student));
+                setProfileImage(
+                  makeImageUrlAbsolute(getProfileImage(student))
+                );
+                setImageError("");
+                setIsEditing(true);
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#10294f] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-950/10 transition hover:bg-blue-800"
             >
               <Pencil size={17} />
               Edit Profile
@@ -654,7 +891,8 @@ export default function StudentProfile() {
               <button
                 type="button"
                 onClick={handleCancel}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 shadow-sm transition hover:bg-slate-50"
+                disabled={saving}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
               >
                 <X size={17} />
                 Cancel
@@ -663,10 +901,16 @@ export default function StudentProfile() {
               <button
                 type="button"
                 onClick={handleSave}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700"
+                disabled={imageUploading || saving}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <Save size={17} />
-                Save Changes
+                {saving ? (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                ) : (
+                  <Save size={17} />
+                )}
+
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           )}
@@ -675,93 +919,84 @@ export default function StudentProfile() {
 
       {/* SAVE MESSAGE */}
 
-      {saved && (
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700"
-        >
-          <CheckCircle2 size={18} />
-          Your profile has been updated successfully.
-        </motion.div>
-      )}
-
-      {/* IMAGE ERROR */}
-
-      {imageError && (
-        <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <X size={18} className="mt-0.5 shrink-0" />
-
-          <p className="flex-1">
-            {imageError}
-          </p>
-
-          <button
-            type="button"
-            onClick={() => setImageError("")}
-            className="text-red-500 hover:text-red-700"
-            aria-label="Dismiss image error"
+      <AnimatePresence>
+        {saved && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="mb-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700"
           >
-            <X size={16} />
-          </button>
-        </div>
-      )}
+            <CheckCircle2 size={18} />
+            Your profile has been updated successfully.
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ERROR MESSAGE */}
+
+      <AnimatePresence>
+        {imageError && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            <X size={18} className="mt-0.5 shrink-0" />
+            <p className="flex-1">{imageError}</p>
+
+            <button
+              type="button"
+              onClick={() => setImageError("")}
+              className="text-red-500 hover:text-red-700"
+              aria-label="Dismiss error"
+            >
+              <X size={16} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* PROFILE HERO */}
 
-      <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <section className="mb-6 overflow-hidden rounded-3xl border border-white bg-white shadow-[0_12px_40px_rgba(15,39,75,0.06)]">
         <div className="relative p-6 md:p-8">
-
-          <div className="absolute right-0 top-0 h-48 w-48 rounded-full bg-blue-100/70 blur-3xl" />
+          <div className="absolute -right-10 -top-20 h-64 w-64 rounded-full bg-blue-100/70 blur-3xl" />
+          <div className="absolute bottom-0 left-1/3 h-32 w-32 rounded-full bg-indigo-100/50 blur-3xl" />
 
           <div className="relative flex flex-col gap-6 md:flex-row md:items-center">
 
             {/* PROFILE IMAGE */}
 
             <div className="relative w-fit shrink-0">
-              <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-3xl border-4 border-white bg-blue-50 text-2xl font-bold text-blue-700 shadow-md ring-1 ring-blue-100">
+              <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-[28px] border-4 border-white bg-gradient-to-br from-blue-50 to-indigo-100 text-3xl font-bold text-blue-700 shadow-lg ring-1 ring-blue-100">
                 {profileImage ? (
                   <img
                     src={profileImage}
                     alt={`${fullName} profile`}
                     className="h-full w-full object-cover"
+                    onError={(event) => {
+                      event.currentTarget.style.display = "none";
+                    }}
                   />
                 ) : (
                   initials
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() =>
-                  imageInputRef.current?.click()
-                }
-                disabled={imageUploading}
-                className="absolute -bottom-2 -right-2 flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-blue-600 text-white shadow-md transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                title="Change profile picture"
-                aria-label="Change profile picture"
-              >
-                {imageUploading ? (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                ) : (
+              {isEditing && (
+                <div className="absolute -bottom-2 -right-2 flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-blue-600 text-white shadow-md">
                   <Camera size={17} />
-                )}
-              </button>
-
-              <input
-                ref={imageInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                onChange={handleImageSelect}
-                className="hidden"
-              />
+                </div>
+              )}
             </div>
 
             {/* PROFILE DETAILS */}
 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-2xl font-bold text-slate-900">
+                <h2 className="text-2xl font-bold tracking-tight text-[#10294f]">
                   {fullName}
                 </h2>
 
@@ -777,55 +1012,101 @@ export default function StudentProfile() {
               </p>
 
               <div className="mt-4 flex flex-wrap gap-2">
-                <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+                <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
                   Student
                 </span>
 
-                <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+                <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
                   {reference}
                 </span>
 
-                <span className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs text-blue-700">
+                <span className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700">
                   {enrollmentStatus}
                 </span>
               </div>
 
-              {/* IMAGE CONTROLS */}
+              {/* PHOTO CONTROLS */}
 
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    imageInputRef.current?.click()
-                  }
-                  disabled={imageUploading}
-                  className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
-                >
-                  <ImagePlus size={15} />
-
-                  {imageUploading
-                    ? "Uploading..."
-                    : profileImage
-                      ? "Change Photo"
-                      : "Upload Photo"}
-                </button>
-
-                {profileImage && (
-                  <button
-                    type="button"
-                    onClick={handleRemoveImage}
-                    disabled={imageUploading}
-                    className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+              <AnimatePresence>
+                {isEditing && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0, y: 8 }}
+                    animate={{ opacity: 1, height: "auto", y: 0 }}
+                    exit={{ opacity: 0, height: 0, y: 8 }}
+                    className="mt-5 overflow-hidden"
                   >
-                    <Trash2 size={14} />
-                    Remove Photo
-                  </button>
-                )}
+                    <div className="max-w-xl rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50/90 to-indigo-50/70 p-4">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-blue-600 shadow-sm">
+                          <ImagePlus size={22} />
+                        </div>
 
-                <span className="text-[11px] text-slate-400">
-                  JPG, PNG, WEBP or GIF · Max 10MB
-                </span>
-              </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-bold text-[#10294f]">
+                            Profile Photo
+                          </h3>
+
+                          <p className="mt-1 text-xs leading-5 text-slate-500">
+                            Choose a photo that represents you.
+                            Your image preview will appear here before saving.
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => imageInputRef.current?.click()}
+                            disabled={imageUploading || saving}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
+                          >
+                            {imageUploading ? (
+                              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                            ) : (
+                              <Camera size={15} />
+                            )}
+
+                            {imageUploading
+                              ? "Processing..."
+                              : profileImage
+                                ? "Change Photo"
+                                : "Upload Photo"}
+                          </button>
+
+                          {profileImage && (
+                            <button
+                              type="button"
+                              onClick={handleRemoveImage}
+                              disabled={imageUploading || saving}
+                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <Trash2 size={14} />
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <input
+                        ref={imageInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={handleImageSelect}
+                        className="hidden"
+                      />
+
+                      <div className="mt-3 flex items-center justify-between gap-3 border-t border-blue-100 pt-3">
+                        <span className="text-[11px] text-slate-500">
+                          JPG, PNG, WEBP or GIF
+                        </span>
+
+                        <span className="text-[11px] font-medium text-slate-500">
+                          Maximum size: 10MB
+                        </span>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </div>
@@ -837,17 +1118,15 @@ export default function StudentProfile() {
 
         {/* PERSONAL INFORMATION */}
 
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-
+        <section className="overflow-hidden rounded-2xl border border-white bg-white shadow-[0_8px_30px_rgba(15,39,75,0.04)]">
           <div className="border-b border-slate-100 px-6 py-5">
             <div className="flex items-center gap-3">
-
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                 <User size={19} />
               </div>
 
               <div>
-                <h2 className="font-bold text-slate-900">
+                <h2 className="font-bold text-[#10294f]">
                   Personal Information
                 </h2>
 
@@ -859,7 +1138,6 @@ export default function StudentProfile() {
           </div>
 
           <div className="grid gap-5 p-6 md:grid-cols-2">
-
             <div>
               <label htmlFor="firstName" className={labelClass}>
                 First Name
@@ -1007,10 +1285,7 @@ export default function StudentProfile() {
               ) : (
                 <div className={`${displayClass} flex items-start gap-2 leading-6`}>
                   <MapPin size={15} className="mt-1 shrink-0 text-slate-400" />
-
-                  <span>
-                    {form.address || "No address provided"}
-                  </span>
+                  <span>{form.address || "No address provided"}</span>
                 </div>
               )}
             </div>
@@ -1021,17 +1296,17 @@ export default function StudentProfile() {
 
         <div className="space-y-6">
 
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {/* ACADEMIC DETAILS */}
 
+          <section className="overflow-hidden rounded-2xl border border-white bg-white shadow-[0_8px_30px_rgba(15,39,75,0.04)]">
             <div className="border-b border-slate-100 px-5 py-5">
               <div className="flex items-center gap-3">
-
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
                   <GraduationCap size={19} />
                 </div>
 
                 <div>
-                  <h2 className="font-bold text-slate-900">
+                  <h2 className="font-bold text-[#10294f]">
                     Academic Details
                   </h2>
 
@@ -1043,7 +1318,6 @@ export default function StudentProfile() {
             </div>
 
             <div className="space-y-5 p-5">
-
               <div>
                 <label htmlFor="school" className={labelClass}>
                   School
@@ -1107,17 +1381,17 @@ export default function StudentProfile() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {/* ACCOUNT STATUS */}
 
+          <section className="overflow-hidden rounded-2xl border border-white bg-white shadow-[0_8px_30px_rgba(15,39,75,0.04)]">
             <div className="border-b border-slate-100 px-5 py-5">
               <div className="flex items-center gap-3">
-
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                   <ShieldCheck size={19} />
                 </div>
 
                 <div>
-                  <h2 className="font-bold text-slate-900">
+                  <h2 className="font-bold text-[#10294f]">
                     Account Status
                   </h2>
 
@@ -1129,7 +1403,6 @@ export default function StudentProfile() {
             </div>
 
             <div className="space-y-3 p-5">
-
               <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                 <div>
                   <p className="text-sm font-semibold text-slate-800">
@@ -1178,15 +1451,14 @@ export default function StudentProfile() {
 
       {/* PROFILE INFORMATION NOTICE */}
 
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="mt-6 rounded-2xl border border-white bg-white p-5 shadow-[0_8px_30px_rgba(15,39,75,0.04)]">
         <div className="flex items-start gap-3">
-
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
             <Bell size={17} />
           </div>
 
           <div>
-            <h3 className="text-sm font-bold text-slate-800">
+            <h3 className="text-sm font-bold text-[#10294f]">
               Keep your information up to date
             </h3>
 
@@ -1208,8 +1480,7 @@ export default function StudentProfile() {
 
       <div className="mt-6 flex items-center justify-center gap-2 pb-4 text-xs text-slate-400">
         <ShieldCheck size={13} />
-        Your student profile is connected to your Academy
-        account.
+        Your student profile is connected to your Academy account.
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 
 import Topbar from "../../components/lms/Topbar";
@@ -9,7 +10,55 @@ const LMSPortalContent = () => {
   const [activePage, setActivePage] = useState("dashboard");
 
   return (
-    <div className="min-h-screen w-full overflow-hidden bg-slate-950 text-slate-100">
+    <div
+      className="relative min-h-screen w-full overflow-hidden text-[#172d49]"
+      style={{
+        background:
+          "linear-gradient(135deg, #edf4fb 0%, #e8f0f9 42%, #f3f6fc 100%)",
+      }}
+    >
+      {/* =====================================================
+          AMBIENT BACKGROUND
+      ===================================================== */}
+
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        {/* Blue ambient glow */}
+        <div
+          className="absolute -left-32 -top-40 h-[520px] w-[520px] rounded-full blur-[120px]"
+          style={{ background: "rgba(89, 155, 231, 0.16)" }}
+        />
+
+        {/* Cyan ambient glow */}
+        <div
+          className="absolute -right-40 top-[20%] h-[500px] w-[500px] rounded-full blur-[140px]"
+          style={{ background: "rgba(65, 190, 213, 0.12)" }}
+        />
+
+        {/* Soft lavender glow */}
+        <div
+          className="absolute -bottom-48 left-[35%] h-[520px] w-[520px] rounded-full blur-[150px]"
+          style={{ background: "rgba(139, 155, 230, 0.10)" }}
+        />
+
+        {/* Fine background texture */}
+        <div
+          className="absolute inset-0 opacity-[0.22]"
+          style={{
+            backgroundImage:
+              "radial-gradient(#9aafc8 0.7px, transparent 0.7px)",
+            backgroundSize: "24px 24px",
+          }}
+        />
+
+        {/* Gentle top highlight */}
+        <div
+          className="absolute inset-x-0 top-0 h-40"
+          style={{
+            background:
+              "linear-gradient(to bottom, rgba(255,255,255,0.48), transparent)",
+          }}
+        />
+      </div>
 
       {/* =====================================================
           TOPBAR
@@ -17,15 +66,12 @@ const LMSPortalContent = () => {
 
       <header
         className="
-          sticky
-          top-0
-          z-50
-          h-16
-          w-full
-          border-b
-          border-slate-800/80
-          bg-slate-950/80
-          backdrop-blur-xl
+          sticky top-0 z-50
+          h-16 w-full
+          border-b border-white/80
+          bg-white/85
+          shadow-[0_4px_24px_rgba(31,65,104,0.045)]
+          backdrop-blur-2xl
         "
       >
         <div className="mx-auto flex h-full w-full max-w-[1600px] items-center px-6 lg:px-8">
@@ -40,35 +86,13 @@ const LMSPortalContent = () => {
       ===================================================== */}
 
       <main className="relative min-h-[calc(100vh-4rem)] w-full overflow-y-auto">
-
-        {/* Background glow */}
-
-        <div className="pointer-events-none fixed left-[10%] top-[15%] h-72 w-72 rounded-full bg-blue-500/[0.04] blur-[120px]" />
-
-        <div className="pointer-events-none fixed bottom-[10%] right-[10%] h-80 w-80 rounded-full bg-cyan-500/[0.04] blur-[140px]" />
-
-        {/* Subtle grid */}
-
-        <div
-          className="pointer-events-none fixed inset-0 opacity-[0.02]"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgba(255,255,255,.3) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.3) 1px, transparent 1px)",
-            backgroundSize: "55px 55px",
-          }}
-        />
-
-        <div className="relative z-10 mx-auto w-full max-w-[1600px] px-6 py-8 lg:px-8 lg:py-10">
-
+        <div className="relative z-10 mx-auto w-full max-w-[1600px] px-5 py-7 sm:px-6 lg:px-8 lg:py-9">
           <MainContent
             activePage={activePage}
             setActivePage={setActivePage}
           />
-
         </div>
-
       </main>
-
     </div>
   );
 };

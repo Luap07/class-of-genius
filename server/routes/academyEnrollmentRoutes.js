@@ -1,8 +1,14 @@
+
 import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
 import pool from "../lib/db.js";
+import multer from "multer";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 const router = express.Router();
 
@@ -23,16 +29,11 @@ const firstValue = (...values) => {
     const cleaned = clean(value);
     if (cleaned) return cleaned;
   }
-
   return "";
 };
 
 const parseJsonValue = (value, fallback = []) => {
-  if (
-    value === undefined ||
-    value === null ||
-    value === ""
-  ) {
+  if (value === undefined || value === null || value === "") {
     return fallback;
   }
 
@@ -52,11 +53,9 @@ const uniqueStrings = (values = []) => {
 
   for (const value of values) {
     const cleaned = clean(value);
-
     if (!cleaned) continue;
 
     const key = cleaned.toLowerCase();
-
     if (seen.has(key)) continue;
 
     seen.add(key);
@@ -65,6 +64,74 @@ const uniqueStrings = (values = []) => {
 
   return result;
 };
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const STUDENT_PROFILE_UPLOAD_DIR = path.join(
+  __dirname,
+  "../uploads/student-profiles"
+);
+
+fs.mkdirSync(STUDENT_PROFILE_UPLOAD_DIR, {
+  recursive: true,
+});
+
+/* ============================================================
+   PROFILE PHOTO UPLOAD CONFIGURATION
+============================================================ */
+
+const profileImageStorage = multer.diskStorage({
+  destination: (req, file, callback) => {
+    callback(null, STUDENT_PROFILE_UPLOAD_DIR);
+  },
+
+  filename: (req, file, callback) => {
+    const extensionMap = {
+      "image/jpeg": ".jpg",
+      "image/png": ".png",
+      "image/webp": ".webp",
+    };
+
+    const extension = extensionMap[file.mimetype];
+
+    if (!extension) {
+      return callback(
+        new Error("Only JPG, PNG and WEBP images are allowed.")
+      );
+    }
+
+    callback(
+      null,
+      `student-${crypto.randomUUID()}${extension}`
+    );
+  },
+});
+
+const uploadStudentProfileImage = multer({
+  storage: profileImageStorage,
+
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+    files: 1,
+  },
+
+  fileFilter: (req, file, callback) => {
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+
+    if (!allowedTypes.includes(file.mimetype)) {
+      return callback(
+        new Error("Only JPG, PNG and WEBP images are allowed.")
+      );
+    }
+
+    callback(null, true);
+  },
+});
 
 /* ============================================================
    SUBJECT HELPERS
@@ -109,7 +176,6 @@ const SUBJECT_ALIASES = {
 
 const normalizeSubject = (value) => {
   const subject = clean(value).replace(/\s+/g, " ");
-
   if (!subject) return "";
 
   return (
@@ -160,16 +226,16 @@ const getJwtSecret = () => {
 };
 
 const getBearerToken = (req) => {
-  const authorization = req.headers.authorization;
+  const authorization = req.headers.authorization || "";
 
-  if (
-    authorization &&
-    authorization.startsWith("Bearer ")
-  ) {
+  if (authorization.startsWith("Bearer ")) {
     return clean(authorization.substring(7));
   }
 
-  return clean(req.headers["x-academy-token"]);
+  return firstValue(
+    req.headers["x-academy-token"],
+    req.headers["x-auth-token"]
+  );
 };
 
 /* ============================================================
@@ -237,19 +303,33 @@ const getTableColumns = async (table) => {
 const ensurePasswordColumns = async (table) => {
   if (!table) return;
 
-  await pool.query(
-    `
+  await pool.query(`
     ALTER TABLE ${table}
     ADD COLUMN IF NOT EXISTS password_hash TEXT
-    `
-  );
+  `);
 
-  await pool.query(
-    `
+  await pool.query(`
     ALTER TABLE ${table}
     ADD COLUMN IF NOT EXISTS password_updated_at TIMESTAMP
-    `
-  );
+  `);
+};
+
+/* ============================================================
+   ENSURE STUDENT PROFILE COLUMNS
+============================================================ */
+
+const ensureStudentProfileColumns = async (table) => {
+  if (!table) {
+    throw new Error("Student enrollment table not found.");
+  }
+
+  await pool.query(`
+    ALTER TABLE ${table}
+      ADD COLUMN IF NOT EXISTS address TEXT,
+      ADD COLUMN IF NOT EXISTS school TEXT,
+      ADD COLUMN IF NOT EXISTS profile_image_url TEXT,
+      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()
+  `);
 };
 
 /* ============================================================
@@ -283,9 +363,7 @@ const findStudentEnrollment = async ({
   enrollmentId,
   email,
 }) => {
-  if (!table || !columns?.length) {
-    return null;
-  }
+  if (!table || !columns?.length) return null;
 
   const identifiers = uniqueStrings([
     studentId,
@@ -295,10 +373,7 @@ const findStudentEnrollment = async ({
   const identifierColumns =
     getStudentIdentifierColumns(columns);
 
-  if (
-    identifiers.length &&
-    identifierColumns.length
-  ) {
+  if (identifiers.length && identifierColumns.length) {
     for (const identifier of identifiers) {
       for (const column of identifierColumns) {
         const result = await pool.query(
@@ -326,10 +401,7 @@ const findStudentEnrollment = async ({
 
   const normalizedEmail = clean(email).toLowerCase();
 
-  if (
-    normalizedEmail &&
-    emailColumns.length
-  ) {
+  if (normalizedEmail && emailColumns.length) {
     for (const column of emailColumns) {
       const result = await pool.query(
         `
@@ -354,10 +426,7 @@ const findStudentEnrollment = async ({
    STUDENT SUBJECT EXTRACTION
 ============================================================ */
 
-const getSubjectsFromEnrollment = (
-  student,
-  columns
-) => {
+const getSubjectsFromEnrollment = (student, columns) => {
   const possibleColumns = [
     "subjects",
     "subject",
@@ -457,7 +526,6 @@ const getStudentClass = (student, columns) => {
     if (!columns.includes(column)) continue;
 
     const value = normalizeClass(student[column]);
-
     if (value) return value;
   }
 
@@ -468,10 +536,7 @@ const getStudentClass = (student, columns) => {
    STUDENT SCHOOL LEVEL
 ============================================================ */
 
-const getStudentSchoolLevel = (
-  student,
-  columns
-) => {
+const getStudentSchoolLevel = (student, columns) => {
   const possibleColumns = [
     "school_level",
     "schoolLevel",
@@ -486,7 +551,6 @@ const getStudentSchoolLevel = (
     if (!columns.includes(column)) continue;
 
     const value = clean(student[column]);
-
     if (value) return value;
   }
 
@@ -571,10 +635,7 @@ const getSubjectsFromTutorAssignments = async (
    BUILD STUDENT SUBJECTS
 ============================================================ */
 
-const buildStudentSubjects = (
-  subjects,
-  studentClass
-) => {
+const buildStudentSubjects = (subjects, studentClass) => {
   return uniqueStrings(subjects).map(
     (subject, index) => ({
       id: `student-subject-${index + 1}`,
@@ -625,7 +686,6 @@ const serializeEnrollment = (row) => {
     row.studentEmail
   );
 
-  // Internal identifiers. These are not public references.
   const studentId = firstValue(
     row.student_id,
     row.studentId,
@@ -640,7 +700,6 @@ const serializeEnrollment = (row) => {
     row.id
   );
 
-  // Public reference must never fall back to the database row ID.
   const studentReference = firstValue(
     row.student_reference,
     row.studentReference,
@@ -676,6 +735,26 @@ const serializeEnrollment = (row) => {
     row.programmeLevel
   );
 
+  const address = firstValue(
+    row.address,
+    row.home_address,
+    row.homeAddress
+  );
+
+  const school = firstValue(
+    row.school,
+    row.school_name,
+    row.schoolName
+  );
+
+  const profileImage = firstValue(
+    row.profile_image_url,
+    row.profileImageUrl,
+    row.profileImage,
+    row.avatar_url,
+    row.avatar
+  );
+
   return {
     ...row,
 
@@ -707,6 +786,40 @@ const serializeEnrollment = (row) => {
 
     email,
 
+    phone: firstValue(
+      row.phone,
+      row.phone_number,
+      row.phoneNumber
+    ),
+
+    date_of_birth: firstValue(
+      row.date_of_birth,
+      row.dateOfBirth,
+      row.dob
+    ),
+
+    dateOfBirth: firstValue(
+      row.date_of_birth,
+      row.dateOfBirth,
+      row.dob
+    ),
+
+    gender: clean(row.gender),
+
+    address,
+    home_address: address,
+    homeAddress: address,
+
+    school,
+    school_name: school,
+    schoolName: school,
+
+    profile_image_url: profileImage,
+    profileImageUrl: profileImage,
+    profileImage,
+    avatar: profileImage,
+    avatar_url: profileImage,
+
     grade,
     class: grade,
     className: grade,
@@ -715,6 +828,7 @@ const serializeEnrollment = (row) => {
     school_level: schoolLevel,
   };
 };
+
 /* ============================================================
    RESOLVE AUTHENTICATED STUDENT
 ============================================================ */
@@ -755,34 +869,24 @@ const resolveAuthenticatedStudent = async (req) => {
     req.body?.email
   );
 
-  let student = null;
-  let decoded = null;
-
-  /*
-   * Authenticate using the token first.
-   * Do not allow an arbitrary query parameter to bypass authentication.
-   */
   const token = getBearerToken(req);
 
   if (!token) {
     const error = new Error(
       "Student authentication required."
     );
-
     error.status = 401;
     throw error;
   }
 
+  let decoded;
+
   try {
-    decoded = jwt.verify(
-      token,
-      getJwtSecret()
-    );
+    decoded = jwt.verify(token, getJwtSecret());
   } catch {
     const error = new Error(
       "Invalid or expired student authentication token."
     );
-
     error.status = 401;
     throw error;
   }
@@ -791,15 +895,12 @@ const resolveAuthenticatedStudent = async (req) => {
     decoded?.userType !== "student" &&
     decoded?.user_type !== "student"
   ) {
-    const error = new Error(
-      "Student access required."
-    );
-
+    const error = new Error("Student access required.");
     error.status = 403;
     throw error;
   }
 
-  student = await findStudentEnrollment({
+  const student = await findStudentEnrollment({
     table,
     columns,
 
@@ -817,32 +918,21 @@ const resolveAuthenticatedStudent = async (req) => {
       enrollmentId
     ),
 
-    email: firstValue(
-      decoded.email,
-      email
-    ),
+    email: firstValue(decoded.email, email),
   });
 
   if (!student) {
     const error = new Error(
       "Student enrollment could not be found."
     );
-
     error.status = 404;
     throw error;
   }
 
   const serialized = serializeEnrollment(student);
 
-  const studentClass = getStudentClass(
-    student,
-    columns
-  );
-
-  const schoolLevel = getStudentSchoolLevel(
-    student,
-    columns
-  );
+  const studentClass = getStudentClass(student, columns);
+  const schoolLevel = getStudentSchoolLevel(student, columns);
 
   return {
     table,
@@ -863,10 +953,7 @@ function getStudentSubjectsFromEnrollment(
   student,
   columns = []
 ) {
-  return getSubjectsFromEnrollment(
-    student,
-    columns
-  );
+  return getSubjectsFromEnrollment(student, columns);
 }
 
 /* ============================================================
@@ -878,24 +965,18 @@ const formatStudentResource = (resource) => {
 
   return {
     id: resource.id,
-
     title: clean(resource.title),
-
     description: clean(resource.description),
-
     resource_type: clean(resource.resource_type),
-
     file_url: clean(resource.file_url),
 
     videoUrl: clean(resource.file_url),
     video_url: clean(resource.file_url),
 
     topic_id: resource.topic_id,
-
     topic_title: clean(resource.topic_title),
 
     class_name: normalizeClass(resource.class_name),
-
     class: normalizeClass(resource.class_name),
     grade: normalizeClass(resource.class_name),
     className: normalizeClass(resource.class_name),
@@ -1004,10 +1085,7 @@ router.get(
         data: tutor,
       });
     } catch (error) {
-      console.error(
-        "GET TUTOR PROFILE ERROR:",
-        error
-      );
+      console.error("GET TUTOR PROFILE ERROR:", error);
 
       return res.status(500).json({
         success: false,
@@ -1042,10 +1120,7 @@ router.get(
         columns,
       });
     } catch (error) {
-      console.error(
-        "ENROLLMENT HEALTH ERROR:",
-        error
-      );
+      console.error("ENROLLMENT HEALTH ERROR:", error);
 
       return res.status(500).json({
         success: false,
@@ -1072,19 +1147,15 @@ router.get(
         });
       }
 
-      const result = await pool.query(
-        `
+      const result = await pool.query(`
         SELECT *
         FROM ${table}
         ORDER BY
           created_at DESC NULLS LAST,
           id DESC
-        `
-      );
+      `);
 
-      const data = result.rows.map(
-        serializeEnrollment
-      );
+      const data = result.rows.map(serializeEnrollment);
 
       return res.json({
         success: true,
@@ -1094,10 +1165,7 @@ router.get(
         count: data.length,
       });
     } catch (error) {
-      console.error(
-        "ADMIN ENROLLMENTS ERROR:",
-        error
-      );
+      console.error("ADMIN ENROLLMENTS ERROR:", error);
 
       return res.status(500).json({
         success: false,
@@ -1149,10 +1217,7 @@ router.get(
         enrollment: serializeEnrollment(student),
       });
     } catch (error) {
-      console.error(
-        "SINGLE ENROLLMENT ERROR:",
-        error
-      );
+      console.error("SINGLE ENROLLMENT ERROR:", error);
 
       return res.status(500).json({
         success: false,
@@ -1210,11 +1275,10 @@ router.patch(
       const identifierColumns =
         getStudentIdentifierColumns(columns);
 
-      const identifierColumn =
-        identifierColumns.find(
-          (column) =>
-            clean(student[column]) === clean(req.params.id)
-        ) || identifierColumns[0];
+      const identifierColumn = identifierColumns.find(
+        (column) =>
+          clean(student[column]) === clean(req.params.id)
+      ) || identifierColumns[0];
 
       if (!identifierColumn) {
         return res.status(500).json({
@@ -1223,12 +1287,11 @@ router.patch(
         });
       }
 
-      const statusColumn =
-        columns.includes("enrollment_status")
-          ? "enrollment_status"
-          : columns.includes("status")
-            ? "status"
-            : null;
+      const statusColumn = columns.includes("enrollment_status")
+        ? "enrollment_status"
+        : columns.includes("status")
+          ? "status"
+          : null;
 
       if (!statusColumn) {
         return res.status(500).json({
@@ -1344,10 +1407,7 @@ router.post(
         });
       }
 
-      const passwordHash = await bcrypt.hash(
-        password,
-        12
-      );
+      const passwordHash = await bcrypt.hash(password, 12);
 
       const result = await pool.query(
         `
@@ -1374,10 +1434,7 @@ router.post(
         student: serializeEnrollment(result.rows[0]),
       });
     } catch (error) {
-      console.error(
-        "STUDENT PASSWORD ERROR:",
-        error
-      );
+      console.error("STUDENT PASSWORD ERROR:", error);
 
       return res.status(500).json({
         success: false,
@@ -1440,9 +1497,7 @@ router.post(
         });
       }
 
-      const storedHash = firstValue(
-        student.password_hash
-      );
+      const storedHash = firstValue(student.password_hash);
 
       if (!storedHash) {
         return res.status(401).json({
@@ -1622,16 +1677,12 @@ router.post(
         ),
       };
 
-      console.log(
-        "STUDENT LOGIN SUCCESS:",
-        {
-          email,
-          studentId: studentIdentifier,
-          enrollmentId: enrollmentIdentifier,
-          studentReference:
-            studentReference || "NOT FOUND",
-        }
-      );
+      console.log("STUDENT LOGIN SUCCESS:", {
+        email,
+        studentId: studentIdentifier,
+        enrollmentId: enrollmentIdentifier,
+        studentReference: studentReference || "NOT FOUND",
+      });
 
       return res.json({
         success: true,
@@ -1656,58 +1707,46 @@ router.post(
         },
       });
     } catch (error) {
-      console.error(
-        "STUDENT LOGIN ERROR:",
-        error
-      );
+      console.error("STUDENT LOGIN ERROR:", error);
 
       return res.status(500).json({
         success: false,
         message:
-          error?.message ||
-          "Student login failed.",
+          error?.message || "Student login failed.",
       });
     }
   }
 );
+
 /* ============================================================
    STUDENT SUBJECTS
 ============================================================ */
 
 router.get("/student/subjects", async (req, res) => {
   try {
-    const authResult = await resolveAuthenticatedStudent(req, res);
+    const authResult = await resolveAuthenticatedStudent(req);
 
-    if (!authResult) return;
-
-    const student =
-      authResult.student ||
-      authResult.enrollment ||
-      authResult;
-
-    const columns =
-      authResult.columns ||
-      [];
+    const student = authResult.student;
+    const columns = authResult.columns || [];
 
     const subjects = getStudentSubjectsFromEnrollment(
       student,
       columns
     );
 
-    res.json({
+    return res.json({
       success: true,
       subjects: uniqueStrings(subjects),
     });
   } catch (error) {
     console.error("GET STUDENT SUBJECTS ERROR:", error);
 
-    res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
-      message: "Unable to load student subjects.",
+      message: error.message || "Unable to load student subjects.",
     });
   }
 });
-
 
 /* ============================================================
    STUDENT RESOURCES
@@ -1715,18 +1754,10 @@ router.get("/student/subjects", async (req, res) => {
 
 router.get("/student/resources", async (req, res) => {
   try {
-    const authResult = await resolveAuthenticatedStudent(req, res);
+    const authResult = await resolveAuthenticatedStudent(req);
 
-    if (!authResult) return;
-
-    const student =
-      authResult.student ||
-      authResult.enrollment ||
-      authResult;
-
-    const columns =
-      authResult.columns ||
-      [];
+    const student = authResult.student;
+    const columns = authResult.columns || [];
 
     const studentClass = firstValue(
       student.class_name,
@@ -1742,33 +1773,33 @@ router.get("/student/resources", async (req, res) => {
 
     const result = await pool.query(
       `
-        SELECT
-          r.id,
-          r.title,
-          r.description,
-          r.resource_type,
-          r.file_url,
-          r.topic_id,
-          r.class_name,
-          r.subject,
-          r.created_at,
-          t.title AS topic_title
-        FROM resources r
-        LEFT JOIN course_topics t
-          ON t.id = r.topic_id
-        WHERE
-          (
-            r.class_name IS NULL
-            OR TRIM(r.class_name) = ''
-            OR LOWER(TRIM(r.class_name)) = LOWER(TRIM($1))
-          )
-          AND
-          (
-            r.subject IS NULL
-            OR TRIM(r.subject) = ''
-            OR LOWER(TRIM(r.subject)) = ANY($2::text[])
-          )
-        ORDER BY r.created_at DESC NULLS LAST, r.id DESC
+      SELECT
+        r.id,
+        r.title,
+        r.description,
+        r.resource_type,
+        r.file_url,
+        r.topic_id,
+        r.class_name,
+        r.subject,
+        r.created_at,
+        t.title AS topic_title
+      FROM resources r
+      LEFT JOIN course_topics t
+        ON t.id = r.topic_id
+      WHERE
+        (
+          r.class_name IS NULL
+          OR TRIM(r.class_name) = ''
+          OR LOWER(TRIM(r.class_name)) = LOWER(TRIM($1))
+        )
+        AND
+        (
+          r.subject IS NULL
+          OR TRIM(r.subject) = ''
+          OR LOWER(TRIM(r.subject)) = ANY($2::text[])
+        )
+      ORDER BY r.created_at DESC NULLS LAST, r.id DESC
       `,
       [
         clean(studentClass),
@@ -1778,20 +1809,19 @@ router.get("/student/resources", async (req, res) => {
       ]
     );
 
-    res.json({
+    return res.json({
       success: true,
       resources: result.rows.map(formatStudentResource),
     });
   } catch (error) {
     console.error("GET STUDENT RESOURCES ERROR:", error);
 
-    res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
-      message: "Unable to load student resources.",
+      message: error.message || "Unable to load student resources.",
     });
   }
 });
-
 
 /* ============================================================
    SINGLE STUDENT RESOURCE
@@ -1799,18 +1829,10 @@ router.get("/student/resources", async (req, res) => {
 
 router.get("/student/resources/:id", async (req, res) => {
   try {
-    const authResult = await resolveAuthenticatedStudent(req, res);
+    const authResult = await resolveAuthenticatedStudent(req);
 
-    if (!authResult) return;
-
-    const student =
-      authResult.student ||
-      authResult.enrollment ||
-      authResult;
-
-    const columns =
-      authResult.columns ||
-      [];
+    const student = authResult.student;
+    const columns = authResult.columns || [];
 
     const resourceId = Number(req.params.id);
 
@@ -1835,32 +1857,32 @@ router.get("/student/resources/:id", async (req, res) => {
 
     const result = await pool.query(
       `
-        SELECT
-          r.id,
-          r.title,
-          r.description,
-          r.resource_type,
-          r.file_url,
-          r.topic_id,
-          r.class_name,
-          r.subject,
-          r.created_at,
-          t.title AS topic_title
-        FROM resources r
-        LEFT JOIN course_topics t
-          ON t.id = r.topic_id
-        WHERE r.id = $1
-          AND (
-            r.class_name IS NULL
-            OR TRIM(r.class_name) = ''
-            OR LOWER(TRIM(r.class_name)) = LOWER(TRIM($2))
-          )
-          AND (
-            r.subject IS NULL
-            OR TRIM(r.subject) = ''
-            OR LOWER(TRIM(r.subject)) = ANY($3::text[])
-          )
-        LIMIT 1
+      SELECT
+        r.id,
+        r.title,
+        r.description,
+        r.resource_type,
+        r.file_url,
+        r.topic_id,
+        r.class_name,
+        r.subject,
+        r.created_at,
+        t.title AS topic_title
+      FROM resources r
+      LEFT JOIN course_topics t
+        ON t.id = r.topic_id
+      WHERE r.id = $1
+        AND (
+          r.class_name IS NULL
+          OR TRIM(r.class_name) = ''
+          OR LOWER(TRIM(r.class_name)) = LOWER(TRIM($2))
+        )
+        AND (
+          r.subject IS NULL
+          OR TRIM(r.subject) = ''
+          OR LOWER(TRIM(r.subject)) = ANY($3::text[])
+        )
+      LIMIT 1
       `,
       [
         resourceId,
@@ -1878,73 +1900,584 @@ router.get("/student/resources/:id", async (req, res) => {
       });
     }
 
-    res.json({
+    return res.json({
       success: true,
       resource: formatStudentResource(result.rows[0]),
     });
   } catch (error) {
     console.error("GET SINGLE STUDENT RESOURCE ERROR:", error);
 
-    res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
-      message: "Unable to load this resource.",
+      message: error.message || "Unable to load this resource.",
     });
   }
 });
 
+/* ============================================================
+   STUDENT PROFILE PHOTO HELPERS
+============================================================ */
+
+const getPublicProfileImageUrl = (filename) => {
+  return `/uploads/student-profiles/${filename}`;
+};
+
+const deleteOldStudentProfileImage = (imageUrl) => {
+  const url = clean(imageUrl);
+
+  if (!url.startsWith("/uploads/student-profiles/")) {
+    return;
+  }
+
+  const filename = path.basename(url);
+  const filePath = path.join(
+    STUDENT_PROFILE_UPLOAD_DIR,
+    filename
+  );
+
+  try {
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  } catch (error) {
+    console.error(
+      "OLD STUDENT PROFILE IMAGE DELETE ERROR:",
+      error
+    );
+  }
+};
 
 /* ============================================================
-   STUDENT PROFILE
+   UPLOAD STUDENT PROFILE PHOTO
+   POST /api/academy/student/profile/photo
+============================================================ */
+
+router.post(
+  "/student/profile/photo",
+  (req, res, next) => {
+    uploadStudentProfileImage.single("profileImage")(
+      req,
+      res,
+      (error) => {
+        if (error) {
+          return res.status(400).json({
+            success: false,
+            message:
+              error.message || "Unable to upload profile photo.",
+          });
+        }
+
+        next();
+      }
+    );
+  },
+  async (req, res) => {
+    try {
+      const authResult = await resolveAuthenticatedStudent(req);
+
+      await ensureStudentProfileColumns(authResult.table);
+
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          message: "Please select a profile photo.",
+        });
+      }
+
+      const student = authResult.student;
+
+      if (!student.id) {
+        fs.unlinkSync(req.file.path);
+
+        return res.status(500).json({
+          success: false,
+          message: "Student database ID could not be identified.",
+        });
+      }
+
+      const imageUrl = getPublicProfileImageUrl(
+        req.file.filename
+      );
+
+      const result = await pool.query(
+        `
+        UPDATE ${authResult.table}
+        SET
+          profile_image_url = $1,
+          updated_at = NOW()
+        WHERE id::text = $2
+        RETURNING *
+        `,
+        [imageUrl, clean(student.id)]
+      );
+
+      if (!result.rows.length) {
+        fs.unlinkSync(req.file.path);
+
+        return res.status(404).json({
+          success: false,
+          message: "Student record could not be updated.",
+        });
+      }
+
+      const oldImageUrl = student.profile_image_url;
+
+      if (oldImageUrl && oldImageUrl !== imageUrl) {
+        deleteOldStudentProfileImage(oldImageUrl);
+      }
+
+      const updatedStudent = serializeEnrollment(
+        result.rows[0]
+      );
+
+      return res.json({
+        success: true,
+        message: "Profile photo saved successfully.",
+
+        profile_image_url: imageUrl,
+        profileImageUrl: imageUrl,
+        profileImage: imageUrl,
+        avatar: imageUrl,
+        avatar_url: imageUrl,
+
+        student: updatedStudent,
+        profile: updatedStudent,
+      });
+    } catch (error) {
+      if (req.file?.path && fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+
+      console.error(
+        "STUDENT PROFILE PHOTO UPLOAD ERROR:",
+        error
+      );
+
+      return res.status(error.status || 500).json({
+        success: false,
+        message:
+          error.message || "Unable to save student profile photo.",
+      });
+    }
+  }
+);
+
+/* ============================================================
+   REMOVE STUDENT PROFILE PHOTO
+   DELETE /api/academy/student/profile/photo
+============================================================ */
+
+router.delete(
+  "/student/profile/photo",
+  async (req, res) => {
+    try {
+      const authResult = await resolveAuthenticatedStudent(req);
+
+      await ensureStudentProfileColumns(authResult.table);
+
+      const student = authResult.student;
+
+      const result = await pool.query(
+        `
+        UPDATE ${authResult.table}
+        SET
+          profile_image_url = NULL,
+          updated_at = NOW()
+        WHERE id::text = $1
+        RETURNING id
+        `,
+        [clean(student.id)]
+      );
+
+      if (!result.rows.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Student record could not be found.",
+        });
+      }
+
+      deleteOldStudentProfileImage(
+        student.profile_image_url
+      );
+
+      return res.json({
+        success: true,
+        message: "Profile photo removed successfully.",
+
+        profile_image_url: "",
+        profileImageUrl: "",
+        profileImage: "",
+        avatar: "",
+        avatar_url: "",
+      });
+    } catch (error) {
+      console.error(
+        "STUDENT PROFILE PHOTO REMOVE ERROR:",
+        error
+      );
+
+      return res.status(error.status || 500).json({
+        success: false,
+        message:
+          error.message || "Unable to remove student profile photo.",
+      });
+    }
+  }
+);
+
+/* ============================================================
+   STUDENT PROFILE FORMATTER
+============================================================ */
+
+const serializeStudentProfile = (student, subjects = []) => {
+  const firstName = firstValue(
+    student.first_name,
+    student.firstName
+  );
+
+  const lastName = firstValue(
+    student.last_name,
+    student.lastName
+  );
+
+  const fullName = firstValue(
+    student.full_name,
+    student.fullName,
+    `${firstName} ${lastName}`.trim(),
+    student.name
+  );
+
+  const profileImage = firstValue(
+    student.profile_image_url,
+    student.profileImageUrl,
+    student.profileImage,
+    student.avatar_url,
+    student.avatar
+  );
+
+  const address = firstValue(
+    student.address,
+    student.home_address,
+    student.homeAddress
+  );
+
+  const school = firstValue(
+    student.school,
+    student.school_name,
+    student.schoolName
+  );
+
+  const grade = firstValue(
+    student.grade,
+    student.class,
+    student.current_class,
+    student.currentClass
+  );
+
+  const phone = firstValue(
+    student.phone,
+    student.phone_number,
+    student.phoneNumber
+  );
+
+  const dateOfBirth = firstValue(
+    student.date_of_birth,
+    student.dateOfBirth,
+    student.dob
+  );
+
+  return {
+    ...student,
+
+    first_name: firstName,
+    firstName,
+
+    last_name: lastName,
+    lastName,
+
+    full_name: fullName,
+    fullName,
+    name: fullName,
+
+    email: firstValue(
+      student.email,
+      student.student_email,
+      student.studentEmail
+    ),
+
+    phone,
+    phone_number: phone,
+    phoneNumber: phone,
+
+    date_of_birth: dateOfBirth,
+    dateOfBirth,
+    dob: dateOfBirth,
+
+    gender: clean(student.gender),
+
+    address,
+    home_address: address,
+    homeAddress: address,
+
+    school,
+    school_name: school,
+    schoolName: school,
+
+    grade,
+    class: grade,
+    className: grade,
+
+    profile_image_url: profileImage,
+    profileImageUrl: profileImage,
+    profileImage,
+    avatar: profileImage,
+    avatar_url: profileImage,
+
+    subjects: uniqueStrings(subjects),
+  };
+};
+
+/* ============================================================
+   GET STUDENT PROFILE
+   GET /api/academy/student/profile
 ============================================================ */
 
 router.get("/student/profile", async (req, res) => {
   try {
-    const authResult = await resolveAuthenticatedStudent(req, res);
+    const authResult = await resolveAuthenticatedStudent(req);
 
-    if (!authResult) return;
+    await ensureStudentProfileColumns(authResult.table);
 
-    const student =
-      authResult.student ||
-      authResult.enrollment ||
-      authResult;
+    const columns = await getTableColumns(authResult.table);
 
-    const columns =
-      authResult.columns ||
-      [];
+    const result = await pool.query(
+      `
+      SELECT *
+      FROM ${authResult.table}
+      WHERE id::text = $1
+      LIMIT 1
+      `,
+      [clean(authResult.student.id)]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Student profile not found.",
+      });
+    }
+
+    const student = result.rows[0];
 
     const subjects = getStudentSubjectsFromEnrollment(
       student,
       columns
     );
 
-    res.json({
+    const profile = serializeStudentProfile(
+      student,
+      subjects
+    );
+
+    return res.json({
       success: true,
-      student: {
-        ...student,
-        subjects: uniqueStrings(subjects),
-        studentReference: firstValue(
-          student.student_reference,
-          student.studentReference,
-          student.reference,
-          student.enrollment_reference,
-          student.enrollmentReference
-        ),
-      },
+      student: profile,
+      profile,
+      data: profile,
     });
   } catch (error) {
     console.error("GET STUDENT PROFILE ERROR:", error);
 
-    res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
-      message: "Unable to load student profile.",
+      message:
+        error.message || "Unable to load student profile.",
     });
   }
 });
 
-
 /* ============================================================
-   FINAL ROUTER EXPORTS
+   UPDATE STUDENT PROFILE
+   PUT /api/academy/student/profile
 ============================================================ */
+
+router.put("/student/profile", async (req, res) => {
+  try {
+    const authResult = await resolveAuthenticatedStudent(req);
+
+    await ensureStudentProfileColumns(authResult.table);
+
+    const columns = await getTableColumns(authResult.table);
+    const student = authResult.student;
+
+    /*
+     * Only update fields that actually exist in the table.
+     * Address and school are created above if they are missing.
+     */
+
+    const fieldMap = [
+      {
+        column: "first_name",
+        values: ["first_name", "firstName"],
+      },
+      {
+        column: "last_name",
+        values: ["last_name", "lastName"],
+      },
+      {
+        column: "phone",
+        values: ["phone", "phone_number", "phoneNumber"],
+      },
+      {
+        column: "date_of_birth",
+        values: ["date_of_birth", "dateOfBirth", "dob"],
+      },
+      {
+        column: "gender",
+        values: ["gender"],
+      },
+      {
+        column: "address",
+        values: ["address", "home_address", "homeAddress"],
+      },
+      {
+        column: "school",
+        values: ["school", "school_name", "schoolName"],
+      },
+      {
+        column: "grade",
+        values: ["grade", "class", "className"],
+      },
+    ];
+
+    const updates = [];
+
+    for (const field of fieldMap) {
+      /*
+       * Find the first supported database column.
+       * For fields with aliases, use the column already present.
+       */
+      const candidateColumns = {
+        first_name: ["first_name", "firstName"],
+        last_name: ["last_name", "lastName"],
+        phone: ["phone", "phone_number", "phoneNumber"],
+        date_of_birth: [
+          "date_of_birth",
+          "dateOfBirth",
+          "dob",
+        ],
+        gender: ["gender"],
+        address: ["address", "home_address", "homeAddress"],
+        school: ["school", "school_name", "schoolName"],
+        grade: ["grade", "class", "className"],
+      }[field.column];
+
+      const databaseColumn = candidateColumns.find(
+        (column) => columns.includes(column)
+      );
+
+      if (!databaseColumn) continue;
+
+      const supplied = field.values.some((key) =>
+        Object.prototype.hasOwnProperty.call(req.body, key)
+      );
+
+      if (!supplied) continue;
+
+      let value;
+
+      for (const key of field.values) {
+        if (
+          Object.prototype.hasOwnProperty.call(req.body, key)
+        ) {
+          value = req.body[key];
+          break;
+        }
+      }
+
+      /*
+       * An empty string is allowed. This lets students clear
+       * a field they previously saved.
+       */
+      updates.push({
+        column: databaseColumn,
+        value:
+          value === undefined || value === null
+            ? ""
+            : String(value).trim(),
+      });
+    }
+
+    if (!updates.length) {
+      return res.status(400).json({
+        success: false,
+        message: "No valid profile fields were provided.",
+      });
+    }
+
+    const values = [];
+    const assignments = [];
+
+    updates.forEach((item, index) => {
+      values.push(item.value);
+      assignments.push(
+        `"${item.column}" = $${index + 1}`
+      );
+    });
+
+    if (columns.includes("updated_at")) {
+      assignments.push("updated_at = NOW()");
+    }
+
+    values.push(clean(student.id));
+
+    const result = await pool.query(
+      `
+      UPDATE ${authResult.table}
+      SET ${assignments.join(", ")}
+      WHERE id::text = $${values.length}
+      RETURNING *
+      `,
+      values
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Student profile could not be updated.",
+      });
+    }
+
+    const updatedStudent = result.rows[0];
+
+    const subjects = getStudentSubjectsFromEnrollment(
+      updatedStudent,
+      columns
+    );
+
+    const profile = serializeStudentProfile(
+      updatedStudent,
+      subjects
+    );
+
+    return res.json({
+      success: true,
+      message: "Student profile updated successfully.",
+      student: profile,
+      profile,
+      data: profile,
+    });
+  } catch (error) {
+    console.error("UPDATE STUDENT PROFILE ERROR:", error);
+
+    return res.status(error.status || 500).json({
+      success: false,
+      message:
+        error.message || "Unable to update student profile.",
+    });
+  }
+});
+
 /* ============================================================
    FINAL ROUTER EXPORTS
 ============================================================ */

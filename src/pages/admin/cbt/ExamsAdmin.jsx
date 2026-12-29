@@ -30,7 +30,6 @@ import {
   AlertCircle,
   Pencil,
   Trash2,
-  Eye,
   ClipboardList,
 } from "lucide-react";
 
@@ -123,8 +122,8 @@ const requestJson = async (url, options = {}) => {
   let data = {};
 
   try {
-    const text = await response.text();
-    data = text ? JSON.parse(text) : {};
+    const responseText = await response.text();
+    data = responseText ? JSON.parse(responseText) : {};
   } catch {
     throw new Error(
       `The server returned an invalid response (${response.status}).`
@@ -376,10 +375,10 @@ const getSubjectStatus = (count) => {
     return {
       label: "Ready",
       icon: CheckCircle2,
-      color: "text-emerald-400",
+      color: "text-emerald-600",
       badge:
-        "border-emerald-400/20 bg-emerald-400/10 text-emerald-400",
-      bar: "bg-emerald-400",
+        "border-emerald-200 bg-emerald-50 text-emerald-700",
+      bar: "bg-emerald-500",
     };
   }
 
@@ -387,20 +386,20 @@ const getSubjectStatus = (count) => {
     return {
       label: `${count}/${REQUIRED_QUESTIONS}`,
       icon: Clock3,
-      color: "text-yellow-400",
+      color: "text-amber-600",
       badge:
-        "border-yellow-400/20 bg-yellow-400/10 text-yellow-400",
-      bar: "bg-yellow-400",
+        "border-amber-200 bg-amber-50 text-amber-700",
+      bar: "bg-amber-500",
     };
   }
 
   return {
     label: "No questions",
     icon: XCircle,
-    color: "text-red-400",
+    color: "text-red-600",
     badge:
-      "border-red-400/20 bg-red-400/10 text-red-400",
-    bar: "bg-red-400",
+      "border-red-200 bg-red-50 text-red-600",
+    bar: "bg-red-500",
   };
 };
 
@@ -431,7 +430,6 @@ const fetchSchoolExamData = async () => {
             examQuestions = detailedExam.questions;
           }
         } catch (error) {
-          // The exam list can still be displayed if detail loading fails.
           console.warn(
             `Could not load questions for exam ${exam.id}:`,
             error.message
@@ -516,9 +514,7 @@ const ExamsAdmin = () => {
     return () => clearInterval(interval);
   }, []);
 
-  /* =======================================================
-     LOAD EXAMS AND QUESTIONS
-  ======================================================= */
+  /* LOAD EXAMS AND QUESTIONS */
 
   const fetchQuestions = useCallback(async (refresh = false) => {
     try {
@@ -554,9 +550,7 @@ const ExamsAdmin = () => {
     fetchQuestions();
   }, [fetchQuestions]);
 
-  /* =======================================================
-     LOAD GENERAL SCHOOL SCHEDULE
-  ======================================================= */
+  /* LOAD GENERAL SCHOOL SCHEDULE */
 
   const fetchSchedule = useCallback(async () => {
     setScheduleLoading(true);
@@ -607,9 +601,7 @@ const ExamsAdmin = () => {
     ]);
   };
 
-  /* =======================================================
-     SAVE GENERAL SCHOOL SCHEDULE
-  ======================================================= */
+  /* SAVE GENERAL SCHOOL SCHEDULE */
 
   const saveSchedule = async (event) => {
     event.preventDefault();
@@ -634,7 +626,10 @@ const ExamsAdmin = () => {
       return;
     }
 
-    if (new Date(endISO).getTime() <= new Date(startISO).getTime()) {
+    if (
+      new Date(endISO).getTime() <=
+      new Date(startISO).getTime()
+    ) {
       setScheduleError(
         "The examination closing date and time must be after the start date and time."
       );
@@ -728,13 +723,13 @@ const ExamsAdmin = () => {
     }
   };
 
-  /* =======================================================
-     EDIT EXAM
-  ======================================================= */
+  /* EDIT EXAM */
 
   const editExam = (exam) => {
     if (!exam?.id) {
-      setExamActionError("This examination does not have a valid ID.");
+      setExamActionError(
+        "This examination does not have a valid ID."
+      );
       return;
     }
 
@@ -749,13 +744,13 @@ const ExamsAdmin = () => {
     );
   };
 
-  /* =======================================================
-     DELETE EXAM
-  ======================================================= */
+  /* DELETE EXAM */
 
   const deleteExam = async (exam) => {
     if (!exam?.id) {
-      setExamActionError("This examination does not have a valid ID.");
+      setExamActionError(
+        "This examination does not have a valid ID."
+      );
       return;
     }
 
@@ -795,7 +790,6 @@ const ExamsAdmin = () => {
         `${exam.subject || "The examination"} for ${exam.class_name || "the selected class"} was deleted.`
       );
 
-      // Reload from the database to keep the display accurate.
       await fetchQuestions(true);
     } catch (error) {
       console.error("Exam deletion failed:", error);
@@ -809,9 +803,7 @@ const ExamsAdmin = () => {
     }
   };
 
-  /* =======================================================
-     GENERAL SCHEDULE COUNTDOWN
-  ======================================================= */
+  /* GENERAL SCHEDULE COUNTDOWN */
 
   const generalSchedule = useMemo(
     () => getScheduleState(schedule, now),
@@ -826,25 +818,19 @@ const ExamsAdmin = () => {
     [generalSchedule.remaining]
   );
 
-  /* =======================================================
-     EXAM STATISTICS
-  ======================================================= */
+  /* EXAM STATISTICS */
 
-  const examStatistics = useMemo(() => {
-    return {
-      total: exams.length,
-      published: exams.filter(
-        (exam) => normalize(exam.status) === "published"
-      ).length,
-      drafts: exams.filter(
-        (exam) => normalize(exam.status) !== "published"
-      ).length,
-    };
-  }, [exams]);
+  const examStatistics = useMemo(() => ({
+    total: exams.length,
+    published: exams.filter(
+      (exam) => normalize(exam.status) === "published"
+    ).length,
+    drafts: exams.filter(
+      (exam) => normalize(exam.status) !== "published"
+    ).length,
+  }), [exams]);
 
-  /* =======================================================
-     GROUP QUESTIONS BY CLASS AND SUBJECT
-  ======================================================= */
+  /* GROUP QUESTIONS BY CLASS AND SUBJECT */
 
   const schoolData = useMemo(() => {
     const classes = SCHOOL_CLASSES.map((className) => ({
@@ -908,9 +894,7 @@ const ExamsAdmin = () => {
     });
   }, [questions]);
 
-  /* =======================================================
-     QUESTION STATISTICS
-  ======================================================= */
+  /* QUESTION STATISTICS */
 
   const statistics = useMemo(() => {
     const subjects = new Set();
@@ -950,9 +934,7 @@ const ExamsAdmin = () => {
     };
   }, [questions, schoolData]);
 
-  /* =======================================================
-     SEARCH AND FILTER
-  ======================================================= */
+  /* SEARCH AND FILTER */
 
   const filteredClasses = useMemo(() => {
     const term = normalize(search);
@@ -983,9 +965,7 @@ const ExamsAdmin = () => {
     );
   };
 
-  /* =======================================================
-     QUESTION UPLOAD NAVIGATION
-  ======================================================= */
+  /* QUESTION UPLOAD NAVIGATION */
 
   const openQuestionUploader = (className, subjectName) => {
     const params = new URLSearchParams({
@@ -1010,27 +990,174 @@ const ExamsAdmin = () => {
     );
   };
 
-  /* =======================================================
+  /* =========================================================
      RENDER
-  ======================================================= */
+  ========================================================= */
 
   return (
-    <div className="min-h-full space-y-6 text-white">
+    <div className="exams-admin min-h-full space-y-6 bg-[#edf3f9] p-4 text-[#172b4d] sm:p-6">
+
+      {/* PAGE THEME */}
+
+      <style>{`
+        .exams-admin {
+          color: #172b4d;
+        }
+
+        .exams-admin h1,
+        .exams-admin h2,
+        .exams-admin h3,
+        .exams-admin h4,
+        .exams-admin h5,
+        .exams-admin strong {
+          color: #172b4d;
+        }
+
+        .exams-admin p {
+          color: #64748b;
+        }
+
+        .exams-admin .text-white {
+          color: #172b4d !important;
+        }
+
+        .exams-admin .text-slate-300 {
+          color: #475569 !important;
+        }
+
+        .exams-admin .text-slate-400 {
+          color: #64748b !important;
+        }
+
+        .exams-admin .text-slate-500 {
+          color: #718096 !important;
+        }
+
+        .exams-admin .text-slate-600 {
+          color: #94a3b8 !important;
+        }
+
+        .exams-admin .border-white\\/10,
+        .exams-admin .border-white\\/\\[0\\.07\\],
+        .exams-admin .border-white\\/\\[0\\.08\\],
+        .exams-admin .border-white\\/\\[0\\.06\\] {
+          border-color: #dce5f0 !important;
+        }
+
+        .exams-admin .bg-white\\/\\[0\\.025\\],
+        .exams-admin .bg-white\\/\\[0\\.035\\],
+        .exams-admin .bg-white\\/\\[0\\.04\\],
+        .exams-admin .bg-white\\/\\[0\\.02\\] {
+          background-color: #ffffff !important;
+        }
+
+        .exams-admin .bg-black\\/10,
+        .exams-admin .bg-black\\/20 {
+          background-color: #f5f8fc !important;
+        }
+
+        .exams-admin .bg-\\[\\#071426\\] {
+          background-color: #ffffff !important;
+        }
+
+        .exams-admin .bg-\\[\\#0b1020\\] {
+          background-color: #f5f8fc !important;
+        }
+
+        .exams-admin input,
+        .exams-admin select {
+          background-color: #f5f8fc !important;
+          color: #172b4d !important;
+          border-color: #dce5f0 !important;
+        }
+
+        .exams-admin input::placeholder {
+          color: #94a3b8 !important;
+        }
+
+        .exams-admin option {
+          background-color: #ffffff;
+          color: #172b4d;
+        }
+
+        .exams-admin input:focus,
+        .exams-admin select:focus {
+          border-color: #60a5fa !important;
+          box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.10);
+          outline: none;
+        }
+
+        .exams-admin button {
+          transition: all 0.2s ease;
+        }
+
+        .exams-admin .exam-panel {
+          background: #ffffff;
+          border: 1px solid #dce5f0;
+          box-shadow: 0 4px 16px rgba(30, 64, 175, 0.035);
+        }
+
+        .exams-admin .exam-inner-card {
+          background: #f8fafd;
+          border: 1px solid #e2eaf3;
+        }
+
+        .exams-admin .exam-soft-card {
+          background: #f5f8fc;
+          border: 1px solid #e2eaf3;
+        }
+
+        .exams-admin .exam-hover:hover {
+          border-color: #93c5fd !important;
+          box-shadow: 0 5px 16px rgba(59, 130, 246, 0.07);
+        }
+
+        .exams-admin .exam-blue-button {
+          background: #2563eb;
+          color: #ffffff !important;
+        }
+
+        .exams-admin .exam-blue-button:hover {
+          background: #1d4ed8;
+        }
+
+        .exams-admin .exam-blue-button span,
+        .exams-admin .exam-blue-button svg {
+          color: #ffffff !important;
+        }
+
+        .exams-admin .exam-blue-text {
+          color: #2563eb !important;
+        }
+
+        .exams-admin .exam-scroll {
+          scrollbar-width: thin;
+          scrollbar-color: #cbd5e1 transparent;
+        }
+
+        .exams-admin [type="datetime-local"] {
+          color-scheme: light !important;
+        }
+
+        .exams-admin .exam-muted {
+          color: #718096 !important;
+        }
+      `}</style>
 
       {/* HEADER */}
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-400/20 bg-blue-500/10 text-blue-400">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-600">
             <GraduationCap size={25} />
           </div>
 
           <div>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-[#172b4d] sm:text-3xl">
               School Examination
             </h1>
 
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-slate-500">
               Manage examinations, schedules and questions by class and subject.
             </p>
           </div>
@@ -1040,7 +1167,7 @@ const ExamsAdmin = () => {
           type="button"
           onClick={handleRefresh}
           disabled={refreshing || scheduleLoading}
-          className="flex h-10 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 text-sm text-slate-300 transition hover:border-blue-400/20 hover:bg-blue-500/10 hover:text-white disabled:opacity-50"
+          className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#dce5f0] bg-white px-4 text-sm font-semibold text-[#475569] shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
         >
           <RefreshCw
             size={16}
@@ -1056,61 +1183,61 @@ const ExamsAdmin = () => {
 
       {/* EXAMINATION IDENTITY */}
 
-      <div className="rounded-2xl border border-blue-400/15 bg-gradient-to-br from-blue-500/[0.08] to-cyan-500/[0.025] p-5">
+      <div className="overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-white via-blue-50/70 to-cyan-50/60 p-5 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1 text-xs font-semibold text-blue-300">
-              <span className="h-2 w-2 rounded-full bg-blue-400" />
+            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+              <span className="h-2 w-2 rounded-full bg-blue-500" />
               Internal Examination
             </div>
 
-            <h2 className="text-xl font-bold text-white">
+            <h2 className="text-xl font-bold text-[#172b4d]">
               {SCHOOL_EXAM}
             </h2>
 
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
               Upload and manage examination questions prepared by your school.
               Every examination belongs to a specific class and subject.
               External examination question banks are managed separately.
             </p>
           </div>
 
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.04] text-blue-300">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-blue-100 bg-white text-blue-600 shadow-sm">
             <BookOpen size={30} />
           </div>
         </div>
       </div>
 
-      {/* SAVED EXAMINATIONS MANAGEMENT */}
+      {/* SAVED EXAMINATIONS */}
 
-      <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#071426]">
-        <div className="flex flex-col gap-3 border-b border-white/[0.07] p-5 sm:flex-row sm:items-center sm:justify-between">
+      <section className="exam-panel overflow-hidden rounded-2xl">
+        <div className="flex flex-col gap-3 border-b border-[#e5ebf3] p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-purple-400/20 bg-purple-500/10 text-purple-300">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-purple-100 bg-purple-50 text-purple-600">
               <ClipboardList size={21} />
             </div>
 
             <div>
-              <h2 className="font-bold text-white">
+              <h2 className="font-bold text-[#172b4d]">
                 Manage Saved Examinations
               </h2>
 
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-500">
                 Edit, review or delete examinations already saved in your database.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
-            <span className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-slate-300">
+            <span className="rounded-lg border border-[#dce5f0] bg-[#f5f8fc] px-3 py-2 text-slate-600">
               {examStatistics.total} Total
             </span>
 
-            <span className="rounded-lg border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-emerald-300">
+            <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-700">
               {examStatistics.published} Published
             </span>
 
-            <span className="rounded-lg border border-yellow-400/20 bg-yellow-400/10 px-3 py-2 text-yellow-300">
+            <span className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-700">
               {examStatistics.drafts} Drafts
             </span>
           </div>
@@ -1118,14 +1245,14 @@ const ExamsAdmin = () => {
 
         <div className="space-y-4 p-5">
           {examActionError && (
-            <div className="flex items-start gap-2 rounded-xl border border-red-400/20 bg-red-400/[0.06] p-3 text-sm text-red-300">
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               <AlertCircle size={17} className="mt-0.5 shrink-0" />
               {examActionError}
             </div>
           )}
 
           {examActionMessage && (
-            <div className="flex items-start gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] p-3 text-sm text-emerald-300">
+            <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
               <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
               {examActionMessage}
             </div>
@@ -1136,13 +1263,13 @@ const ExamsAdmin = () => {
               Loading saved examinations...
             </div>
           ) : exams.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-5 py-10 text-center">
+            <div className="rounded-xl border border-dashed border-[#dce5f0] bg-[#f8fafd] px-5 py-10 text-center">
               <FileText
                 size={28}
-                className="mx-auto text-slate-600"
+                className="mx-auto text-slate-400"
               />
 
-              <p className="mt-3 font-semibold text-white">
+              <p className="mt-3 font-semibold text-[#172b4d]">
                 No saved examinations yet
               </p>
 
@@ -1167,31 +1294,31 @@ const ExamsAdmin = () => {
                 return (
                   <div
                     key={exam.id}
-                    className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4 transition hover:border-blue-400/20"
+                    className="exam-inner-card exam-hover rounded-xl p-4 transition"
                   >
                     <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-bold text-white">
+                          <h3 className="font-bold text-[#172b4d]">
                             {exam.title || SCHOOL_EXAM}
                           </h3>
 
                           <span
                             className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
                               isPublished
-                                ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
-                                : "border-yellow-400/20 bg-yellow-400/10 text-yellow-300"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border-amber-200 bg-amber-50 text-amber-700"
                             }`}
                           >
                             {exam.status || "draft"}
                           </span>
 
-                          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] text-slate-400">
+                          <span className="rounded-full border border-[#dce5f0] bg-white px-2.5 py-1 text-[10px] text-slate-500">
                             ID: {exam.id}
                           </span>
                         </div>
 
-                        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400">
+                        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-600">
                           <span className="inline-flex items-center gap-1.5">
                             <GraduationCap size={14} />
                             {exam.class_name || exam.className || "Class not set"}
@@ -1214,24 +1341,24 @@ const ExamsAdmin = () => {
                         </div>
 
                         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                          <div className="rounded-lg border border-white/[0.06] bg-black/10 px-3 py-2">
+                          <div className="exam-soft-card rounded-lg px-3 py-2">
                             <p className="text-[10px] uppercase tracking-wide text-slate-500">
                               Starts
                             </p>
 
-                            <p className="mt-1 text-xs text-slate-300">
+                            <p className="mt-1 text-xs text-slate-700">
                               {formatScheduleDate(
                                 exam.scheduled_start_at
                               )}
                             </p>
                           </div>
 
-                          <div className="rounded-lg border border-white/[0.06] bg-black/10 px-3 py-2">
+                          <div className="exam-soft-card rounded-lg px-3 py-2">
                             <p className="text-[10px] uppercase tracking-wide text-slate-500">
                               Ends
                             </p>
 
-                            <p className="mt-1 text-xs text-slate-300">
+                            <p className="mt-1 text-xs text-slate-700">
                               {formatScheduleDate(
                                 exam.scheduled_end_at
                               )}
@@ -1244,7 +1371,7 @@ const ExamsAdmin = () => {
                         <button
                           type="button"
                           onClick={() => editExam(exam)}
-                          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-blue-400/20 bg-blue-500/10 px-4 text-xs font-semibold text-blue-300 transition hover:bg-blue-500/20 hover:text-white"
+                          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                         >
                           <Pencil size={15} />
                           Edit Exam
@@ -1254,7 +1381,7 @@ const ExamsAdmin = () => {
                           type="button"
                           onClick={() => deleteExam(exam)}
                           disabled={isDeleting}
-                          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-red-400/20 bg-red-500/[0.07] px-4 text-xs font-semibold text-red-300 transition hover:bg-red-500/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {isDeleting ? (
                             <RefreshCw
@@ -1279,25 +1406,25 @@ const ExamsAdmin = () => {
 
       {/* GENERAL SCHOOL EXAMINATION SCHEDULE */}
 
-      <section className="overflow-hidden rounded-2xl border border-blue-400/20 bg-[#071426]">
-        <div className="flex flex-col gap-3 border-b border-white/[0.07] p-5 sm:flex-row sm:items-center sm:justify-between">
+      <section className="exam-panel overflow-hidden rounded-2xl">
+        <div className="flex flex-col gap-3 border-b border-[#e5ebf3] p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-400/20 bg-blue-500/10 text-blue-400">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
               <CalendarClock size={22} />
             </div>
 
             <div>
-              <h2 className="font-bold text-white">
+              <h2 className="font-bold text-[#172b4d]">
                 Set General School Examination Schedule
               </h2>
 
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-500">
                 Set the official opening and closing dates for the school's examination period.
               </p>
             </div>
           </div>
 
-          <span className="w-fit rounded-lg border border-blue-400/20 bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-300">
+          <span className="w-fit rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
             Africa/Lagos · WAT
           </span>
         </div>
@@ -1305,9 +1432,9 @@ const ExamsAdmin = () => {
         <div className="space-y-5 p-5 sm:p-6">
           <form onSubmit={saveSchedule}>
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
-                <label className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-                  <CalendarClock size={17} className="text-blue-400" />
+              <div className="exam-inner-card rounded-xl p-4">
+                <label className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#172b4d]">
+                  <CalendarClock size={17} className="text-blue-600" />
                   Examination Start Date and Time
                 </label>
 
@@ -1324,7 +1451,7 @@ const ExamsAdmin = () => {
                   }}
                   disabled={scheduleLoading || scheduleSaving}
                   required
-                  className="h-12 w-full rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none focus:border-blue-400/50 disabled:opacity-50 [color-scheme:dark]"
+                  className="h-12 w-full rounded-xl border border-[#dce5f0] bg-[#f5f8fc] px-3 text-sm text-[#172b4d] outline-none focus:border-blue-400 disabled:opacity-50 [color-scheme:light]"
                 />
 
                 <p className="mt-2 text-xs text-slate-500">
@@ -1332,9 +1459,9 @@ const ExamsAdmin = () => {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
-                <label className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-                  <CalendarCheck size={17} className="text-emerald-400" />
+              <div className="exam-inner-card rounded-xl p-4">
+                <label className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#172b4d]">
+                  <CalendarCheck size={17} className="text-emerald-600" />
                   Examination Closing Date and Time
                 </label>
 
@@ -1351,7 +1478,7 @@ const ExamsAdmin = () => {
                   }}
                   disabled={scheduleLoading || scheduleSaving}
                   required
-                  className="h-12 w-full rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none focus:border-emerald-400/50 disabled:opacity-50 [color-scheme:dark]"
+                  className="h-12 w-full rounded-xl border border-[#dce5f0] bg-[#f5f8fc] px-3 text-sm text-[#172b4d] outline-none focus:border-emerald-400 disabled:opacity-50 [color-scheme:light]"
                 />
 
                 <p className="mt-2 text-xs text-slate-500">
@@ -1361,14 +1488,14 @@ const ExamsAdmin = () => {
             </div>
 
             {scheduleError && (
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-400/20 bg-red-400/[0.06] p-3 text-sm text-red-300">
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                 <AlertCircle size={17} className="mt-0.5 shrink-0" />
                 <span>{scheduleError}</span>
               </div>
             )}
 
             {scheduleMessage && (
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] p-3 text-sm text-emerald-300">
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
                 <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
                 <span>{scheduleMessage}</span>
               </div>
@@ -1388,7 +1515,7 @@ const ExamsAdmin = () => {
                     scheduleLoading ||
                     (!schedule.start_at && !schedule.end_at)
                   }
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-red-400/20 bg-red-400/[0.06] px-4 text-sm font-semibold text-red-300 transition hover:bg-red-400/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <XCircle size={16} />
                   Clear Schedule
@@ -1397,7 +1524,7 @@ const ExamsAdmin = () => {
                 <button
                   type="submit"
                   disabled={scheduleSaving || scheduleLoading}
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {scheduleSaving ? (
                     <RefreshCw size={16} className="animate-spin" />
@@ -1413,34 +1540,36 @@ const ExamsAdmin = () => {
             </div>
           </form>
 
-          <div className="border-t border-white/[0.07] pt-5">
+          {/* COUNTDOWN */}
+
+          <div className="border-t border-[#e5ebf3] pt-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-bold text-white">
+                <h3 className="font-bold text-[#172b4d]">
                   General Examination Countdown
                 </h3>
 
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-slate-500">
                   This countdown updates automatically every second.
                 </p>
               </div>
 
               {generalSchedule.type === "upcoming" && (
-                <span className="inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-300">
+                <span className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
                   <Clock3 size={14} />
                   Upcoming
                 </span>
               )}
 
               {generalSchedule.type === "ongoing" && (
-                <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300">
+                <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
                   <PlayCircle size={14} />
                   Examination In Progress
                 </span>
               )}
 
               {generalSchedule.type === "ended" && (
-                <span className="inline-flex items-center gap-2 rounded-full border border-red-400/20 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300">
+                <span className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">
                   <Lock size={14} />
                   Examination Period Ended
                 </span>
@@ -1448,17 +1577,17 @@ const ExamsAdmin = () => {
             </div>
 
             {scheduleLoading ? (
-              <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-5 py-8 text-center text-sm text-slate-500">
+              <div className="exam-inner-card rounded-xl px-5 py-8 text-center text-sm text-slate-500">
                 Loading saved examination schedule...
               </div>
             ) : generalSchedule.type === "not_set" ? (
-              <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-5 py-8 text-center">
+              <div className="rounded-xl border border-dashed border-[#dce5f0] bg-[#f8fafd] px-5 py-8 text-center">
                 <CalendarClock
                   size={30}
-                  className="mx-auto text-slate-600"
+                  className="mx-auto text-slate-400"
                 />
 
-                <h4 className="mt-3 font-semibold text-white">
+                <h4 className="mt-3 font-semibold text-[#172b4d]">
                   Examination schedule has not been set
                 </h4>
 
@@ -1469,8 +1598,8 @@ const ExamsAdmin = () => {
             ) : (
               <>
                 {countdown && (
-                  <div className="rounded-2xl border border-blue-400/15 bg-black/20 p-4 sm:p-5">
-                    <p className="mb-4 text-center text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-4 sm:p-5">
+                    <p className="mb-4 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
                       {generalSchedule.type === "upcoming"
                         ? "Time Until Examination Begins"
                         : "Time Remaining Until Examination Closes"}
@@ -1501,43 +1630,43 @@ const ExamsAdmin = () => {
                 )}
 
                 {generalSchedule.type === "ended" && (
-                  <div className="rounded-xl border border-red-400/15 bg-red-400/[0.04] p-5 text-center">
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-center">
                     <Lock
                       size={25}
-                      className="mx-auto text-red-300"
+                      className="mx-auto text-red-600"
                     />
 
-                    <p className="mt-2 font-semibold text-red-300">
+                    <p className="mt-2 font-semibold text-red-700">
                       The scheduled examination period has ended.
                     </p>
                   </div>
                 )}
 
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
+                  <div className="exam-inner-card rounded-xl p-4">
                     <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       <CalendarClock
                         size={15}
-                        className="text-blue-400"
+                        className="text-blue-600"
                       />
                       Examination Begins
                     </p>
 
-                    <p className="mt-3 text-sm font-semibold text-white">
+                    <p className="mt-3 text-sm font-semibold text-[#172b4d]">
                       {formatScheduleDate(schedule.start_at)}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
+                  <div className="exam-inner-card rounded-xl p-4">
                     <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       <CalendarCheck
                         size={15}
-                        className="text-emerald-400"
+                        className="text-emerald-600"
                       />
                       Examination Closes
                     </p>
 
-                    <p className="mt-3 text-sm font-semibold text-white">
+                    <p className="mt-3 text-sm font-semibold text-[#172b4d]">
                       {formatScheduleDate(schedule.end_at)}
                     </p>
                   </div>
@@ -1586,7 +1715,7 @@ const ExamsAdmin = () => {
         <div className="relative w-full lg:max-w-md">
           <Search
             size={17}
-            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
           />
 
           <input
@@ -1594,14 +1723,14 @@ const ExamsAdmin = () => {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search class or subject..."
-            className="h-11 w-full rounded-xl border border-white/10 bg-white/[0.035] pl-11 pr-4 text-sm text-white outline-none placeholder:text-slate-600 focus:border-blue-400/30"
+            className="h-11 w-full rounded-xl border border-[#dce5f0] bg-white pl-11 pr-4 text-sm text-[#172b4d] shadow-sm outline-none placeholder:text-slate-400 focus:border-blue-400"
           />
         </div>
 
         <select
           value={selectedClass}
           onChange={(event) => setSelectedClass(event.target.value)}
-          className="h-11 rounded-xl border border-white/10 bg-[#0b1020] px-4 text-sm text-white outline-none focus:border-blue-400/30"
+          className="h-11 rounded-xl border border-[#dce5f0] bg-white px-4 text-sm text-[#172b4d] shadow-sm outline-none focus:border-blue-400"
         >
           <option value="All Classes">All Classes</option>
 
@@ -1616,13 +1745,13 @@ const ExamsAdmin = () => {
       {/* ERROR */}
 
       {loadError && (
-        <div className="flex flex-col gap-3 rounded-xl border border-red-400/20 bg-red-400/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-semibold text-red-300">
+            <p className="text-sm font-semibold text-red-700">
               Unable to load school examination data
             </p>
 
-            <p className="mt-1 text-xs text-red-300/80">
+            <p className="mt-1 text-xs text-red-600">
               {loadError}
             </p>
           </div>
@@ -1630,7 +1759,7 @@ const ExamsAdmin = () => {
           <button
             type="button"
             onClick={() => fetchQuestions()}
-            className="text-sm font-semibold text-red-300 hover:text-white"
+            className="text-sm font-semibold text-red-700 hover:text-red-900"
           >
             Try again
           </button>
@@ -1641,16 +1770,16 @@ const ExamsAdmin = () => {
 
       <div className="space-y-4">
         {loading ? (
-          <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-6 py-16 text-center text-sm text-slate-500">
+          <div className="exam-panel rounded-2xl px-6 py-16 text-center text-sm text-slate-500">
             Loading school examination data...
           </div>
         ) : filteredClasses.length === 0 ? (
-          <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-6 py-16 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white/[0.04] text-slate-500">
+          <div className="exam-panel rounded-2xl px-6 py-16 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-500">
               <GraduationCap size={26} />
             </div>
 
-            <h3 className="mt-4 font-semibold text-white">
+            <h3 className="mt-4 font-semibold text-[#172b4d]">
               No matching classes
             </h3>
 
@@ -1673,14 +1802,14 @@ const ExamsAdmin = () => {
             return (
               <div
                 key={classItem.key}
-                className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025]"
+                className="exam-panel exam-hover overflow-hidden rounded-2xl"
               >
                 <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
                   <div className="flex min-w-0 items-center gap-3">
                     <button
                       type="button"
                       onClick={() => toggleClass(classItem.name)}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.035] text-slate-400 transition hover:border-blue-400/20 hover:text-blue-400"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#dce5f0] bg-[#f5f8fc] text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
                     >
                       {isExpanded ? (
                         <ChevronUp size={18} />
@@ -1689,12 +1818,12 @@ const ExamsAdmin = () => {
                       )}
                     </button>
 
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                       <GraduationCap size={21} />
                     </div>
 
                     <div className="min-w-0">
-                      <h3 className="font-bold text-white">
+                      <h3 className="font-bold text-[#172b4d]">
                         {classItem.name}
                       </h3>
 
@@ -1708,14 +1837,14 @@ const ExamsAdmin = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 lg:justify-end">
-                    <span className="rounded-lg border border-emerald-400/15 bg-emerald-400/[0.06] px-3 py-2 text-xs text-emerald-300">
+                    <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
                       {readySubjects} ready
                     </span>
 
                     <button
                       type="button"
                       onClick={() => openClassUploader(classItem.name)}
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500"
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-700"
                     >
                       <Upload size={16} />
                       Upload Questions
@@ -1724,10 +1853,10 @@ const ExamsAdmin = () => {
                 </div>
 
                 {isExpanded && (
-                  <div className="border-t border-white/[0.07] bg-black/10 p-5">
+                  <div className="border-t border-[#e5ebf3] bg-[#f8fafd] p-5">
                     <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h4 className="font-semibold text-white">
+                        <h4 className="font-semibold text-[#172b4d]">
                           {classItem.name} Subjects
                         </h4>
 
@@ -1742,13 +1871,13 @@ const ExamsAdmin = () => {
                     </div>
 
                     {subjects.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-8 text-center">
+                      <div className="rounded-xl border border-dashed border-[#dce5f0] bg-white p-8 text-center">
                         <BookOpen
                           size={24}
-                          className="mx-auto text-slate-600"
+                          className="mx-auto text-slate-400"
                         />
 
-                        <p className="mt-3 text-sm font-medium text-white">
+                        <p className="mt-3 text-sm font-medium text-[#172b4d]">
                           No subjects uploaded yet
                         </p>
 
@@ -1759,7 +1888,7 @@ const ExamsAdmin = () => {
                         <button
                           type="button"
                           onClick={() => openClassUploader(classItem.name)}
-                          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-500"
+                          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-700"
                         >
                           <Upload size={15} />
                           Upload First Questions
@@ -1774,11 +1903,11 @@ const ExamsAdmin = () => {
                           return (
                             <div
                               key={subject.name}
-                              className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4"
+                              className="exam-inner-card rounded-xl p-4 transition hover:border-blue-200 hover:shadow-sm"
                             >
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-semibold text-white">
+                                  <p className="truncate text-sm font-semibold text-[#172b4d]">
                                     {subject.name}
                                   </p>
 
@@ -1794,7 +1923,7 @@ const ExamsAdmin = () => {
                               </div>
 
                               <div className="mt-5 flex items-end justify-between gap-3">
-                                <span className="text-2xl font-bold text-white">
+                                <span className="text-2xl font-bold text-[#172b4d]">
                                   {formatNumber(subject.count)}
                                 </span>
 
@@ -1805,7 +1934,7 @@ const ExamsAdmin = () => {
                                 </span>
                               </div>
 
-                              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+                              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
                                 <div
                                   className={`h-full rounded-full transition-all ${status.bar}`}
                                   style={{
@@ -1826,7 +1955,7 @@ const ExamsAdmin = () => {
                                     subject.name
                                   )
                                 }
-                                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-blue-400/15 bg-blue-500/[0.06] px-3 py-2.5 text-xs font-semibold text-blue-300 transition hover:border-blue-400/30 hover:bg-blue-500/10 hover:text-white"
+                                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100"
                               >
                                 <Upload size={14} />
                                 Upload {subject.name} Questions
@@ -1848,19 +1977,19 @@ const ExamsAdmin = () => {
       {/* UNASSIGNED QUESTIONS */}
 
       {!loading && statistics.unassigned > 0 && (
-        <div className="rounded-xl border border-yellow-400/15 bg-yellow-400/[0.04] p-4">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
           <div className="flex items-start gap-3">
             <XCircle
               size={19}
-              className="mt-0.5 shrink-0 text-yellow-400"
+              className="mt-0.5 shrink-0 text-amber-600"
             />
 
             <div>
-              <h3 className="text-sm font-semibold text-yellow-300">
+              <h3 className="text-sm font-semibold text-amber-800">
                 Questions missing class or subject
               </h3>
 
-              <p className="mt-1 text-xs leading-5 text-slate-400">
+              <p className="mt-1 text-xs leading-5 text-amber-700">
                 {statistics.unassigned} school examination question(s) do not have both a class and subject assigned.
               </p>
             </div>
@@ -1870,18 +1999,18 @@ const ExamsAdmin = () => {
 
       {/* STRUCTURE NOTICE */}
 
-      <div className="rounded-2xl border border-blue-400/10 bg-blue-500/[0.04] p-5">
+      <div className="overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-5 shadow-sm">
         <div className="flex items-start gap-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
             <BookOpen size={19} />
           </div>
 
           <div>
-            <h3 className="font-semibold text-white">
+            <h3 className="font-semibold text-[#172b4d]">
               School CBT Question Structure
             </h3>
 
-            <p className="mt-1 text-sm leading-6 text-slate-400">
+            <p className="mt-1 text-sm leading-6 text-slate-600">
               Each question belongs to School Examination, a class and a subject.
               The student CBT uses the student's class and selected subject to
               retrieve the correct question bank. The general examination
@@ -1893,7 +2022,7 @@ const ExamsAdmin = () => {
               {SCHOOL_CLASSES.map((className) => (
                 <span
                   key={className}
-                  className="rounded-lg border border-white/[0.07] bg-white/[0.035] px-3 py-2 text-xs text-slate-300"
+                  className="rounded-lg border border-[#dce5f0] bg-white px-3 py-2 text-xs font-medium text-slate-600"
                 >
                   {className}
                 </span>
@@ -1911,8 +2040,8 @@ const ExamsAdmin = () => {
 ========================================================= */
 
 const CountdownUnit = ({ value, label }) => (
-  <div className="rounded-lg border border-white/[0.06] bg-white/[0.035] px-1.5 py-3 text-center">
-    <p className="text-xl font-bold tabular-nums text-white sm:text-2xl">
+  <div className="rounded-lg border border-blue-100 bg-white px-1.5 py-3 text-center shadow-sm">
+    <p className="text-xl font-bold tabular-nums text-[#172b4d] sm:text-2xl">
       {String(value).padStart(2, "0")}
     </p>
 
@@ -1933,27 +2062,27 @@ const StatCard = ({
   color,
 }) => {
   const colors = {
-    blue: "bg-blue-500/10 text-blue-400",
-    purple: "bg-purple-500/10 text-purple-400",
-    cyan: "bg-cyan-500/10 text-cyan-400",
-    emerald: "bg-emerald-500/10 text-emerald-400",
+    blue: "bg-blue-50 text-blue-600 border-blue-100",
+    purple: "bg-purple-50 text-purple-600 border-purple-100",
+    cyan: "bg-cyan-50 text-cyan-600 border-cyan-100",
+    emerald: "bg-emerald-50 text-emerald-600 border-emerald-100",
   };
 
   return (
-    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.035] p-5">
+    <div className="rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       <div
-        className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl ${
+        className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl border ${
           colors[color] || colors.blue
         }`}
       >
         <Icon size={18} />
       </div>
 
-      <p className="text-2xl font-bold text-white">
+      <p className="text-2xl font-bold text-[#172b4d]">
         {value}
       </p>
 
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs font-medium text-slate-500">
         {label}
       </p>
     </div>

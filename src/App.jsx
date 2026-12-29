@@ -164,7 +164,7 @@ import CourseDetails from "./pages/lms/CourseDetails";
 import Lesson from "./pages/lms/Lesson";
 import VerifyCertificate from "./pages/lms/VerifyCertificate";
 
-import ExploreCategories from "./pages/courses/ExploreCategories";
+import ExploreCategories from "./pages/Courses/ExploreCategories";
 import ExploreCourses from "./pages/courses/ExploreCourses";
 import CategorySubjects from "./pages/courses/CategorySubjects";
 import CategorySubjectPayment from "./pages/courses/CategorySubjectPayment";

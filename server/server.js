@@ -2149,10 +2149,11 @@ app.use("/api/tasks", taskRoutes);
 app.use("/api/novels", novelRoutes);
 app.use("/api/tutor", tutorRoutes);
 app.use("/api/payments", paymentRoutes);
-
 // ============================================================
 // ACADEMY ROUTES
 // ============================================================
+
+app.use("/api/academy", academyStudentOverviewRoutes);
 
 app.use("/api/academy", academyTaskSubmissionRoutes);
 app.use("/api/academy", academyTaskManagementRoutes);
@@ -2161,7 +2162,6 @@ app.use("/api/academy", academyAssignmentRoutes);
 app.use("/api/academy", academyLessonRoutes);
 app.use("/api/academy", academyTeachingRoutes);
 app.use("/api/academy", academyLiveClassRoutes);
-
 app.use(
   "/api/academy/tutor",
   academyTutorAttendanceRoutes

@@ -65,6 +65,7 @@ const formatDuration = (startedAt, submittedAt) => {
 const statusStyle = (status) => {
   switch (String(status || "").toLowerCase()) {
     case "submitted":
+    case "completed":
       return "bg-emerald-50 text-emerald-700";
     case "expired":
       return "bg-rose-50 text-rose-700";
@@ -74,6 +75,29 @@ const statusStyle = (status) => {
       return "bg-slate-100 text-slate-600";
   }
 };
+
+const normalizeResult = (item, type) => ({
+  ...item,
+  attempt_id: item.attempt_id || item.id,
+  assessment_title:
+    item.assessment_title ||
+    item.assessment ||
+    item.challenge_title ||
+    (item.exam_id ? `CBT Exam #${item.exam_id}` : "Untitled assessment"),
+  assessment_type: String(item.assessment_type || type).toLowerCase(),
+  student_name: item.student_name || "Unknown Student",
+  student_reference: item.student_reference || "",
+  student_email: item.student_email || "",
+  class_name: item.class_name || "Not available",
+  subject:
+    item.subject ||
+    (Array.isArray(item.subjects) ? item.subjects.join(", ") : ""),
+  score: Number(item.score || 0),
+  total_questions: Number(item.total_questions || 0),
+  correct_answers: Number(item.correct_answers || 0),
+  incorrect_answers: Number(item.incorrect_answers || 0),
+  unanswered: Number(item.unanswered || 0),
+});
 
 const DashboardAnalytics = () => {
   const [data, setData] = useState({
@@ -93,7 +117,6 @@ const DashboardAnalytics = () => {
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedResult, setSelectedResult] = useState(null);
 
-  // FIXED: Read the response body only ONCE.
   const loadResults = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
       setRefreshing(true);
@@ -115,7 +138,6 @@ const DashboardAnalytics = () => {
         },
       });
 
-      // Read body once, then parse it.
       const responseText = await response.text();
 
       let result = {};
@@ -123,30 +145,77 @@ const DashboardAnalytics = () => {
       try {
         result = responseText ? JSON.parse(responseText) : {};
       } catch {
-        result = {
-          message: responseText || "The server returned an invalid response.",
-        };
-      }
-
-      if (!response.ok) {
-        console.error("Learning results API error:", {
-          status: response.status,
-          data: result,
-        });
-
         throw new Error(
-          result.message ||
-          result.error ||
-          `Unable to load learning results. Server returned ${response.status}.`
+          "The server returned an invalid response. Check the backend route."
         );
       }
 
+      if (!response.ok) {
+        throw new Error(
+          result.message ||
+          result.error ||
+          `Unable to load results. Server returned ${response.status}.`
+        );
+      }
+
+      if (result.success === false) {
+        throw new Error(result.message || "Unable to load learning results.");
+      }
+
+      const challenges = Array.isArray(result.challenges)
+        ? result.challenges.map((item) =>
+            normalizeResult(item, "challenge")
+          )
+        : [];
+
+      const cbt = Array.isArray(result.cbt)
+        ? result.cbt.map((item) => normalizeResult(item, "cbt"))
+        : [];
+
+      const rawSummary = result.summary || {};
+
+      const totalAttempts =
+        rawSummary.totalAttempts ??
+        rawSummary.total_attempts ??
+        challenges.length + cbt.length;
+
+      const completedAttempts =
+        rawSummary.completedAttempts ??
+        rawSummary.submitted_attempts ??
+        challenges.concat(cbt).filter((item) =>
+          ["submitted", "completed"].includes(
+            String(item.status).toLowerCase()
+          )
+        ).length;
+
+      const inProgressAttempts =
+        rawSummary.inProgressAttempts ??
+        rawSummary.in_progress_attempts ??
+        challenges.concat(cbt).filter(
+          (item) => String(item.status).toLowerCase() === "in_progress"
+        ).length;
+
       setData({
-        summary: result.summary || {},
-        challenges: Array.isArray(result.challenges)
-          ? result.challenges
-          : [],
-        cbt: Array.isArray(result.cbt) ? result.cbt : [],
+        challenges,
+        cbt,
+        summary: {
+          ...rawSummary,
+          totalAttempts,
+          completedAttempts,
+          inProgressAttempts,
+          challengeAttempts:
+            rawSummary.challengeAttempts ??
+            rawSummary.total_challenge_attempts ??
+            challenges.length,
+          cbtAttempts:
+            rawSummary.cbtAttempts ??
+            rawSummary.total_cbt_attempts ??
+            cbt.length,
+          averageScore:
+            rawSummary.averageScore ??
+            rawSummary.average_score ??
+            0,
+        },
       });
     } catch (err) {
       console.error("Admin learning results error:", err);
@@ -165,8 +234,8 @@ const DashboardAnalytics = () => {
     () =>
       [...data.challenges, ...data.cbt].sort(
         (a, b) =>
-          new Date(b.submitted_at || b.created_at || 0) -
-          new Date(a.submitted_at || a.created_at || 0)
+          new Date(b.submitted_at || b.started_at || b.created_at || 0) -
+          new Date(a.submitted_at || a.started_at || a.created_at || 0)
       ),
     [data]
   );
@@ -179,13 +248,15 @@ const DashboardAnalytics = () => {
 
   const classes = useMemo(
     () =>
-      [...new Set(allAttempts.map((item) => item.class_name).filter(Boolean))].sort(),
+      [...new Set(allAttempts.map((item) => item.class_name).filter(Boolean))]
+        .sort(),
     [allAttempts]
   );
 
   const subjects = useMemo(
     () =>
-      [...new Set(allAttempts.map((item) => item.subject).filter(Boolean))].sort(),
+      [...new Set(allAttempts.map((item) => item.subject).filter(Boolean))]
+        .sort(),
     [allAttempts]
   );
 
@@ -198,6 +269,7 @@ const DashboardAnalytics = () => {
         [
           item.student_name,
           item.student_reference,
+          item.student_id,
           item.student_email,
           item.assessment_title,
           item.subject,
@@ -291,9 +363,9 @@ const DashboardAnalytics = () => {
           </thead>
 
           <tbody className="divide-y divide-slate-100">
-            {results.map((item, index) => (
+            {results.map((item) => (
               <tr
-                key={`${item.assessment_type || "result"}-${item.attempt_id || index}`}
+                key={`${item.assessment_type}-${item.attempt_id}`}
                 className="transition hover:bg-blue-50/40"
               >
                 <td className="px-5 py-4">
@@ -313,7 +385,7 @@ const DashboardAnalytics = () => {
 
                 <td className="px-5 py-4">
                   <div className="max-w-[190px] truncate font-medium text-slate-800">
-                    {item.assessment_title || "Untitled assessment"}
+                    {item.assessment_title}
                   </div>
                   <span
                     className={`mt-1 inline-block rounded-full px-2 py-1 text-[10px] font-bold uppercase ${
@@ -322,7 +394,7 @@ const DashboardAnalytics = () => {
                         : "bg-blue-50 text-blue-700"
                     }`}
                   >
-                    {item.assessment_type || "assessment"}
+                    {item.assessment_type}
                   </span>
                 </td>
 
@@ -349,10 +421,10 @@ const DashboardAnalytics = () => {
 
                 <td className="px-5 py-4">
                   <span className="font-semibold text-emerald-700">
-                    {item.correct_answers || 0}
+                    {item.correct_answers}
                   </span>
                   <span className="text-slate-400">
-                    {" "}/ {item.total_questions || 0}
+                    {" "}/ {item.total_questions}
                   </span>
                 </td>
 
@@ -436,6 +508,7 @@ const DashboardAnalytics = () => {
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {statCards.map((item) => {
           const Icon = item.icon;
+
           return (
             <div
               key={item.title}
@@ -480,6 +553,7 @@ const DashboardAnalytics = () => {
           },
         ].map((item) => {
           const Icon = item.icon;
+
           return (
             <div
               key={item.label}
@@ -509,6 +583,7 @@ const DashboardAnalytics = () => {
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
+
           return (
             <button
               key={tab.id}
@@ -662,6 +737,7 @@ const DashboardAnalytics = () => {
                 <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {[
                     ["Student Reference", selectedResult.student_reference || "Not available"],
+                    ["Student ID", selectedResult.student_id || "—"],
                     ["Enrollment ID", selectedResult.enrollment_id || "—"],
                     ["Class", selectedResult.class_name || "—"],
                     ["Subject", selectedResult.subject || "—"],
@@ -702,6 +778,7 @@ const DashboardAnalytics = () => {
                   { label: "Unanswered", value: selectedResult.unanswered, icon: CircleHelp, color: "text-amber-600 bg-amber-50" },
                 ].map((item) => {
                   const Icon = item.icon;
+
                   return (
                     <div key={item.label} className="rounded-xl border border-slate-100 p-3">
                       <div className={`mb-3 flex h-9 w-9 items-center justify-center rounded-lg ${item.color}`}>

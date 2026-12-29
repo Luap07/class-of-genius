@@ -1,4 +1,3 @@
-// src/context/LMSContext/CourseContext.jsx
 
 import React, {
   createContext,
@@ -9,26 +8,50 @@ import React, {
   useState,
 } from "react";
 
-/*
-|--------------------------------------------------------------------------
-| API CONFIG
-|--------------------------------------------------------------------------
-*/
+/* ============================================================
+   API CONFIG
+============================================================ */
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL?.replace(/\/$/, "") ||
   "http://localhost:5000";
 
-/*
-|--------------------------------------------------------------------------
-| HELPERS
-|--------------------------------------------------------------------------
-*/
+/* ============================================================
+   AUTHENTICATION HELPERS
+============================================================ */
+
+const getAuthToken = () => {
+  const tokenKeys = [
+    "scholiqen_auth_token",
+    "scholiqen_academy_token",
+    "scholiqen_academy_user_token",
+    "academy_token",
+    "scholiqen_token",
+    "access_token",
+    "token",
+  ];
+
+  try {
+    for (const key of tokenKeys) {
+      const token = localStorage.getItem(key);
+
+      if (token) return token;
+    }
+  } catch (error) {
+    console.warn(
+      "Unable to read authentication token:",
+      error
+    );
+  }
+
+  return null;
+};
 
 const getAuthHeaders = () => {
-  const token = localStorage.getItem("scholiqen_auth_token");
+  const token = getAuthToken();
 
   return {
+    Accept: "application/json",
     "Content-Type": "application/json",
     ...(token
       ? {
@@ -38,17 +61,56 @@ const getAuthHeaders = () => {
   };
 };
 
+/* ============================================================
+   API REQUEST
+
+   publicRequest = true:
+   - Does not attach stored authentication tokens.
+   - Does not send unnecessary Content-Type headers.
+============================================================ */
+
 const apiRequest = async (endpoint, options = {}) => {
-  const response = await fetch(
-    `${API_BASE_URL}${endpoint}`,
-    {
-      ...options,
-      headers: {
+  const {
+    publicRequest = false,
+    headers: customHeaders = {},
+    ...fetchOptions
+  } = options;
+
+  const headers = publicRequest
+    ? {
+        Accept: "application/json",
+        ...customHeaders,
+      }
+    : {
         ...getAuthHeaders(),
-        ...(options.headers || {}),
-      },
-    }
-  );
+        ...customHeaders,
+      };
+
+  // Never allow an authentication token on a public request.
+  if (publicRequest) {
+    delete headers.Authorization;
+    delete headers.authorization;
+  }
+
+  const url = `${API_BASE_URL}${endpoint}`;
+
+  let response;
+
+  try {
+    response = await fetch(url, {
+      ...fetchOptions,
+      headers,
+    });
+  } catch (error) {
+    console.error("NETWORK REQUEST FAILED:", {
+      url,
+      error,
+    });
+
+    throw new Error(
+      `Unable to connect to the server: ${url}`
+    );
+  }
 
   let data = null;
 
@@ -64,25 +126,121 @@ const apiRequest = async (endpoint, options = {}) => {
       data?.error ||
       `Request failed with status ${response.status}`;
 
+    console.error("API REQUEST FAILED:", {
+      url,
+      status: response.status,
+      message,
+      response: data,
+    });
+
     throw new Error(message);
+  }
+
+  if (data?.success === false) {
+    throw new Error(
+      data.message ||
+      "The server could not complete the request."
+    );
   }
 
   return data;
 };
 
-/*
-|--------------------------------------------------------------------------
-| CONTEXT
-|--------------------------------------------------------------------------
-*/
+/* ============================================================
+   GENERAL HELPERS
+============================================================ */
+
+const getArray = (data, key) => {
+  if (Array.isArray(data)) return data;
+
+  if (Array.isArray(data?.[key])) {
+    return data[key];
+  }
+
+  if (Array.isArray(data?.data)) {
+    return data.data;
+  }
+
+  return [];
+};
+
+/* ============================================================
+   NORMALIZE DOCUMENT
+============================================================ */
+
+const normalizeDocument = (document) => {
+  const fileUrl =
+    document.file_url ||
+    document.fileUrl ||
+    "";
+
+  const thumbnailUrl =
+    document.thumbnail_url ||
+    document.thumbnailUrl ||
+    document.thumbnail ||
+    "";
+
+  return {
+    ...document,
+
+    id: document.id,
+
+    title:
+      document.title ||
+      document.name ||
+      "Untitled material",
+
+    description:
+      document.description || "",
+
+    category_id:
+      document.category_id ??
+      document.categoryId ??
+      document.subject_id ??
+      document.subjectId ??
+      null,
+
+    category:
+      document.category ||
+      document.category_name ||
+      document.categoryName ||
+      "",
+
+    file_url: fileUrl,
+    fileUrl,
+
+    thumbnail: thumbnailUrl,
+    thumbnail_url: thumbnailUrl,
+
+    file_type: String(
+      document.file_type ||
+      document.fileType ||
+      ""
+    ).toLowerCase(),
+
+    file_size:
+      Number(
+        document.file_size ||
+        document.fileSize ||
+        0
+      ) || 0,
+
+    created_at:
+      document.created_at ||
+      document.createdAt ||
+      null,
+  };
+};
+
+/* ============================================================
+   CONTEXT
+============================================================ */
 
 const CourseContext = createContext(null);
 
-/*
-|--------------------------------------------------------------------------
-| PROVIDER
-|--------------------------------------------------------------------------
-*/
+/* ============================================================
+   PROVIDER
+============================================================ */
 
 export const CourseProvider = ({ children }) => {
   const [courses, setCourses] = useState([]);
@@ -103,11 +261,10 @@ export const CourseProvider = ({ children }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
-  /*
-  |--------------------------------------------------------------------------
-  | FETCH COURSES
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     FETCH COURSES
+     GET /api/courses?status=Published
+  ============================================================ */
 
   const fetchCourses = useCallback(async () => {
     try {
@@ -115,33 +272,7 @@ export const CourseProvider = ({ children }) => {
         "/api/courses?status=Published"
       );
 
-      /*
-       * Support different possible API response shapes:
-       *
-       * [
-       *   {...}
-       * ]
-       *
-       * OR
-       *
-       * {
-       *   courses: [...]
-       * }
-       *
-       * OR
-       *
-       * {
-       *   data: [...]
-       * }
-       */
-
-      const rawCourses = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.courses)
-        ? data.courses
-        : Array.isArray(data?.data)
-        ? data.data
-        : [];
+      const rawCourses = getArray(data, "courses");
 
       const formatted = rawCourses.map((course) => ({
         ...course,
@@ -174,139 +305,140 @@ export const CourseProvider = ({ children }) => {
       return formatted;
     } catch (err) {
       console.error("COURSES ERROR:", err);
-
-      setCourses([]);
-      setFeaturedCourses([]);
-      setRecentCourses([]);
-
       throw err;
     }
   }, []);
 
-  /*
-  |--------------------------------------------------------------------------
-  | FETCH CATEGORIES
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     FETCH CATEGORIES
+     GET /api/courses/categories
+  ============================================================ */
 
   const fetchCategories = useCallback(async () => {
     try {
       const data = await apiRequest(
-        "/api/course-categories"
+        "/api/courses/categories"
       );
 
-      const rawCategories = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.categories)
-        ? data.categories
-        : Array.isArray(data?.data)
-        ? data.data
-        : [];
-
-      const sortedCategories = [...rawCategories].sort(
-        (a, b) =>
-          String(a?.name || "").localeCompare(
-            String(b?.name || "")
-          )
+      const rawCategories = getArray(
+        data,
+        "categories"
       );
 
-      setCategories(sortedCategories);
+      const formatted = rawCategories
+        .map((category) => ({
+          ...category,
+
+          id: category.id,
+
+          name:
+            category.name ||
+            category.category ||
+            category.title ||
+            "",
+        }))
+        .sort((a, b) =>
+          String(a.name).localeCompare(String(b.name))
+        );
+
+      setCategories(formatted);
 
       console.log(
-        "CATEGORIES FROM NEON:",
-        sortedCategories
+        "CATEGORIES FROM DATABASE:",
+        formatted
       );
 
-      return sortedCategories;
+      return formatted;
     } catch (err) {
       console.error("CATEGORY ERROR:", err);
-
-      setCategories([]);
-
       throw err;
     }
   }, []);
 
-  /*
-  |--------------------------------------------------------------------------
-  | FETCH DOCUMENTS
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     FETCH UPLOADED STUDENT MATERIALS
+
+     IMPORTANT:
+     This endpoint is PUBLIC.
+     It must not receive the admin authentication token.
+
+     GET /api/documents/student/materials
+  ============================================================ */
 
   const fetchDocuments = useCallback(async () => {
     try {
-      const data = await apiRequest(
-        "/api/documents"
+      console.log(
+        "FETCHING STUDENT MATERIALS:",
+        `${API_BASE_URL}/api/documents/student/materials`
       );
 
-      const rawDocuments = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.documents)
-        ? data.documents
-        : Array.isArray(data?.data)
-        ? data.data
-        : [];
-
-      const sortedDocuments = [...rawDocuments].sort(
-        (a, b) => {
-          const dateA = new Date(
-            a?.created_at || 0
-          ).getTime();
-
-          const dateB = new Date(
-            b?.created_at || 0
-          ).getTime();
-
-          return dateB - dateA;
+      const data = await apiRequest(
+        "/api/documents/student/materials",
+        {
+          method: "GET",
+          publicRequest: true,
         }
       );
 
-      setDocuments(sortedDocuments);
-
-      console.log(
-        "DOCUMENTS FROM NEON:",
-        sortedDocuments
+      const rawDocuments = getArray(
+        data,
+        "documents"
       );
 
-      return sortedDocuments;
-    } catch (err) {
-      console.error("DOCUMENT ERROR:", err);
+      const formatted = rawDocuments
+        .filter((document) =>
+          Boolean(
+            document.file_url ||
+            document.fileUrl
+          )
+        )
+        .map(normalizeDocument)
+        .sort((a, b) => {
+          return (
+            new Date(b.created_at || 0) -
+            new Date(a.created_at || 0)
+          );
+        });
 
-      setDocuments([]);
+      setDocuments(formatted);
+
+      console.log(
+        "STUDENT MATERIALS LOADED:",
+        formatted
+      );
+
+      console.log(
+        "TOTAL STUDENT MATERIALS:",
+        formatted.length
+      );
+
+      return formatted;
+    } catch (err) {
+      console.error(
+        "STUDENT MATERIALS ERROR:",
+        err
+      );
 
       throw err;
     }
   }, []);
 
-  /*
-  |--------------------------------------------------------------------------
-  | FETCH DASHBOARD STATS
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     FETCH DASHBOARD STATS
+     GET /api/courses/stats
+  ============================================================ */
 
   const fetchStats = useCallback(async () => {
     try {
-      /*
-       * Preferred endpoint:
-       *
-       * GET /api/courses/stats
-       *
-       * Expected response:
-       *
-       * {
-       *   courses: 10,
-       *   categories: 20,
-       *   students: 100,
-       *   certificates: 50
-       * }
-       */
-
       const data = await apiRequest(
         "/api/courses/stats"
       );
 
       const statsData =
-        data?.stats || data?.data || data || {};
+        data?.stats ||
+        data?.data ||
+        data ||
+        {};
 
       const nextStats = {
         courses:
@@ -326,51 +458,28 @@ export const CourseProvider = ({ children }) => {
 
       return nextStats;
     } catch (err) {
-      /*
-       * If the dedicated stats endpoint does not exist
-       * yet, calculate what we safely can from the data
-       * already loaded.
-       */
-
-      console.error(
-        "STATS API ERROR:",
-        err
-      );
+      console.error("STATS API ERROR:", err);
 
       setStats((previous) => ({
         courses:
-          courses.length ||
-          previous.courses ||
-          0,
+          courses.length || previous.courses,
 
         categories:
-          categories.length ||
-          previous.categories ||
-          0,
+          categories.length || previous.categories,
 
-        students:
-          previous.students || 0,
+        students: previous.students || 0,
 
         certificates:
           previous.certificates || 0,
       }));
 
-      /*
-       * Do not throw here.
-       *
-       * Stats should not prevent the LMS itself from
-       * loading.
-       */
-
       return null;
     }
   }, [courses.length, categories.length]);
 
-  /*
-  |--------------------------------------------------------------------------
-  | DOCUMENT CATEGORY COUNTS
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     DOCUMENT CATEGORY COUNTS
+  ============================================================ */
 
   const documentCategories = useMemo(() => {
     const map = {};
@@ -398,11 +507,9 @@ export const CourseProvider = ({ children }) => {
     return Object.values(map);
   }, [documents, categories]);
 
-  /*
-  |--------------------------------------------------------------------------
-  | GET COURSE
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     GET COURSE
+  ============================================================ */
 
   const getCourse = useCallback(
     (id) => {
@@ -416,15 +523,19 @@ export const CourseProvider = ({ children }) => {
     [courses]
   );
 
-  /*
-  |--------------------------------------------------------------------------
-  | GET DOCUMENTS BY CATEGORY
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     GET DOCUMENTS BY CATEGORY
+  ============================================================ */
 
   const getDocumentsByCategory = useCallback(
     (categoryId) => {
-      if (!categoryId) return [];
+      if (
+        categoryId === null ||
+        categoryId === undefined ||
+        categoryId === ""
+      ) {
+        return [];
+      }
 
       return documents.filter(
         (document) =>
@@ -435,11 +546,9 @@ export const CourseProvider = ({ children }) => {
     [documents]
   );
 
-  /*
-  |--------------------------------------------------------------------------
-  | SEARCH DOCUMENTS
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     SEARCH DOCUMENTS
+  ============================================================ */
 
   const searchDocuments = useCallback(
     (keyword = "") => {
@@ -447,9 +556,7 @@ export const CourseProvider = ({ children }) => {
         .toLowerCase()
         .trim();
 
-      if (!text) {
-        return documents;
-      }
+      if (!text) return documents;
 
       return documents.filter((document) => {
         const title = String(
@@ -460,20 +567,23 @@ export const CourseProvider = ({ children }) => {
           document.description || ""
         ).toLowerCase();
 
+        const category = String(
+          document.category || ""
+        ).toLowerCase();
+
         return (
           title.includes(text) ||
-          description.includes(text)
+          description.includes(text) ||
+          category.includes(text)
         );
       });
     },
     [documents]
   );
 
-  /*
-  |--------------------------------------------------------------------------
-  | SEARCH COURSES
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     SEARCH COURSES
+  ============================================================ */
 
   const searchCourses = useCallback(
     (keyword = "") => {
@@ -481,9 +591,7 @@ export const CourseProvider = ({ children }) => {
         .toLowerCase()
         .trim();
 
-      if (!text) {
-        return courses;
-      }
+      if (!text) return courses;
 
       return courses.filter((course) => {
         const title = String(
@@ -518,44 +626,57 @@ export const CourseProvider = ({ children }) => {
     [courses]
   );
 
-  /*
-  |--------------------------------------------------------------------------
-  | REFRESH ALL LMS DATA
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     REFRESH ALL LMS DATA
+  ============================================================ */
 
   const refreshCourses = useCallback(async () => {
     try {
       setRefreshing(true);
       setError(null);
 
-      const results = await Promise.allSettled([
-        fetchCourses(),
-        fetchCategories(),
-        fetchDocuments(),
-        fetchStats(),
-      ]);
+      const requests = [
+        {
+          name: "Courses",
+          promise: fetchCourses(),
+        },
+        {
+          name: "Categories",
+          promise: fetchCategories(),
+        },
+        {
+          name: "Student materials",
+          promise: fetchDocuments(),
+        },
+        {
+          name: "Statistics",
+          promise: fetchStats(),
+        },
+      ];
 
-      const failed = results.filter(
-        (result) =>
-          result.status === "rejected"
+      const results = await Promise.allSettled(
+        requests.map((request) => request.promise)
       );
 
-      if (failed.length > 0) {
-        console.warn(
-          `${failed.length} LMS request(s) failed during refresh.`
-        );
-      }
+      results.forEach((result, index) => {
+        if (result.status === "rejected") {
+          console.error(
+            `${requests[index].name} request failed:`,
+            result.reason
+          );
+        }
+      });
+
+      return results;
     } catch (err) {
-      console.error(
-        "LMS REFRESH ERROR:",
-        err
-      );
+      console.error("LMS REFRESH ERROR:", err);
 
       setError(
         err?.message ||
-          "Failed to refresh LMS data."
+        "Failed to refresh LMS data."
       );
+
+      return null;
     } finally {
       setRefreshing(false);
     }
@@ -566,50 +687,66 @@ export const CourseProvider = ({ children }) => {
     fetchStats,
   ]);
 
-  /*
-  |--------------------------------------------------------------------------
-  | INITIAL LOAD
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     INITIAL LOAD
+  ============================================================ */
 
   useEffect(() => {
     let mounted = true;
 
     const loadData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
+      setLoading(true);
+      setError(null);
 
-        const results =
-          await Promise.allSettled([
-            fetchCourses(),
-            fetchCategories(),
-            fetchDocuments(),
-          ]);
+      const requests = [
+        {
+          name: "Courses",
+          promise: fetchCourses(),
+        },
+        {
+          name: "Categories",
+          promise: fetchCategories(),
+        },
+        {
+          name: "Student materials",
+          promise: fetchDocuments(),
+        },
+      ];
+
+      try {
+        const results = await Promise.allSettled(
+          requests.map((request) => request.promise)
+        );
 
         if (!mounted) return;
 
-        const failed = results.filter(
-          (result) =>
-            result.status === "rejected"
-        );
+        results.forEach((result, index) => {
+          if (result.status === "rejected") {
+            console.error(
+              `${requests[index].name} request failed:`,
+              result.reason
+            );
+          }
+        });
 
-        if (failed.length > 0) {
-          console.warn(
-            `${failed.length} LMS data request(s) failed.`
+        const documentResult = results[2];
+
+        if (documentResult.status === "rejected") {
+          setError(
+            documentResult.reason?.message ||
+            "Unable to load uploaded learning materials."
           );
+        } else {
+          setError(null);
         }
       } catch (err) {
         if (!mounted) return;
 
-        console.error(
-          "LMS LOAD ERROR:",
-          err
-        );
+        console.error("LMS LOAD ERROR:", err);
 
         setError(
           err?.message ||
-            "Failed to load LMS data."
+          "Failed to load LMS data."
         );
       } finally {
         if (mounted) {
@@ -629,28 +766,19 @@ export const CourseProvider = ({ children }) => {
     fetchDocuments,
   ]);
 
-  /*
-  |--------------------------------------------------------------------------
-  | LOAD STATS AFTER MAIN DATA
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     LOAD STATS AFTER MAIN DATA
+  ============================================================ */
 
   useEffect(() => {
     if (loading) return;
 
-    fetchStats().catch((err) => {
-      console.warn(
-        "Unable to load LMS statistics:",
-        err
-      );
-    });
+    fetchStats();
   }, [loading, fetchStats]);
 
-  /*
-  |--------------------------------------------------------------------------
-  | CATEGORIES WITH DOCUMENT COUNTS
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     CATEGORIES WITH DOCUMENT COUNTS
+  ============================================================ */
 
   const categoriesWithCounts = useMemo(() => {
     return categories.map((category) => {
@@ -663,43 +791,38 @@ export const CourseProvider = ({ children }) => {
 
       return {
         ...category,
+
         count:
+          documentCategory?.count || 0,
+
+        document_count:
           documentCategory?.count || 0,
       };
     });
-  }, [
-    categories,
-    documentCategories,
-  ]);
+  }, [categories, documentCategories]);
 
-  /*
-  |--------------------------------------------------------------------------
-  | TOTALS
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     TOTALS
+  ============================================================ */
 
   const totalCourses =
     stats.courses || courses.length;
 
   const totalCategories =
-    stats.categories ||
-    categories.length;
+    stats.categories || categories.length;
 
   const totalDocuments =
     documents.length;
 
-  /*
-  |--------------------------------------------------------------------------
-  | PROVIDER VALUE
-  |--------------------------------------------------------------------------
-  */
+  /* ============================================================
+     PROVIDER VALUE
+  ============================================================ */
 
   const contextValue = useMemo(
     () => ({
       courses,
 
-      categories:
-        categoriesWithCounts,
+      categories: categoriesWithCounts,
 
       documents,
 
@@ -765,23 +888,18 @@ export const CourseProvider = ({ children }) => {
   );
 
   return (
-    <CourseContext.Provider
-      value={contextValue}
-    >
+    <CourseContext.Provider value={contextValue}>
       {children}
     </CourseContext.Provider>
   );
 };
 
-/*
-|--------------------------------------------------------------------------
-| HOOK
-|--------------------------------------------------------------------------
-*/
+/* ============================================================
+   HOOK
+============================================================ */
 
 export const useCourses = () => {
-  const context =
-    useContext(CourseContext);
+  const context = useContext(CourseContext);
 
   if (!context) {
     throw new Error(

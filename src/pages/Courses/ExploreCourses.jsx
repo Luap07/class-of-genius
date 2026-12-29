@@ -1,9 +1,9 @@
-// src/pages/lms/ExploreCourses.jsx
+// src/pages/Courses/ExploreCourses.jsx
 
 import React from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useCourses } from "../../context/LMScontext/CourseContext";
+// import { useCourses } from "../../context/LMScontext/CourseContext";
 
 import CourseGrid from "../../components/courses/CourseGrid";
 

@@ -416,6 +416,58 @@ router.get(
   }
 );
 
+
+// ============================================================
+// STUDENT: GET UPLOADED LEARNING MATERIALS
+// GET /api/documents/student/materials
+// ============================================================
+
+router.get(
+  "/student/materials",
+  async (req, res) => {
+    try {
+      const result = await pool.query(`
+        SELECT
+          d.id,
+          d.title,
+          d.description,
+          d.category_id,
+          d.category,
+          d.file_url,
+          d.thumbnail_url,
+          d.file_type,
+          d.file_size,
+          d.created_at
+        FROM documents d
+        INNER JOIN course_categories cc
+          ON cc.id = d.category_id
+        WHERE
+          d.file_url IS NOT NULL
+          AND TRIM(d.file_url) <> ''
+          AND cc.active = true
+        ORDER BY d.created_at DESC NULLS LAST
+      `);
+
+      return res.json({
+        success: true,
+        documents: result.rows,
+        count: result.rows.length,
+      });
+    } catch (error) {
+      console.error(
+        "STUDENT MATERIALS ERROR:",
+        error
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load learning materials.",
+        documents: [],
+      });
+    }
+  }
+);
+
 // ============================================================
 // GET DOCUMENT FILE
 // Used by PDFReader.jsx

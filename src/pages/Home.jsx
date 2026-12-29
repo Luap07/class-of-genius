@@ -133,11 +133,6 @@ const Home = () => {
 
           {/* =================================================
               LEFT → RIGHT DARK GRADIENT
-
-              Left stays very dark for the text.
-
-              Right is now slightly dimmed compared with the
-              previous version, but the image remains visible.
           ================================================ */}
 
           <div

@@ -7,10 +7,12 @@ import React, {
 } from "react";
 
 import { useOutletContext } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 
 import {
+  ArrowLeft,
   ArrowRight,
+  Award,
   BookOpen,
   CalendarDays,
   CheckCircle2,
@@ -22,8 +24,12 @@ import {
   LockKeyhole,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
+  Trophy,
   X,
   Hourglass,
+  Play,
+  ClipboardCheck,
 } from "lucide-react";
 
 import CBTInstructions from "../academy/student-cbt/CBTInstructions";
@@ -43,16 +49,8 @@ const TOKEN_KEYS = [
   "token",
 ];
 
-/* =========================================================
-   PREMIUM LIGHT THEME
-========================================================= */
-
-const DARK_PANEL =
-  "rounded-2xl border border-slate-200 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.05)]";
-
-/* =========================================================
-   GENERAL HELPERS
-========================================================= */
+const PANEL =
+  "rounded-2xl border border-slate-200/90 bg-white shadow-[0_5px_24px_rgba(15,23,42,0.045)]";
 
 const clean = (value) =>
   value === undefined || value === null ? "" : String(value).trim();
@@ -125,12 +123,10 @@ const formatDateTime = (value) => {
 const isTrue = (value) =>
   value === true ||
   value === 1 ||
-  ["true", "1", "yes"].includes(
-    clean(value).toLowerCase()
-  );
+  ["true", "1", "yes"].includes(clean(value).toLowerCase());
 
 /* =========================================================
-   PERMANENT SUBMISSION DETECTION
+   SUBMISSION DETECTION
 ========================================================= */
 
 const getAttemptObjects = (item) => {
@@ -157,16 +153,12 @@ const getAttemptObjects = (item) => {
     exam?.submitted_attempt,
   ];
 
-  const arrays = [
+  [
     item.attempts,
     item.data?.attempts,
     exam?.attempts,
-  ];
-
-  arrays.forEach((array) => {
-    if (Array.isArray(array)) {
-      objects.push(...array);
-    }
+  ].forEach((array) => {
+    if (Array.isArray(array)) objects.push(...array);
   });
 
   return objects.filter(
@@ -175,8 +167,6 @@ const getAttemptObjects = (item) => {
 };
 
 const getSubmissionTimestamp = (item) => {
-  const objects = getAttemptObjects(item);
-
   const timestamps = [
     item?.submittedAt,
     item?.submitted_at,
@@ -189,7 +179,7 @@ const getSubmissionTimestamp = (item) => {
     item?.schoolExam?.submitted_at,
   ];
 
-  objects.forEach((attempt) => {
+  getAttemptObjects(item).forEach((attempt) => {
     timestamps.push(
       attempt?.submittedAt,
       attempt?.submitted_at,
@@ -205,8 +195,6 @@ const getSubmissionTimestamp = (item) => {
 const isExamSubmitted = (item) => {
   if (!item || typeof item !== "object") return false;
 
-  const objects = getAttemptObjects(item);
-
   const flags = [
     item?.submitted,
     item?.isSubmitted,
@@ -218,6 +206,8 @@ const isExamSubmitted = (item) => {
     item?.schoolExam?.submitted,
     item?.schoolExam?.is_submitted,
   ];
+
+  const objects = getAttemptObjects(item);
 
   objects.forEach((attempt) => {
     flags.push(
@@ -251,7 +241,7 @@ const isExamSubmitted = (item) => {
     return true;
   }
 
-  const hasExpiredAttempt = objects.some((attempt) => {
+  const expiredWithSubmission = objects.some((attempt) => {
     const status = clean(
       firstValue(
         attempt?.attempt_status,
@@ -274,7 +264,7 @@ const isExamSubmitted = (item) => {
   });
 
   return (
-    hasExpiredAttempt ||
+    expiredWithSubmission ||
     Boolean(getSubmissionTimestamp(item))
   );
 };
@@ -316,7 +306,7 @@ const makeSubmittedSubject = (
 });
 
 /* =========================================================
-   SCHEDULE HELPERS
+   SCHEDULE
 ========================================================= */
 
 const getScheduleStatus = (item, now = Date.now()) => {
@@ -378,15 +368,14 @@ const getScheduleStatus = (item, now = Date.now()) => {
   return "available";
 };
 
-const statusPresentation = {
+const STATUS = {
   available: {
-    label: "Available now",
+    label: "Available",
     dot: "bg-emerald-500",
     text: "text-emerald-700",
     border: "border-emerald-200",
     background: "bg-emerald-50",
   },
-
   upcoming: {
     label: "Upcoming",
     dot: "bg-amber-500",
@@ -394,7 +383,6 @@ const statusPresentation = {
     border: "border-amber-200",
     background: "bg-amber-50",
   },
-
   closed: {
     label: "Closed",
     dot: "bg-rose-500",
@@ -402,7 +390,6 @@ const statusPresentation = {
     border: "border-rose-200",
     background: "bg-rose-50",
   },
-
   not_scheduled: {
     label: "Not scheduled",
     dot: "bg-slate-400",
@@ -410,15 +397,6 @@ const statusPresentation = {
     border: "border-slate-200",
     background: "bg-slate-50",
   },
-
-  unavailable: {
-    label: "Unavailable",
-    dot: "bg-slate-400",
-    text: "text-slate-600",
-    border: "border-slate-200",
-    background: "bg-slate-50",
-  },
-
   submitted: {
     label: "Submitted",
     dot: "bg-emerald-500",
@@ -428,20 +406,13 @@ const statusPresentation = {
   },
 };
 
-/* =========================================================
-   API RESPONSE HELPERS
-========================================================= */
-
-const readQuestionList = (payload) => {
-  const candidates = [
+const readQuestionList = (payload) =>
+  [
     payload?.questions,
     payload?.attempt?.questions,
     payload?.data?.questions,
     payload?.data?.attempt?.questions,
-  ];
-
-  return candidates.find(Array.isArray) || [];
-};
+  ].find(Array.isArray) || [];
 
 const readAttempt = (payload) =>
   payload?.attempt ||
@@ -494,18 +465,18 @@ const getEnrolledSubjectNames = (value) => {
   if (!Array.isArray(subjects)) return [];
 
   return subjects
-    .map((subject) => {
-      if (typeof subject === "string") return clean(subject);
-
-      return clean(
-        firstValue(
-          subject?.subject,
-          subject?.name,
-          subject?.subject_name,
-          subject?.title
-        )
-      );
-    })
+    .map((subject) =>
+      typeof subject === "string"
+        ? clean(subject)
+        : clean(
+            firstValue(
+              subject?.subject,
+              subject?.name,
+              subject?.subject_name,
+              subject?.title
+            )
+          )
+    )
     .filter(Boolean);
 };
 
@@ -522,7 +493,7 @@ const getPayloadArray = (payload, ...keys) => {
 };
 
 /* =========================================================
-   ACADEMY-WIDE COUNTDOWN
+   COUNTDOWN
 ========================================================= */
 
 const getCountdownDetails = (startAt, endAt, now) => {
@@ -557,8 +528,7 @@ const getCountdownDetails = (startAt, endAt, now) => {
       status: "upcoming",
       label: "Examination begins in",
       target: start,
-      message:
-        "Get ready. The Academy examination period has not started yet.",
+      message: "The Academy examination period has not started yet.",
     };
   }
 
@@ -581,12 +551,11 @@ const getCountdownDetails = (startAt, endAt, now) => {
 
 function CountdownUnit({ value, label }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-2 py-4 text-center shadow-sm sm:px-4">
-      <div className="font-mono text-2xl font-black tabular-nums tracking-tight text-slate-900 sm:text-4xl">
+    <div className="rounded-xl border border-blue-100 bg-white px-2 py-3 text-center shadow-sm sm:px-4">
+      <div className="font-mono text-2xl font-black tabular-nums text-slate-900 sm:text-3xl">
         {String(value).padStart(2, "0")}
       </div>
-
-      <div className="mt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500 sm:text-[10px]">
+      <div className="mt-1 text-[9px] font-bold uppercase tracking-wider text-slate-500">
         {label}
       </div>
     </div>
@@ -602,142 +571,80 @@ function AcademyScheduleCountdown({ startAt, endAt, now }) {
   let seconds = 0;
 
   if (countdown.target) {
-    const totalSeconds = Math.max(
+    const total = Math.max(
       0,
       Math.ceil((countdown.target - now) / 1000)
     );
 
-    days = Math.floor(totalSeconds / 86400);
-    hours = Math.floor((totalSeconds % 86400) / 3600);
-    minutes = Math.floor((totalSeconds % 3600) / 60);
-    seconds = totalSeconds % 60;
+    days = Math.floor(total / 86400);
+    hours = Math.floor((total % 86400) / 3600);
+    minutes = Math.floor((total % 3600) / 60);
+    seconds = total % 60;
   }
 
-  const isActive = countdown.status === "active";
-  const isEnded = countdown.status === "ended";
+  const active = countdown.status === "active";
+  const ended = countdown.status === "ended";
 
   return (
-    <div className="mt-6 overflow-hidden rounded-2xl border border-blue-100 bg-blue-50/60 p-4 sm:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mt-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
-              isEnded
-                ? "border-rose-200 bg-rose-50 text-rose-600"
-                : isActive
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-600"
-                  : "border-blue-200 bg-blue-50 text-blue-600"
-            }`}
-          >
-            {isEnded ? <Clock3 size={21} /> : <Hourglass size={21} />}
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-white text-blue-600 shadow-sm">
+            <Hourglass size={20} />
           </div>
-
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
+            <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-blue-600">
               Academy examination countdown
             </p>
-
-            <h3 className="mt-1 text-base font-bold text-slate-900 sm:text-lg">
+            <h3 className="mt-1 text-base font-extrabold text-slate-900">
               {countdown.label}
             </h3>
           </div>
         </div>
 
         <span
-          className={`inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider ${
-            isEnded
+          className={`rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider ${
+            ended
               ? "border-rose-200 bg-rose-50 text-rose-700"
-              : isActive
+              : active
                 ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                : countdown.status === "upcoming"
-                  ? "border-blue-200 bg-blue-50 text-blue-700"
-                  : "border-slate-200 bg-slate-50 text-slate-600"
+                : "border-blue-200 bg-blue-50 text-blue-700"
           }`}
         >
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              isEnded
-                ? "bg-rose-500"
-                : isActive
-                  ? "bg-emerald-500"
-                  : countdown.status === "upcoming"
-                    ? "bg-blue-500"
-                    : "bg-slate-400"
-            }`}
-          />
-
-          {isEnded
-            ? "Ended"
-            : isActive
-              ? "Schedule active"
-              : countdown.status === "upcoming"
-                ? "Upcoming"
-                : "Not configured"}
+          {ended ? "Ended" : active ? "Active" : "Upcoming"}
         </span>
       </div>
 
       {countdown.target ? (
-        <div className="mt-5 grid grid-cols-4 gap-2 sm:gap-3">
+        <div className="mt-4 grid grid-cols-4 gap-2 sm:gap-3">
           <CountdownUnit value={days} label="Days" />
           <CountdownUnit value={hours} label="Hours" />
           <CountdownUnit value={minutes} label="Minutes" />
           <CountdownUnit value={seconds} label="Seconds" />
         </div>
       ) : (
-        <div
-          className={`mt-5 rounded-xl border p-5 text-center ${
-            isEnded
-              ? "border-rose-200 bg-rose-50"
-              : "border-slate-200 bg-white"
-          }`}
-        >
-          <p
-            className={`text-sm font-semibold ${
-              isEnded ? "text-rose-700" : "text-slate-600"
-            }`}
-          >
-            {countdown.message}
-          </p>
-        </div>
+        <p className="mt-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+          {countdown.message}
+        </p>
       )}
-
-      <p className="mt-4 text-xs leading-5 text-slate-500">
-        {countdown.message}
-      </p>
     </div>
   );
 }
 
 /* =========================================================
-   SMALL UI COMPONENTS
+   UI COMPONENTS
 ========================================================= */
 
 function StatusPill({ status }) {
-  const presentation =
-    statusPresentation[status] || statusPresentation.unavailable;
+  const item = STATUS[status] || STATUS.not_scheduled;
 
   return (
     <span
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${presentation.border} ${presentation.background} ${presentation.text}`}
+      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-bold ${item.border} ${item.background} ${item.text}`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${presentation.dot}`} />
-      {presentation.label}
+      <span className={`h-1.5 w-1.5 rounded-full ${item.dot}`} />
+      {item.label}
     </span>
-  );
-}
-
-function InfoTile({ icon: Icon, label, value }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-      <div className="mb-2 flex items-center gap-2 text-xs text-slate-500">
-        <Icon size={14} />
-        {label}
-      </div>
-
-      <div className="text-sm font-semibold text-slate-900">
-        {value || "—"}
-      </div>
-    </div>
   );
 }
 
@@ -754,9 +661,9 @@ function PrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled || loading}
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-blue-600/15 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-blue-600/15 transition hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
     >
-      {loading ? <Loader2 size={17} className="animate-spin" /> : null}
+      {loading && <Loader2 size={16} className="animate-spin" />}
       {children}
     </button>
   );
@@ -773,10 +680,49 @@ function SecondaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50/50 disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
     >
       {children}
     </button>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, tone = "blue" }) {
+  const tones = {
+    blue: "border-blue-100 bg-blue-50 text-blue-600",
+    green: "border-emerald-100 bg-emerald-50 text-emerald-600",
+    amber: "border-amber-100 bg-amber-50 text-amber-600",
+    rose: "border-rose-100 bg-rose-50 text-rose-600",
+  };
+
+  return (
+    <div className={`${PANEL} p-4 sm:p-5`}>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs font-semibold text-slate-500">{label}</p>
+        <span
+          className={`flex h-9 w-9 items-center justify-center rounded-xl border ${tones[tone]}`}
+        >
+          <Icon size={17} />
+        </span>
+      </div>
+      <p className="mt-3 text-3xl font-black tracking-tight text-slate-950">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function InfoTile({ icon: Icon, label, value }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+      <div className="mb-2 flex items-center gap-2 text-xs text-slate-500">
+        <Icon size={14} />
+        {label}
+      </div>
+      <div className="text-sm font-bold text-slate-900">
+        {value || "—"}
+      </div>
+    </div>
   );
 }
 
@@ -868,7 +814,6 @@ export default function StudentCBT() {
       });
 
       const contentType = response.headers.get("content-type") || "";
-
       let payload = {};
 
       if (contentType.includes("application/json")) {
@@ -900,7 +845,7 @@ export default function StudentCBT() {
   );
 
   /* =========================================================
-     MARK A SUBJECT AS SUBMITTED IMMEDIATELY
+     MARK SUBJECT SUBMITTED
   ========================================================= */
 
   const markSubjectSubmitted = useCallback(
@@ -933,40 +878,30 @@ export default function StudentCBT() {
       );
 
       if (selectedSubject) {
-        const sameSelectedExam =
+        const sameExam =
           targetExamId &&
           String(getExamId(selectedSubject)) === String(targetExamId);
 
-        const sameSelectedSubject =
+        const sameSubject =
           targetSubject &&
           normalizeSubject(selectedSubject.subject) === targetSubject;
 
-        if (sameSelectedExam || sameSelectedSubject) {
+        if (sameExam || sameSubject) {
           setSelectedSubject((current) =>
             current
-              ? makeSubmittedSubject(
-                  current,
-                  submittedAt,
-                  attemptId
-                )
+              ? makeSubmittedSubject(current, submittedAt, attemptId)
               : current
           );
         }
       }
 
-      if (selectedExam) {
-        const sameSelectedExam =
-          targetExamId &&
-          String(getExamId(selectedExam)) === String(targetExamId);
-
-        if (sameSelectedExam) {
+      if (selectedExam && targetExamId) {
+        if (
+          String(getExamId(selectedExam)) === String(targetExamId)
+        ) {
           setSelectedExam((current) =>
             current
-              ? makeSubmittedSubject(
-                  current,
-                  submittedAt,
-                  attemptId
-                )
+              ? makeSubmittedSubject(current, submittedAt, attemptId)
               : current
           );
         }
@@ -976,7 +911,7 @@ export default function StudentCBT() {
   );
 
   /* =========================================================
-     LOAD ENROLLED SUBJECTS AND SUBMISSION STATUS
+     LOAD DASHBOARD
   ========================================================= */
 
   const loadDashboard = useCallback(async () => {
@@ -993,9 +928,7 @@ export default function StudentCBT() {
         outletContext?.user ||
         null;
 
-      if (sourceStudent) {
-        setStudent(sourceStudent);
-      }
+      if (sourceStudent) setStudent(sourceStudent);
 
       const rawSubjectRows = getPayloadArray(
         payload,
@@ -1077,13 +1010,12 @@ export default function StudentCBT() {
           nestedExam?.id
         );
 
-        const matchingExamById =
-          rowExamId
-            ? rawExams.find(
-                (exam) =>
-                  String(exam?.id) === String(rowExamId)
-              )
-            : null;
+        const matchingExamById = rowExamId
+          ? rawExams.find(
+              (exam) =>
+                String(exam?.id) === String(rowExamId)
+            )
+          : null;
 
         const exam =
           nestedExam ||
@@ -1093,7 +1025,6 @@ export default function StudentCBT() {
 
         const combined = {
           ...(existingRow || {}),
-
           subject: subjectName,
           exam: exam || null,
 
@@ -1285,14 +1216,9 @@ export default function StudentCBT() {
               isSubmitted: false,
             };
 
-        const scheduleStatus = getScheduleStatus(
-          finalSubject,
-          Date.now()
-        );
-
         return {
           ...finalSubject,
-          status: scheduleStatus,
+          status: getScheduleStatus(finalSubject, Date.now()),
         };
       });
 
@@ -1306,13 +1232,11 @@ export default function StudentCBT() {
           null
       );
 
-      if (!mappedSubjects.length) {
-        setNotice(
-          "No registered subjects were returned for this student. Please contact the Academy administrator."
-        );
-      } else {
-        setNotice("");
-      }
+      setNotice(
+        mappedSubjects.length
+          ? ""
+          : "No registered subjects were returned for this student. Please contact the Academy administrator."
+      );
     } catch (requestError) {
       setError(
         requestError.message ||
@@ -1328,44 +1252,39 @@ export default function StudentCBT() {
   }, [loadDashboard]);
 
   /* =========================================================
-     LIVE ACADEMY-WIDE COUNTDOWN
+     REFRESH SCHEDULE AND STATUS
   ========================================================= */
 
   useEffect(() => {
     if (screen !== "subjects") return undefined;
 
-    const interval = window.setInterval(() => {
-      setScheduleNow(Date.now());
-    }, 1000);
+    const tick = window.setInterval(
+      () => setScheduleNow(Date.now()),
+      1000
+    );
 
-    return () => window.clearInterval(interval);
+    return () => window.clearInterval(tick);
   }, [screen]);
-
-  /* =========================================================
-     REFRESH ADMIN SCHEDULE
-  ========================================================= */
 
   useEffect(() => {
     if (screen !== "subjects") return undefined;
 
     let active = true;
 
-    const refreshGlobalSchedule = async () => {
+    const refreshSchedule = async () => {
       try {
         const payload = await apiRequest("/exams");
 
         if (!active) return;
 
-        const latestSchedule =
+        const latest =
           payload?.examInfo ||
           payload?.examination ||
           payload?.details ||
           payload?.data?.examInfo ||
           null;
 
-        if (latestSchedule) {
-          setExamInfo(latestSchedule);
-        }
+        if (latest) setExamInfo(latest);
 
         setScheduleNow(Date.now());
       } catch (refreshError) {
@@ -1376,20 +1295,13 @@ export default function StudentCBT() {
       }
     };
 
-    const interval = window.setInterval(
-      refreshGlobalSchedule,
-      30000
-    );
+    const interval = window.setInterval(refreshSchedule, 30000);
 
     return () => {
       active = false;
       window.clearInterval(interval);
     };
   }, [screen, apiRequest]);
-
-  /* =========================================================
-     REFRESH SUBJECT SCHEDULE STATUS
-  ========================================================= */
 
   useEffect(() => {
     if (screen !== "subjects") return undefined;
@@ -1409,7 +1321,7 @@ export default function StudentCBT() {
   }, [screen]);
 
   /* =========================================================
-     OPEN ONE SUBJECT
+     OPEN SUBJECT
   ========================================================= */
 
   const openSubject = useCallback(
@@ -1424,10 +1336,7 @@ export default function StudentCBT() {
         return;
       }
 
-      const status = getScheduleStatus(
-        subjectRow,
-        Date.now()
-      );
+      const status = getScheduleStatus(subjectRow, Date.now());
 
       if (status !== "available") {
         setError(
@@ -1437,7 +1346,6 @@ export default function StudentCBT() {
               ? "The scheduled time for this examination has ended."
               : "An examination has not been scheduled for this subject yet."
         );
-
         return;
       }
 
@@ -1487,7 +1395,6 @@ export default function StudentCBT() {
 
         setSelectedExam({
           ...exam,
-
           id: firstValue(exam?.id, examId),
 
           subject: firstValue(
@@ -1560,7 +1467,7 @@ export default function StudentCBT() {
   );
 
   /* =========================================================
-     START EXAMINATION
+     START EXAM
   ========================================================= */
 
   const startExam = useCallback(async () => {
@@ -1576,12 +1483,10 @@ export default function StudentCBT() {
       return;
     }
 
-    const latestStatus = getScheduleStatus(
-      selectedSubject,
-      Date.now()
-    );
-
-    if (latestStatus !== "available") {
+    if (
+      getScheduleStatus(selectedSubject, Date.now()) !==
+      "available"
+    ) {
       setError("This examination is not currently available.");
       setScreen("subjects");
       await loadDashboard();
@@ -1645,7 +1550,6 @@ export default function StudentCBT() {
 
       setAnswers(initialAnswers);
       answersRef.current = initialAnswers;
-
       lastSavedRef.current = JSON.stringify(initialAnswers);
 
       setCurrentQuestionIndex(0);
@@ -1671,10 +1575,7 @@ export default function StudentCBT() {
 
       if (expiry) {
         const parsed = new Date(expiry).getTime();
-
-        if (Number.isFinite(parsed)) {
-          deadline = parsed;
-        }
+        if (Number.isFinite(parsed)) deadline = parsed;
       }
 
       if (
@@ -1730,7 +1631,6 @@ export default function StudentCBT() {
         setError("");
 
         await loadDashboard();
-
         markSubjectSubmitted(selectedSubject, submittedAt);
       } else {
         setError(
@@ -1763,9 +1663,7 @@ export default function StudentCBT() {
 
       const serialized = JSON.stringify(answersToSave || {});
 
-      if (serialized === lastSavedRef.current) {
-        return;
-      }
+      if (serialized === lastSavedRef.current) return;
 
       if (!quiet) setSaving(true);
 
@@ -1817,16 +1715,14 @@ export default function StudentCBT() {
   );
 
   /* =========================================================
-     SUBMIT EXAMINATION
+     SUBMIT EXAM
   ========================================================= */
 
   const submitExam = useCallback(
     async (automatic = false) => {
       const currentAttempt = attemptRef.current;
 
-      if (!currentAttempt?.id || submittingRef.current) {
-        return;
-      }
+      if (!currentAttempt?.id || submittingRef.current) return;
 
       submittingRef.current = true;
       setSubmitting(true);
@@ -1868,24 +1764,24 @@ export default function StudentCBT() {
           }
         );
 
-        const submissionResult =
+        const result =
           submissionPayload?.result ||
           submissionPayload?.data?.result ||
           submissionPayload?.data ||
           submissionPayload;
 
         const submittedAt = firstValue(
-          submissionResult?.submittedAt,
-          submissionResult?.submitted_at,
+          result?.submittedAt,
+          result?.submitted_at,
           submissionPayload?.submittedAt,
           submissionPayload?.submitted_at,
-          submissionResult?.attempt?.submitted_at,
+          result?.attempt?.submitted_at,
           new Date().toISOString()
         );
 
         const submittedAttemptId = firstValue(
-          submissionResult?.attempt?.id,
-          submissionResult?.attempt_id,
+          result?.attempt?.id,
+          result?.attempt_id,
           submissionPayload?.attempt?.id,
           currentAttempt.id
         );
@@ -1929,7 +1825,7 @@ export default function StudentCBT() {
   );
 
   /* =========================================================
-     INDIVIDUAL EXAMINATION COUNTDOWN
+     INDIVIDUAL EXAM TIMER
   ========================================================= */
 
   useEffect(() => {
@@ -1964,17 +1860,14 @@ export default function StudentCBT() {
     return () => window.clearInterval(interval);
   }, [screen, submitExam]);
 
-  /* =========================================================
-     CLEANUP
-  ========================================================= */
-
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current);
       }
-    };
-  }, []);
+    },
+    []
+  );
 
   /* =========================================================
      RETURN TO SUBJECTS
@@ -2048,14 +1941,13 @@ export default function StudentCBT() {
     }
 
     if (!Array.isArray(options)) {
-      if (options && typeof options === "object") {
-        options = Object.entries(options).map(([label, text]) => ({
-          label,
-          text,
-        }));
-      } else {
-        options = [];
-      }
+      options =
+        options && typeof options === "object"
+          ? Object.entries(options).map(([label, text]) => ({
+              label,
+              text,
+            }))
+          : [];
     }
 
     return options.map((option, index) => {
@@ -2149,10 +2041,6 @@ export default function StudentCBT() {
     questions.length - answeredCount
   );
 
-  /* =========================================================
-     ANSWER SELECTION
-  ========================================================= */
-
   const selectAnswer = useCallback(
     (option) => {
       if (!currentQuestionId) return;
@@ -2169,7 +2057,6 @@ export default function StudentCBT() {
           : option;
 
       const answer = clean(selectedValue);
-
       if (!answer) return;
 
       updateAnswer(currentQuestionId, answer);
@@ -2196,7 +2083,7 @@ export default function StudentCBT() {
   );
 
   /* =========================================================
-     SUBJECT COUNTS
+     DASHBOARD DATA
   ========================================================= */
 
   const submittedSubjects = useMemo(
@@ -2246,247 +2133,302 @@ export default function StudentCBT() {
     )
   );
 
+  const generalStart = firstValue(
+    examInfo?.scheduled_start_at,
+    examInfo?.start_at,
+    examInfo?.startAt,
+    examInfo?.exam_start_at,
+    examInfo?.schedule_start_at
+  );
+
+  const generalEnd = firstValue(
+    examInfo?.scheduled_end_at,
+    examInfo?.end_at,
+    examInfo?.endAt,
+    examInfo?.exam_end_at,
+    examInfo?.schedule_end_at
+  );
+
+  const generalTitle = firstValue(
+    examInfo?.title,
+    examInfo?.exam_title,
+    "General Examination Schedule"
+  );
+
   /* =========================================================
-     SCREEN 1: WELCOME
+     WELCOME
   ========================================================= */
 
   const renderWelcome = () => (
-    <main className="mx-auto flex min-h-[calc(100vh-90px)] w-full max-w-7xl items-center px-4 py-10 sm:px-6 lg:px-8">
-      <div className="grid w-full items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-        <motion.div
+    <main className="mx-auto flex min-h-[calc(100vh-90px)] w-full max-w-[1500px] items-center px-4 py-8 sm:px-6 lg:px-8">
+      <div className="grid w-full items-center gap-6 lg:grid-cols-[1.08fr_0.92fr]">
+        <motion.section
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45 }}
+          className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#082c61] via-[#0c4b91] to-[#1474c9] px-6 py-10 text-white shadow-xl shadow-blue-900/10 sm:px-10 sm:py-12"
         >
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700">
-            <ShieldCheck size={14} />
-            Secure Academy Examination
-          </div>
+          <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full border-[35px] border-white/[0.06]" />
+          <div className="pointer-events-none absolute -bottom-32 -left-16 h-72 w-72 rounded-full bg-cyan-300/10 blur-3xl" />
 
-          <p className="mb-3 text-sm font-bold uppercase tracking-[0.22em] text-blue-600">
-            Welcome to
-          </p>
-
-          <h1 className="max-w-2xl text-4xl font-black leading-[1.08] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
-            Scholiqen CBT
-            <span className="mt-2 block text-blue-600">
-              Academy Session Examination
+          <div className="relative">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-blue-50">
+              <ShieldCheck size={14} />
+              Secure Academy examination
             </span>
-          </h1>
 
-          <p className="mt-6 max-w-xl text-base leading-8 text-slate-600">
-            Your examination portal is ready. Review the
-            examination details and instructions before
-            proceeding to the subjects registered under your
-            Academy enrollment.
-          </p>
+            <h1 className="mt-7 max-w-2xl text-3xl font-black leading-tight tracking-tight sm:text-5xl">
+              Excel in Your Exams with Scholiqen Academy
+            </h1>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <PrimaryButton onClick={() => setScreen("details")}>
-              Proceed to Examination Details
+            <p className="mt-4 max-w-xl text-sm leading-7 text-blue-100 sm:text-base">
+              Take your computer-based examinations, track your
+              submissions and continue your learning journey with
+              confidence.
+            </p>
+
+            <PrimaryButton
+              onClick={() => setScreen("details")}
+              className="mt-7 bg-white text-blue-800 shadow-none hover:bg-blue-50"
+            >
+              Continue to Examination
               <ArrowRight size={17} />
             </PrimaryButton>
 
-            <span className="text-xs text-slate-500">
-              Please read the instructions carefully.
-            </span>
-          </div>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0.97 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
-          className="relative"
-        >
-          <div className="absolute -inset-5 rounded-[2rem] bg-blue-500/[0.06] blur-3xl" />
-
-          <div className={`${DARK_PANEL} relative overflow-hidden p-6 sm:p-8`}>
-            <div className="absolute right-0 top-0 h-44 w-44 rounded-full bg-blue-500/[0.06] blur-3xl" />
-
-            <div className="relative flex min-h-[330px] flex-col justify-between">
-              <div>
-                <div className="mb-7 flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-200 bg-blue-50 text-blue-600">
-                  <GraduationCap size={34} />
-                </div>
-
-                <h2 className="text-2xl font-bold text-slate-900">
-                  Your examination journey
-                </h2>
-
-                <p className="mt-2 max-w-sm text-sm leading-6 text-slate-600">
-                  Follow the steps in order. Each subject
-                  examination is independent and follows its
-                  own approved schedule.
-                </p>
-              </div>
-
-              <div className="mt-8 space-y-4">
-                {[
-                  ["01", "Welcome and examination details"],
-                  ["02", "Review your registered subjects"],
-                  ["03", "Take each available subject examination"],
-                  ["04", "Submit your answers"],
-                ].map(([number, label]) => (
-                  <div key={number} className="flex items-center gap-3">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700">
-                      {number}
-                    </span>
-
-                    <span className="text-sm font-medium text-slate-700">
-                      {label}
-                    </span>
-                  </div>
-                ))}
-              </div>
+            <div className="mt-9 flex flex-wrap gap-5 text-xs font-medium text-blue-100">
+              <span className="flex items-center gap-2">
+                <CheckCircle2 size={15} />
+                Secure examination
+              </span>
+              <span className="flex items-center gap-2">
+                <Clock3 size={15} />
+                Timed sessions
+              </span>
+              <span className="flex items-center gap-2">
+                <ClipboardCheck size={15} />
+                Automatic answer saving
+              </span>
             </div>
           </div>
-        </motion.div>
+        </motion.section>
+
+        <motion.section
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.08 }}
+          className={`${PANEL} p-6 sm:p-8`}
+        >
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-600">
+            <GraduationCap size={30} />
+          </div>
+
+          <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-blue-600">
+            Welcome back
+          </p>
+
+          <h2 className="mt-2 text-2xl font-black text-slate-950">
+            {studentName}
+          </h2>
+
+          <p className="mt-2 text-sm leading-6 text-slate-500">
+            Your examination portal is ready. Review your
+            examination instructions and registered subjects
+            before beginning.
+          </p>
+
+          <div className="mt-7 space-y-4">
+            {[
+              ["01", "Review examination details"],
+              ["02", "Check your registered subjects"],
+              ["03", "Start an available examination"],
+              ["04", "Submit your answers"],
+            ].map(([number, label]) => (
+              <div key={number} className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-xs font-black text-blue-700">
+                  {number}
+                </span>
+                <span className="text-sm font-semibold text-slate-700">
+                  {label}
+                </span>
+              </div>
+            ))}
+          </div>
+        </motion.section>
       </div>
     </main>
   );
 
   /* =========================================================
-     SCREEN 3: REGISTERED SUBJECTS
+     SUBJECTS DASHBOARD
   ========================================================= */
 
   const renderSubjects = () => (
-    <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-7 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+    <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
+      {/* Dashboard heading */}
+      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
-            Student examination portal
+          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-600">
+            Scholiqen Academy / Student CBT
           </p>
 
-          <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">
-            Your Registered Subjects
+          <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+            Your Examination Dashboard
           </h1>
 
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
-            All subjects in your Academy enrollment are listed
-            below. Each subject has its own questions, schedule
-            and examination duration.
+          <p className="mt-2 text-sm text-slate-500">
+            Welcome back, {studentName}. Manage your registered
+            examinations from here.
           </p>
         </div>
 
-        <SecondaryButton onClick={loadDashboard} disabled={loading}>
+        <SecondaryButton
+          onClick={loadDashboard}
+          disabled={loading}
+        >
           <RefreshCw
             size={15}
             className={loading ? "animate-spin" : ""}
           />
-          Refresh
+          Refresh dashboard
         </SecondaryButton>
       </div>
 
-      {(() => {
-        const generalStart = firstValue(
-          examInfo?.scheduled_start_at,
-          examInfo?.start_at,
-          examInfo?.startAt,
-          examInfo?.exam_start_at,
-          examInfo?.schedule_start_at
-        );
+      {/* Hero */}
+      <section className="relative mb-6 overflow-hidden rounded-[22px] bg-gradient-to-r from-[#092e65] via-[#104f91] to-[#1476c9] px-6 py-7 text-white shadow-lg shadow-blue-900/10 sm:px-8">
+        <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border-[30px] border-white/[0.06]" />
+        <div className="pointer-events-none absolute right-32 top-0 h-48 w-48 rounded-full bg-cyan-300/10 blur-3xl" />
 
-        const generalEnd = firstValue(
-          examInfo?.scheduled_end_at,
-          examInfo?.end_at,
-          examInfo?.endAt,
-          examInfo?.exam_end_at,
-          examInfo?.schedule_end_at
-        );
+        <div className="relative flex flex-col justify-between gap-6 md:flex-row md:items-center">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-blue-50">
+              <Sparkles size={13} />
+              Your learning journey continues
+            </span>
 
-        const generalTitle = firstValue(
-          examInfo?.title,
-          examInfo?.exam_title,
-          "General Examination Schedule"
-        );
+            <h2 className="mt-4 text-2xl font-black leading-tight sm:text-3xl">
+              Excel in Your Exams with Scholiqen Academy
+            </h2>
 
-        return (
-          <section className={`${DARK_PANEL} mb-6 p-5 sm:p-6`}>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">
-                  Academy-wide schedule
-                </p>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">
+              Take your CBT examinations, complete your registered
+              subjects and keep track of your examination progress.
+            </p>
+          </div>
 
-                <h2 className="mt-2 text-lg font-bold text-slate-900">
-                  {generalTitle}
-                </h2>
-
-                <p className="mt-1 text-xs leading-5 text-slate-500">
-                  General examination dates and times configured by the administrator.
-                </p>
-              </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/20 bg-white/10">
+              <GraduationCap size={34} />
             </div>
 
-            <AcademyScheduleCountdown
-              startAt={generalStart}
-              endAt={generalEnd}
-              now={scheduleNow}
-            />
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <InfoTile
-                icon={CalendarDays}
-                label="General start"
-                value={formatDateTime(generalStart)}
-              />
-
-              <InfoTile
-                icon={Clock3}
-                label="General end"
-                value={formatDateTime(generalEnd)}
-              />
+            <div>
+              <p className="text-xs font-medium text-blue-100">
+                Registered subjects
+              </p>
+              <p className="text-3xl font-black">
+                {subjects.length}
+              </p>
             </div>
-          </section>
-        );
-      })()}
-
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className={`${DARK_PANEL} p-4`}>
-          <p className="text-xs text-slate-500">Available now</p>
-          <p className="mt-1 text-2xl font-black text-emerald-600">
-            {subjectCounts.available}
-          </p>
+          </div>
         </div>
+      </section>
 
-        <div className={`${DARK_PANEL} p-4`}>
-          <p className="text-xs text-slate-500">Upcoming</p>
-          <p className="mt-1 text-2xl font-black text-amber-600">
-            {subjectCounts.upcoming}
-          </p>
-        </div>
-
-        <div className={`${DARK_PANEL} p-4`}>
-          <p className="text-xs text-slate-500">Closed</p>
-          <p className="mt-1 text-2xl font-black text-rose-600">
-            {subjectCounts.closed}
-          </p>
-        </div>
-
-        <div className={`${DARK_PANEL} p-4`}>
-          <p className="text-xs text-slate-500">Submitted</p>
-          <p className="mt-1 text-2xl font-black text-emerald-600">
-            {subjectCounts.submitted}
-          </p>
-        </div>
+      {/* Statistics */}
+      <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard
+          icon={BookOpen}
+          label="Registered subjects"
+          value={subjects.length}
+          tone="blue"
+        />
+        <StatCard
+          icon={Play}
+          label="Available now"
+          value={subjectCounts.available}
+          tone="green"
+        />
+        <StatCard
+          icon={Clock3}
+          label="Upcoming"
+          value={subjectCounts.upcoming}
+          tone="amber"
+        />
+        <StatCard
+          icon={CheckCircle2}
+          label="Submitted"
+          value={subjectCounts.submitted}
+          tone="green"
+        />
       </div>
 
-      {error && (
-        <div className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-          <Info size={17} className="mt-0.5 shrink-0" />
-          <span>{error}</span>
+      {/* General schedule */}
+      <section className={`${PANEL} mb-6 p-5 sm:p-6`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-blue-600">
+              <CalendarDays size={17} />
+              <p className="text-[10px] font-black uppercase tracking-[0.17em]">
+                Academy-wide schedule
+              </p>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setError("")}
-            className="ml-auto text-rose-500 hover:text-rose-700"
-            aria-label="Dismiss error"
-          >
-            <X size={16} />
-          </button>
+            <h2 className="mt-2 text-lg font-black text-slate-900">
+              {generalTitle}
+            </h2>
+
+            <p className="mt-1 text-xs text-slate-500">
+              General examination dates and times configured by
+              the Academy administrator.
+            </p>
+          </div>
+
+          <span className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-bold text-blue-700">
+            Live schedule
+          </span>
         </div>
-      )}
+
+        <AcademyScheduleCountdown
+          startAt={generalStart}
+          endAt={generalEnd}
+          now={scheduleNow}
+        />
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <InfoTile
+            icon={CalendarDays}
+            label="General start"
+            value={formatDateTime(generalStart)}
+          />
+          <InfoTile
+            icon={Clock3}
+            label="General end"
+            value={formatDateTime(generalEnd)}
+          />
+        </div>
+      </section>
+
+      {/* Error */}
+      <AnimatePresence>
+        {error && (
+          <motion.div
+            initial={{ opacity: 0, y: -5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+          >
+            <Info size={17} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+
+            <button
+              type="button"
+              onClick={() => setError("")}
+              className="ml-auto text-rose-500 hover:text-rose-700"
+              aria-label="Dismiss error"
+            >
+              <X size={16} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {notice && (
         <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -2494,171 +2436,183 @@ export default function StudentCBT() {
         </div>
       )}
 
-      {loading && !subjects.length ? (
-        <div className={`${DARK_PANEL} flex min-h-56 items-center justify-center gap-3 text-sm text-slate-500`}>
-          <Loader2 className="animate-spin text-blue-600" size={20} />
-          Loading your registered subjects...
+      {/* Available examinations */}
+      <section className={`${PANEL} p-5 sm:p-6`}>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
+                <ClipboardCheck size={18} />
+              </span>
+
+              <div>
+                <h2 className="text-lg font-black text-slate-950">
+                  Available CBT Examinations
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Your registered subjects and their examination status.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[10px] font-bold text-slate-600">
+            {subjects.length} subject{subjects.length === 1 ? "" : "s"}
+          </span>
         </div>
-      ) : subjects.length ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {subjects.map((item, index) => {
-            const submitted = isExamSubmitted(item);
 
-            const status = submitted
-              ? "submitted"
-              : getScheduleStatus(item, scheduleNow);
+        {loading && !subjects.length ? (
+          <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-slate-500">
+            <Loader2 className="animate-spin text-blue-600" size={20} />
+            Loading your registered subjects...
+          </div>
+        ) : subjects.length ? (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {subjects.map((item, index) => {
+              const submitted = isExamSubmitted(item);
 
-            const exam = getExamFromSubject(item);
+              const status = submitted
+                ? "submitted"
+                : getScheduleStatus(item, scheduleNow);
 
-            const presentation =
-              statusPresentation[status] ||
-              statusPresentation.unavailable;
+              const exam = getExamFromSubject(item);
+              const presentation =
+                STATUS[status] || STATUS.not_scheduled;
 
-            const canOpen =
-              !submitted &&
-              status === "available" &&
-              Boolean(getExamId(item));
+              const canOpen =
+                !submitted &&
+                status === "available" &&
+                Boolean(getExamId(item));
 
-            const cardKey = `${normalizeSubject(item.subject)}-${getExamId(item) || "none"}`;
+              const cardKey = `${normalizeSubject(item.subject)}-${getExamId(item) || "none"}`;
 
-            const submittedLabelVisible =
-              submitted && activeSubmittedCard === cardKey;
+              const submittedLabelVisible =
+                submitted && activeSubmittedCard === cardKey;
 
-            const revealSubmitted = () => {
-              if (submitted) {
-                setActiveSubmittedCard(cardKey);
-              }
-            };
-
-            return (
-              <motion.article
-                key={cardKey}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  delay: Math.min(index * 0.035, 0.2),
-                }}
-                role={submitted ? "button" : undefined}
-                tabIndex={submitted ? 0 : undefined}
-                aria-label={
-                  submitted
-                    ? `${item.subject} — Submitted`
-                    : undefined
-                }
-                onClick={revealSubmitted}
-                onKeyDown={(event) => {
-                  if (
-                    submitted &&
-                    (event.key === "Enter" || event.key === " ")
-                  ) {
-                    event.preventDefault();
-                    revealSubmitted();
-                  }
-                }}
-                className={`${DARK_PANEL} group relative flex min-h-[270px] flex-col overflow-hidden p-5 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:shadow-slate-200/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 ${
-                  submitted
-                    ? "cursor-pointer border-emerald-200"
-                    : ""
-                }`}
-              >
-                <div
-                  className={`flex min-h-full flex-1 flex-col ${
+              return (
+                <motion.article
+                  key={cardKey}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    delay: Math.min(index * 0.035, 0.2),
+                  }}
+                  className={`group relative flex min-h-[270px] flex-col overflow-hidden rounded-2xl border bg-white p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${
                     submitted
-                      ? "opacity-45 grayscale transition-all duration-200 group-hover:opacity-65 group-hover:grayscale-0"
-                      : ""
+                      ? "border-emerald-200"
+                      : "border-slate-200 hover:border-blue-200"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div
-                      className={`flex h-11 w-11 items-center justify-center rounded-xl border ${
-                        submitted
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-600"
-                          : "border-blue-100 bg-blue-50 text-blue-600"
-                      }`}
-                    >
-                      {submitted ? (
-                        <CheckCircle2 size={21} />
-                      ) : (
-                        <BookOpen size={21} />
-                      )}
+                  <div
+                    className={`flex flex-1 flex-col ${
+                      submitted
+                        ? "opacity-60 grayscale-[0.5]"
+                        : ""
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div
+                        className={`flex h-12 w-12 items-center justify-center rounded-xl border ${
+                          submitted
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+                            : "border-blue-100 bg-blue-50 text-blue-600"
+                        }`}
+                      >
+                        {submitted ? (
+                          <CheckCircle2 size={22} />
+                        ) : (
+                          <BookOpen size={22} />
+                        )}
+                      </div>
+
+                      <StatusPill status={status} />
                     </div>
 
-                    {!submitted && <StatusPill status={status} />}
-                  </div>
+                    <div className="mt-5">
+                      <h3 className="text-lg font-black text-slate-950">
+                        {item.subject}
+                      </h3>
 
-                  <div className="mt-5">
-                    <h2 className="text-lg font-bold text-slate-900">
-                      {item.subject}
-                    </h2>
-
-                    <p className="mt-1 text-xs text-slate-500">
-                      {clean(
-                        firstValue(
-                          item.title,
-                          exam?.title,
-                          `${item.subject} Examination`
-                        )
-                      )}
-                    </p>
-                  </div>
-
-                  <div className="mt-5 space-y-3">
-                    <div className="flex items-center gap-2 text-xs text-slate-600">
-                      <CalendarDays size={14} className="text-slate-400" />
-                      <span>
-                        Starts: {formatDateTime(item.scheduled_start_at)}
-                      </span>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {clean(
+                          firstValue(
+                            item.title,
+                            exam?.title,
+                            `${item.subject} Examination`
+                          )
+                        )}
+                      </p>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-slate-600">
-                      <CalendarDays size={14} className="text-slate-400" />
-                      <span>
-                        Ends: {formatDateTime(item.scheduled_end_at)}
-                      </span>
+                    <div className="mt-5 space-y-3">
+                      <div className="flex items-center gap-2 text-xs text-slate-600">
+                        <CalendarDays
+                          size={14}
+                          className="shrink-0 text-slate-400"
+                        />
+                        <span>
+                          Starts: {formatDateTime(item.scheduled_start_at)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs text-slate-600">
+                        <CalendarDays
+                          size={14}
+                          className="shrink-0 text-slate-400"
+                        />
+                        <span>
+                          Ends: {formatDateTime(item.scheduled_end_at)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs text-slate-600">
+                        <Clock3
+                          size={14}
+                          className="shrink-0 text-slate-400"
+                        />
+                        <span>
+                          Duration:{" "}
+                          {item.duration_minutes
+                            ? `${item.duration_minutes} minutes`
+                            : "Set by administrator"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs text-slate-600">
+                        <FileText
+                          size={14}
+                          className="shrink-0 text-slate-400"
+                        />
+                        <span>
+                          {item.total_questions
+                            ? `${item.total_questions} questions`
+                            : "Questions set by administrator"}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-slate-600">
-                      <Clock3 size={14} className="text-slate-400" />
-                      <span>
-                        Duration:{" "}
-                        {item.duration_minutes
-                          ? `${item.duration_minutes} minutes`
-                          : "Set by administrator"}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-xs text-slate-600">
-                      <FileText size={14} className="text-slate-400" />
-                      <span>
-                        {item.total_questions
-                          ? `${item.total_questions} questions`
-                          : "Questions set by administrator"}
-                      </span>
-                    </div>
-                  </div>
-
-                  {!submitted && (
                     <div className="mt-auto pt-6">
-                      {canOpen ? (
+                      {submitted ? (
+                        <div className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 text-sm font-bold text-emerald-700">
+                          <CheckCircle2 size={16} />
+                          Examination submitted
+                        </div>
+                      ) : canOpen ? (
                         <PrimaryButton
                           className="w-full"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openSubject(item);
-                          }}
+                          onClick={() => openSubject(item)}
                           loading={
                             loading &&
                             selectedSubject?.subject === item.subject
                           }
                         >
-                          View Examination
-                          <ArrowRight size={16} />
+                          <Play size={15} fill="currentColor" />
+                          Start CBT
+                          <ArrowRight size={15} />
                         </PrimaryButton>
                       ) : (
-                        <button
-                          type="button"
-                          disabled
-                          className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold ${presentation.border} ${presentation.background} ${presentation.text} opacity-90`}
+                        <div
+                          className={`flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold ${presentation.border} ${presentation.background} ${presentation.text}`}
                         >
                           {status === "upcoming" ? (
                             <LockKeyhole size={15} />
@@ -2669,54 +2623,101 @@ export default function StudentCBT() {
                           )}
 
                           {status === "upcoming"
-                            ? "Not Yet Available"
+                            ? "Not yet available"
                             : status === "closed"
-                              ? "Examination Closed"
-                              : "Not Scheduled"}
-                        </button>
+                              ? "Examination closed"
+                              : "Not scheduled"}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-
-                {submitted && (
-                  <div
-                    className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/75 backdrop-blur-[2px] transition-opacity duration-200 ${
-                      submittedLabelVisible
-                        ? "opacity-100"
-                        : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-5 py-2.5 text-sm font-black tracking-wide text-emerald-700 shadow-sm">
-                      <CheckCircle2 size={17} />
-                      Submitted
-                    </span>
                   </div>
-                )}
-              </motion.article>
-            );
-          })}
-        </div>
-      ) : (
-        <div className={`${DARK_PANEL} flex min-h-64 flex-col items-center justify-center px-6 text-center`}>
-          <BookOpen size={34} className="text-slate-400" />
 
-          <h2 className="mt-4 text-lg font-bold text-slate-900">
-            No registered subjects found
-          </h2>
+                  {submitted && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveSubmittedCard(
+                          submittedLabelVisible ? null : cardKey
+                        );
+                      }}
+                      className="absolute right-3 top-3 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-emerald-700 shadow-sm"
+                    >
+                      {submittedLabelVisible
+                        ? "Submitted"
+                        : "View status"}
+                    </button>
+                  )}
+                </motion.article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-400">
+              <BookOpen size={30} />
+            </div>
 
-          <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
-            Your enrolled subjects could not be loaded. Please
-            contact the Academy administrator to confirm your
-            enrollment.
-          </p>
-        </div>
+            <h3 className="mt-4 text-lg font-black text-slate-900">
+              No registered subjects found
+            </h3>
+
+            <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">
+              Your enrolled subjects could not be loaded. Please
+              contact the Academy administrator to confirm your
+              enrollment.
+            </p>
+
+            <SecondaryButton
+              onClick={loadDashboard}
+              disabled={loading}
+              className="mt-5"
+            >
+              <RefreshCw
+                size={15}
+                className={loading ? "animate-spin" : ""}
+              />
+              Try again
+            </SecondaryButton>
+          </div>
+        )}
+      </section>
+
+      {/* Submission summary */}
+      {submittedSubjects.length > 0 && (
+        <section className={`${PANEL} mt-6 p-5 sm:p-6`}>
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-600">
+              <Trophy size={19} />
+            </span>
+
+            <div>
+              <h2 className="font-black text-slate-900">
+                Completed examinations
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Subjects you have already submitted.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {submittedSubjects.map((item) => (
+              <span
+                key={`${normalizeSubject(item.subject)}-${getExamId(item)}`}
+                className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700"
+              >
+                <CheckCircle2 size={14} />
+                {item.subject}
+              </span>
+            ))}
+          </div>
+        </section>
       )}
     </main>
   );
 
   /* =========================================================
-     SUBJECT EXAMINATION DETAILS
+     SUBJECT DETAILS
   ========================================================= */
 
   const renderSubjectDetails = () => {
@@ -2731,131 +2732,147 @@ export default function StudentCBT() {
     const canStart = status === "available" && !alreadySubmitted;
 
     return (
-      <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-7">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
-            Subject examination
-          </p>
+      <main className="mx-auto w-full max-w-5xl px-4 py-7 sm:px-6 lg:px-8">
+        <button
+          type="button"
+          onClick={() => {
+            setError("");
+            setScreen("subjects");
+          }}
+          className="mb-6 inline-flex items-center gap-2 text-sm font-bold text-slate-500 transition hover:text-blue-700"
+        >
+          <ArrowLeft size={16} />
+          Back to examinations
+        </button>
 
-          <h1 className="mt-2 text-3xl font-black text-slate-950">
-            {selectedExam?.subject || selectedSubject?.subject}
-          </h1>
+        <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.05)]">
+          <div className="bg-gradient-to-r from-[#082d65] to-[#126ac0] px-6 py-7 text-white sm:px-8">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-100">
+                  Subject examination
+                </p>
 
-          <p className="mt-2 text-sm text-slate-600">
-            Review the details for this subject before starting.
-          </p>
-        </div>
+                <h1 className="mt-2 text-2xl font-black sm:text-3xl">
+                  {selectedExam?.subject || selectedSubject?.subject}
+                </h1>
 
-        <section className={`${DARK_PANEL} p-5 sm:p-7`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-bold text-slate-900">
-                {selectedExam?.title ||
-                  `${selectedSubject?.subject} Examination`}
-              </h2>
-
-              <p className="mt-1 text-xs text-slate-500">
-                {selectedExam?.class_name ||
-                  selectedSubject?.class_name ||
-                  "Academy Examination"}
-              </p>
-            </div>
-
-            <StatusPill status={status} />
-          </div>
-
-          {alreadySubmitted && (
-            <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-              <div className="flex items-center gap-2 font-bold text-emerald-700">
-                <CheckCircle2 size={17} />
-                This examination has already been submitted.
+                <p className="mt-2 text-sm text-blue-100">
+                  {selectedExam?.class_name ||
+                    selectedSubject?.class_name ||
+                    "Academy Examination"}
+                </p>
               </div>
 
-              <p className="mt-2 text-sm text-slate-600">
-                Submission time:{" "}
-                {formatDateTime(
-                  getSubmissionTimestamp(selectedSubject) ||
-                    getSubmissionTimestamp(selectedExam)
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/20 bg-white/10">
+                <BookOpen size={28} />
+              </div>
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-black text-slate-900">
+                Examination details
+              </h2>
+              <StatusPill status={status} />
+            </div>
+
+            {alreadySubmitted && (
+              <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <div className="flex items-center gap-2 font-bold text-emerald-700">
+                  <CheckCircle2 size={17} />
+                  This examination has already been submitted.
+                </div>
+
+                <p className="mt-2 text-sm text-slate-600">
+                  Submission time:{" "}
+                  {formatDateTime(
+                    getSubmissionTimestamp(selectedSubject) ||
+                      getSubmissionTimestamp(selectedExam)
+                  )}
+                </p>
+              </div>
+            )}
+
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <InfoTile
+                icon={CalendarDays}
+                label="Scheduled start"
+                value={formatDateTime(
+                  selectedExam?.scheduled_start_at
+                )}
+              />
+
+              <InfoTile
+                icon={CalendarDays}
+                label="Scheduled end"
+                value={formatDateTime(
+                  selectedExam?.scheduled_end_at
+                )}
+              />
+
+              <InfoTile
+                icon={Clock3}
+                label="Examination duration"
+                value={
+                  selectedExam?.duration_minutes
+                    ? `${selectedExam.duration_minutes} minutes`
+                    : "Set by administrator"
+                }
+              />
+
+              <InfoTile
+                icon={FileText}
+                label="Total questions"
+                value={
+                  selectedExam?.total_questions ||
+                  "As uploaded by administrator"
+                }
+              />
+            </div>
+
+            <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50/60 p-5">
+              <h3 className="flex items-center gap-2 text-sm font-black text-slate-900">
+                <Info size={16} className="text-blue-600" />
+                Examination instructions
+              </h3>
+
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-600">
+                {clean(
+                  firstValue(
+                    selectedExam?.instructions,
+                    "Read each question carefully. Select the option that best answers the question. Your answers are saved automatically. You may move between questions before submitting."
+                  )
                 )}
               </p>
             </div>
-          )}
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            <InfoTile
-              icon={CalendarDays}
-              label="Scheduled start"
-              value={formatDateTime(
-                selectedExam?.scheduled_start_at
-              )}
-            />
+            <div className="mt-7 flex flex-col-reverse justify-between gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:items-center">
+              <SecondaryButton
+                onClick={() => {
+                  setError("");
+                  setScreen("subjects");
+                }}
+              >
+                <ArrowLeft size={15} />
+                Back to subjects
+              </SecondaryButton>
 
-            <InfoTile
-              icon={CalendarDays}
-              label="Scheduled end"
-              value={formatDateTime(
-                selectedExam?.scheduled_end_at
-              )}
-            />
+              <PrimaryButton
+                onClick={startExam}
+                loading={starting}
+                disabled={!canStart}
+              >
+                {alreadySubmitted
+                  ? "Already submitted"
+                  : canStart
+                    ? "Start CBT examination"
+                    : "Examination not available"}
 
-            <InfoTile
-              icon={Clock3}
-              label="Examination duration"
-              value={
-                selectedExam?.duration_minutes
-                  ? `${selectedExam.duration_minutes} minutes`
-                  : "Set by administrator"
-              }
-            />
-
-            <InfoTile
-              icon={FileText}
-              label="Total questions"
-              value={
-                selectedExam?.total_questions ||
-                "As uploaded by administrator"
-              }
-            />
-          </div>
-
-          <div className="mt-7 rounded-xl border border-slate-200 bg-slate-50 p-5">
-            <h3 className="text-sm font-bold text-slate-900">
-              Instructions
-            </h3>
-
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-600">
-              {clean(
-                firstValue(
-                  selectedExam?.instructions,
-                  "Read each question carefully. Select the option that best answers the question. Your answers are saved automatically. You may move between questions before submitting."
-                )
-              )}
-            </p>
-          </div>
-
-          <div className="mt-7 flex flex-col-reverse justify-between gap-3 border-t border-slate-200 pt-6 sm:flex-row sm:items-center">
-            <SecondaryButton
-              onClick={() => {
-                setError("");
-                setScreen("subjects");
-              }}
-            >
-              Back to Subjects
-            </SecondaryButton>
-
-            <PrimaryButton
-              onClick={startExam}
-              loading={starting}
-              disabled={!canStart}
-            >
-              {alreadySubmitted
-                ? "Already Submitted"
-                : canStart
-                  ? "Start This Examination"
-                  : "Examination Not Available"}
-
-              <ArrowRight size={17} />
-            </PrimaryButton>
+                <ArrowRight size={17} />
+              </PrimaryButton>
+            </div>
           </div>
         </section>
       </main>
@@ -2863,7 +2880,7 @@ export default function StudentCBT() {
   };
 
   /* =========================================================
-     SUBMISSION CONFIRMATION
+     SUBMITTED
   ========================================================= */
 
   const renderSubmitted = () => (
@@ -2871,13 +2888,13 @@ export default function StudentCBT() {
       <motion.section
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
-        className={`${DARK_PANEL} w-full px-6 py-10 text-center sm:px-10`}
+        className={`${PANEL} w-full px-6 py-10 text-center sm:px-10`}
       >
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600">
           <CheckCircle2 size={42} />
         </div>
 
-        <p className="mt-6 text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">
+        <p className="mt-6 text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700">
           Submission complete
         </p>
 
@@ -2892,28 +2909,28 @@ export default function StudentCBT() {
 
         {submissionTimestamp && (
           <div className="mx-auto mt-6 max-w-md rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-left">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
+            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-emerald-700">
               <CalendarDays size={15} />
               Submission date and time
             </div>
 
-            <p className="mt-2 text-base font-bold text-slate-900">
+            <p className="mt-2 text-base font-black text-slate-900">
               {formatDateTime(submissionTimestamp)}
             </p>
           </div>
         )}
 
         <p className="mt-5 text-xs leading-6 text-slate-500">
-          You can return to your registered subjects to
-          continue with another examination when it becomes
-          available. This subject will remain marked as submitted.
+          You can return to your registered subjects to continue
+          with another examination when it becomes available.
+          This subject will remain marked as submitted.
         </p>
 
         <PrimaryButton
           className="mt-8"
           onClick={returnToSubjects}
         >
-          Return to Registered Subjects
+          Return to examination dashboard
           <ArrowRight size={16} />
         </PrimaryButton>
       </motion.section>
@@ -2925,10 +2942,9 @@ export default function StudentCBT() {
   ========================================================= */
 
   return (
-    <div className="relative min-h-screen bg-[#F4F7FB] text-slate-900">
+    <div className="relative min-h-screen overflow-x-hidden bg-[#F1F5FB] text-slate-900">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -left-40 top-20 h-96 w-96 rounded-full bg-blue-500/[0.035] blur-[110px]" />
-
         <div className="absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-indigo-500/[0.035] blur-[110px]" />
       </div>
 

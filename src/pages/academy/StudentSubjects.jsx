@@ -12,17 +12,30 @@ import {
 } from "react-router-dom";
 
 import {
-  AlertCircle,
-  ArrowRight,
+  Activity,
+  Atom,
   BookOpen,
-  CheckCircle2,
-  Clock3,
+  Calculator,
+  ChevronRight,
+  Code2,
+  Compass,
+  FlaskConical,
+  Globe2,
   GraduationCap,
+  Languages,
+  Leaf,
+  Landmark,
   Loader2,
-  PlayCircle,
+  Palette,
   RefreshCw,
   Search,
-  SlidersHorizontal,
+  Scale,
+  Sparkles,
+  Telescope,
+  Music2,
+  BookMarked,
+  PenTool,
+  Shapes,
   X,
 } from "lucide-react";
 
@@ -31,9 +44,15 @@ import {
 ========================================================= */
 
 const API_URL = (
-  import.meta.env.VITE_API_URL ||
-  "http://localhost:5000"
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
+
+/* =========================================================
+   LIBRARY IMAGE
+========================================================= */
+
+const LIBRARY_IMAGE =
+  "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1600&q=90";
 
 /* =========================================================
    STORAGE
@@ -52,6 +71,11 @@ const TOKEN_STORAGE_KEYS = [
   "academyToken",
   "scholiqen_student_token",
   "studentToken",
+  "scholiqen_academy_user",
+  "academy_token",
+  "scholiqen_token",
+  "access_token",
+  "token",
 ];
 
 /* =========================================================
@@ -79,8 +103,7 @@ const firstValue = (...values) => {
 };
 
 const safeParseJSON = (value) => {
-  if (value === undefined || value === null) return null;
-
+  if (!value) return null;
   if (typeof value === "object") return value;
 
   try {
@@ -90,29 +113,15 @@ const safeParseJSON = (value) => {
   }
 };
 
-const toNumber = (value, fallback = 0) => {
-  const number = Number(value);
-
-  return Number.isFinite(number) ? number : fallback;
-};
-
-const clampProgress = (value) => {
-  return Math.max(
-    0,
-    Math.min(100, Math.round(toNumber(value, 0)))
-  );
-};
-
-const slugify = (value) => {
-  return String(value || "")
+const slugify = (value) =>
+  String(value || "")
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-};
 
 /* =========================================================
-   STORAGE HELPERS
+   STUDENT STORAGE
 ========================================================= */
 
 const getStoredStudent = () => {
@@ -120,8 +129,7 @@ const getStoredStudent = () => {
 
   for (const key of STUDENT_STORAGE_KEYS) {
     try {
-      const raw = window.localStorage.getItem(key);
-
+      const raw = localStorage.getItem(key);
       if (!raw) continue;
 
       const parsed = safeParseJSON(raw);
@@ -146,10 +154,23 @@ const getStoredToken = () => {
 
   for (const key of TOKEN_STORAGE_KEYS) {
     try {
-      const value = window.localStorage.getItem(key);
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
 
-      if (value && value.trim()) {
-        return value.trim();
+      const parsed = safeParseJSON(raw);
+
+      if (parsed && typeof parsed === "object") {
+        const token = firstValue(
+          parsed.token,
+          parsed.accessToken,
+          parsed.access_token
+        );
+
+        if (token) return token;
+      }
+
+      if (typeof raw === "string" && raw.trim()) {
+        return raw.trim();
       }
     } catch {
       // Ignore storage errors.
@@ -160,26 +181,7 @@ const getStoredToken = () => {
 };
 
 /* =========================================================
-   STUDENT HELPERS
-========================================================= */
-
-const getStudentName = (student) => {
-  if (!student) return "Student";
-
-  return (
-    firstValue(
-      student.full_name,
-      student.fullName,
-      student.student_name,
-      student.studentName,
-      student.name,
-      [student.first_name, student.last_name]
-    ) || "Student"
-  );
-};
-
-/* =========================================================
-   NORMALIZE SUBJECT VALUE
+   SUBJECT NORMALIZATION
 ========================================================= */
 
 const normalizeSubjectValue = (value) => {
@@ -199,16 +201,13 @@ const normalizeSubjectValue = (value) => {
           value[key] === null
       )
     ) {
-      return keys
-        .filter((key) => Boolean(value[key]))
-        .map((key) => key);
+      return keys.filter((key) => Boolean(value[key]));
     }
 
     return [value];
   }
 
   const text = String(value).trim();
-
   if (!text) return [];
 
   const parsed = safeParseJSON(text);
@@ -227,222 +226,7 @@ const normalizeSubjectValue = (value) => {
   return [text];
 };
 
-/* =========================================================
-   NORMALIZE SUBJECT
-========================================================= */
-
-const normalizeSubject = (subject, index, student) => {
-  if (typeof subject === "string") {
-    const name = subject.trim();
-
-    if (!name) return null;
-
-    const id = slugify(name) || `subject-${index + 1}`;
-
-    const studentClass = firstValue(
-      student?.grade,
-      student?.class,
-      student?.current_class
-    );
-
-    return {
-      id,
-      subjectId: id,
-      name,
-      code: "",
-      category: "All",
-      description: "",
-      lessons: 0,
-      lessonCount: 0,
-      completedLessons: 0,
-      hours: 0,
-      progress: 0,
-      progressPercentage: 0,
-      status: "Available",
-      class: studentClass,
-      grade: studentClass,
-      studentId: firstValue(
-        student?.student_id,
-        student?.studentId,
-        student?.id
-      ),
-      enrollmentId: firstValue(
-        student?.enrollment_id,
-        student?.enrollmentId,
-        student?.studentEnrollmentId,
-        student?.student_enrollment_id
-      ),
-    };
-  }
-
-  if (!subject || typeof subject !== "object") {
-    return null;
-  }
-
-  const nested =
-    subject.subject && typeof subject.subject === "object"
-      ? subject.subject
-      : subject;
-
-  const name = firstValue(
-    nested.name,
-    nested.subject,
-    nested.subject_name,
-    nested.subjectName,
-    nested.title,
-    nested.label
-  );
-
-  if (!name) return null;
-
-  const progress = clampProgress(
-    firstValue(
-      nested.progress,
-      nested.progress_percent,
-      nested.progressPercentage,
-      nested.completion,
-      nested.completion_percent,
-      nested.completionPercentage
-    )
-  );
-
-  const lessons = Math.max(
-    0,
-    Math.round(
-      toNumber(
-        firstValue(
-          nested.lessons,
-          nested.lesson_count,
-          nested.lessonCount,
-          nested.total_lessons,
-          nested.totalLessons
-        ),
-        0
-      )
-    )
-  );
-
-  const hours = Math.max(
-    0,
-    toNumber(
-      firstValue(
-        nested.hours,
-        nested.total_hours,
-        nested.totalHours,
-        nested.duration_hours,
-        nested.durationHours
-      ),
-      0
-    )
-  );
-
-  const id =
-    firstValue(
-      nested.id,
-      nested.subject_id,
-      nested.subjectId,
-      nested.slug,
-      nested.subject_slug
-    ) ||
-    slugify(name) ||
-    `subject-${index + 1}`;
-
-  const resolvedClass = firstValue(
-    nested.class,
-    nested.className,
-    nested.grade,
-    nested.level,
-    student?.grade,
-    student?.class,
-    student?.current_class
-  );
-
-  return {
-    id,
-    subjectId: id,
-    name: String(name).trim(),
-    code: String(
-      firstValue(
-        nested.code,
-        nested.subject_code,
-        nested.subjectCode
-      )
-    ).trim(),
-    category: String(
-      firstValue(
-        nested.category,
-        nested.subject_category,
-        nested.subjectCategory,
-        "All"
-      )
-    ).trim(),
-    description: String(
-      firstValue(
-        nested.description,
-        nested.summary,
-        nested.overview
-      )
-    ).trim(),
-    lessons,
-    lessonCount: lessons,
-    completedLessons: Math.max(
-      0,
-      Math.round(
-        toNumber(
-          firstValue(
-            nested.completedLessons,
-            nested.completed_lessons
-          ),
-          0
-        )
-      )
-    ),
-    hours,
-    progress,
-    progressPercentage: progress,
-    status: String(
-      firstValue(
-        nested.status,
-        progress >= 100
-          ? "Completed"
-          : progress > 0
-            ? "In Progress"
-            : "Available"
-      )
-    ),
-    class: resolvedClass,
-    grade: firstValue(
-      nested.grade,
-      nested.class,
-      nested.className,
-      nested.level,
-      student?.grade,
-      student?.class,
-      student?.current_class
-    ),
-    studentId: firstValue(
-      nested.studentId,
-      nested.student_id,
-      student?.student_id,
-      student?.studentId,
-      student?.id
-    ),
-    enrollmentId: firstValue(
-      nested.enrollmentId,
-      nested.enrollment_id,
-      student?.enrollment_id,
-      student?.enrollmentId,
-      student?.studentEnrollmentId,
-      student?.student_enrollment_id
-    ),
-  };
-};
-
-/* =========================================================
-   EXTRACT SUBJECTS
-========================================================= */
-
-const extractSubjectCandidates = (payload) => {
+const extractSubjects = (payload) => {
   if (!payload) return [];
 
   if (Array.isArray(payload)) return payload;
@@ -470,170 +254,217 @@ const extractSubjectCandidates = (payload) => {
   return [];
 };
 
-/* =========================================================
-   EXTRACT CLASS
-========================================================= */
+const normalizeSubject = (subject, index) => {
+  if (typeof subject === "string") {
+    const name = subject.trim();
+    if (!name) return null;
 
-const getPayloadClass = (payload) => {
-  return firstValue(
+    return {
+      id: slugify(name) || `subject-${index + 1}`,
+      name,
+    };
+  }
+
+  if (!subject || typeof subject !== "object") return null;
+
+  const nested =
+    subject.subject && typeof subject.subject === "object"
+      ? subject.subject
+      : subject;
+
+  const name = firstValue(
+    nested.name,
+    nested.subject,
+    nested.subject_name,
+    nested.subjectName,
+    nested.title,
+    nested.label
+  );
+
+  if (!name) return null;
+
+  return {
+    id:
+      firstValue(
+        nested.id,
+        nested.subject_id,
+        nested.subjectId,
+        nested.slug,
+        nested.subject_slug
+      ) || slugify(name) || `subject-${index + 1}`,
+    name,
+  };
+};
+
+const getStudentClass = (payload, student) =>
+  firstValue(
     payload?.class,
     payload?.grade,
     payload?.className,
     payload?.studentClass,
     payload?.student_class,
-
     payload?.student?.grade,
     payload?.student?.class,
     payload?.student?.current_class,
-
     payload?.enrollment?.grade,
     payload?.enrollment?.class,
     payload?.enrollment?.current_class,
-
     payload?.data?.class,
     payload?.data?.grade,
-    payload?.data?.className
+    payload?.data?.className,
+    student?.grade,
+    student?.class,
+    student?.current_class
   );
+
+/* =========================================================
+   SUBJECT ICONS
+========================================================= */
+
+const subjectIcon = (name) => {
+  const value = name.toLowerCase();
+
+  if (/math|further math|mathematics/.test(value)) return Calculator;
+  if (/physics|chemistry/.test(value)) return Atom;
+  if (/biology|agric|agriculture/.test(value)) return Leaf;
+  if (/science/.test(value)) return FlaskConical;
+  if (/computer|ict|technology|coding/.test(value)) return Code2;
+  if (/english|literature|language/.test(value)) return Languages;
+  if (/geography|social studies/.test(value)) return Globe2;
+  if (/history|government|civic/.test(value)) return Landmark;
+  if (/economics|commerce|business/.test(value)) return Activity;
+  if (/art|drawing|creative/.test(value)) return Palette;
+  if (/music/.test(value)) return Music2;
+  if (/physical|health|sport/.test(value)) return Shapes;
+  if (/religious|christian|islamic/.test(value)) return BookMarked;
+  if (/basic|technical|engineering/.test(value)) return Telescope;
+  if (/law/.test(value)) return Scale;
+  if (/french|yoruba|igbo|hausa/.test(value)) return Languages;
+  if (/design|craft/.test(value)) return PenTool;
+  if (/business|accounting/.test(value)) return Compass;
+
+  return BookOpen;
 };
+
+const palettes = [
+  {
+    icon: "bg-cyan-50 text-cyan-700",
+    glow: "group-hover:bg-cyan-600",
+    line: "group-hover:border-cyan-300",
+  },
+  {
+    icon: "bg-indigo-50 text-indigo-700",
+    glow: "group-hover:bg-indigo-600",
+    line: "group-hover:border-indigo-300",
+  },
+  {
+    icon: "bg-violet-50 text-violet-700",
+    glow: "group-hover:bg-violet-600",
+    line: "group-hover:border-violet-300",
+  },
+  {
+    icon: "bg-sky-50 text-sky-700",
+    glow: "group-hover:bg-sky-600",
+    line: "group-hover:border-sky-300",
+  },
+  {
+    icon: "bg-emerald-50 text-emerald-700",
+    glow: "group-hover:bg-emerald-600",
+    line: "group-hover:border-emerald-300",
+  },
+  {
+    icon: "bg-amber-50 text-amber-700",
+    glow: "group-hover:bg-amber-600",
+    line: "group-hover:border-amber-300",
+  },
+];
 
 /* =========================================================
    SUBJECT CARD
 ========================================================= */
 
-function SubjectCard({ subject, onOpen }) {
-  const completed = subject.progress >= 100;
+function SubjectCard({ subject, index, onOpen }) {
+  const Icon = subjectIcon(subject.name);
+  const palette = palettes[index % palettes.length];
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition duration-200 hover:border-cyan-200 hover:shadow-md">
-      <div className="flex items-start justify-between gap-3 border-b border-slate-100 p-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700">
-            <BookOpen size={21} />
-          </div>
+    <button
+      type="button"
+      onClick={() => onOpen(subject)}
+      className={[
+        "group relative flex min-h-[126px] w-full items-center gap-4",
+        "overflow-hidden rounded-2xl border border-slate-200/80",
+        "bg-white p-5 text-left shadow-[0_4px_20px_rgba(15,23,42,0.035)]",
+        "transition-all duration-300",
+        "hover:-translate-y-1 hover:shadow-[0_15px_35px_rgba(15,23,42,0.09)]",
+        palette.line,
+      ].join(" ")}
+    >
+      <div className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-slate-50 opacity-80 transition duration-500 group-hover:scale-150 group-hover:bg-cyan-50" />
 
-          <div className="min-w-0">
-            {subject.code && (
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                {subject.code}
-              </p>
-            )}
+      <div className="pointer-events-none absolute bottom-0 left-0 h-[3px] w-0 bg-gradient-to-r from-cyan-500 to-blue-600 transition-all duration-500 group-hover:w-full" />
 
-            <h3 className="truncate text-sm font-bold text-slate-900">
-              {subject.name}
-            </h3>
-          </div>
-        </div>
-
-        {completed ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
-            <CheckCircle2 size={12} />
-            Completed
-          </span>
-        ) : subject.progress > 0 ? (
-          <span className="shrink-0 rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-700">
-            In progress
-          </span>
-        ) : (
-          <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
-            Not started
-          </span>
-        )}
+      <div
+        className={[
+          "relative z-10 flex h-[58px] w-[58px] shrink-0",
+          "items-center justify-center rounded-2xl transition-all duration-300",
+          palette.icon,
+          palette.glow,
+          "group-hover:text-white group-hover:shadow-lg",
+        ].join(" ")}
+      >
+        <Icon size={25} strokeWidth={1.8} />
       </div>
 
-      <div className="flex flex-1 flex-col p-5">
-        <p className="min-h-[40px] text-xs leading-5 text-slate-500">
-          {subject.description ||
-            `Study ${subject.name} lessons and track your learning progress.`}
+      <div className="relative z-10 min-w-0 flex-1">
+        <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.19em] text-slate-400">
+          Registered subject
         </p>
 
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5">
-            <PlayCircle size={14} />
-            {subject.lessons}{" "}
-            {subject.lessons === 1 ? "lesson" : "lessons"}
-          </span>
+        <h3 className="text-[15px] font-bold leading-snug text-slate-800 transition-colors group-hover:text-cyan-800">
+          {subject.name}
+        </h3>
 
-          <span className="flex items-center gap-1.5">
-            <Clock3 size={14} />
-            {subject.hours} hrs
-          </span>
-        </div>
-
-        <div className="mt-5">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">
-              Learning progress
-            </span>
-
-            <span className="text-xs font-semibold text-slate-700">
-              {subject.progress}%
-            </span>
-          </div>
-
-          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                completed ? "bg-emerald-500" : "bg-cyan-600"
-              }`}
-              style={{
-                width: `${subject.progress}%`,
-              }}
-            />
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onOpen(subject)}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-cyan-600 hover:bg-cyan-50 hover:text-cyan-700"
-        >
-          {completed
-            ? "Review subject"
-            : subject.progress > 0
-              ? "Continue learning"
-              : "View lessons"}
-
-          <ArrowRight size={14} />
-        </button>
+        <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-slate-400 transition-colors group-hover:text-cyan-700">
+          Open subject
+          <ChevronRight
+            size={13}
+            className="transition-transform group-hover:translate-x-1"
+          />
+        </p>
       </div>
-    </article>
+
+      <div className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-slate-50 text-slate-400 transition-all duration-300 group-hover:border-cyan-100 group-hover:bg-cyan-50 group-hover:text-cyan-700">
+        <ChevronRight size={17} />
+      </div>
+    </button>
   );
 }
 
 /* =========================================================
-   PAGE
+   MAIN PAGE
 ========================================================= */
 
 export default function StudentSubjects() {
   const navigate = useNavigate();
-
   const outletContext = useOutletContext();
 
   const contextStudent = outletContext?.student || null;
 
-  const [localStudent] = useState(() => getStoredStudent());
-
-  const student = contextStudent || localStudent;
+  const [student, setStudent] = useState(
+    () => contextStudent || getStoredStudent()
+  );
 
   const [subjects, setSubjects] = useState([]);
+  const [studentClass, setStudentClass] = useState("");
+  const [search, setSearch] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [lastUpdated, setLastUpdated] = useState(null);
-
-  const [studentClass, setStudentClass] = useState(
-    firstValue(
-      student?.grade,
-      student?.class,
-      student?.current_class
-    )
-  );
-
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("All");
 
   /* =======================================================
-     LOAD SUBJECTS
+     LOAD REGISTERED SUBJECTS
   ======================================================= */
 
   const loadSubjects = useCallback(
@@ -647,10 +478,15 @@ export default function StudentSubjects() {
       setError("");
 
       try {
-        const storedStudent = getStoredStudent();
-
         const currentStudent =
-          contextStudent || storedStudent || student || null;
+          contextStudent ||
+          getStoredStudent() ||
+          student ||
+          null;
+
+        if (currentStudent) {
+          setStudent(currentStudent);
+        }
 
         const token = getStoredToken();
 
@@ -675,17 +511,9 @@ export default function StudentSubjects() {
 
         const params = new URLSearchParams();
 
-        if (studentId) {
-          params.set("studentId", studentId);
-        }
-
-        if (enrollmentId) {
-          params.set("enrollmentId", enrollmentId);
-        }
-
-        if (email) {
-          params.set("email", email);
-        }
+        if (studentId) params.set("studentId", studentId);
+        if (enrollmentId) params.set("enrollmentId", enrollmentId);
+        if (email) params.set("email", email);
 
         const url =
           `${API_URL}/api/academy/student/subjects` +
@@ -719,63 +547,41 @@ export default function StudentSubjects() {
           throw new Error(
             payload?.message ||
               payload?.error ||
-              `Unable to load subjects (${response.status}).`
+              `Unable to load registered subjects (${response.status}).`
           );
         }
 
-        const rawSubjects = extractSubjectCandidates(payload);
+        const rawSubjects = extractSubjects(payload);
 
         const normalized = rawSubjects
-          .map((item, index) =>
-            normalizeSubject(item, index, currentStudent)
-          )
+          .map((item, index) => normalizeSubject(item, index))
           .filter(Boolean);
 
-        /* DEDUPLICATE SUBJECTS */
+        const uniqueSubjects = [];
+        const seen = new Set();
 
-        const subjectMap = new Map();
+        normalized.forEach((subject) => {
+          const key = subject.name.toLowerCase().trim();
 
-        for (const subject of normalized) {
-          const idKey = clean(
-            subject.subjectId || subject.id
-          )
-            .toLowerCase()
-            .trim();
+          if (!key || seen.has(key)) return;
 
-          const nameKey = subject.name.toLowerCase().trim();
+          seen.add(key);
+          uniqueSubjects.push(subject);
+        });
 
-          const key = idKey || nameKey;
-
-          if (!key) continue;
-
-          if (!subjectMap.has(key)) {
-            subjectMap.set(key, subject);
-          }
-        }
-
-        const uniqueSubjects = Array.from(subjectMap.values());
-
-        const resolvedClass = firstValue(
-          getPayloadClass(payload),
-          ...uniqueSubjects
-            .map((item) => item.class)
-            .filter(Boolean),
-          currentStudent?.grade,
-          currentStudent?.class,
-          currentStudent?.current_class
-        );
-
-        setStudentClass(resolvedClass);
         setSubjects(uniqueSubjects);
-        setLastUpdated(new Date());
+        setStudentClass(getStudentClass(payload, currentStudent));
       } catch (requestError) {
-        console.error("STUDENT SUBJECTS ERROR:", requestError);
+        console.error(
+          "STUDENT REGISTERED SUBJECTS ERROR:",
+          requestError
+        );
 
         setSubjects([]);
 
         setError(
           requestError?.message ||
-            "Unable to load your subjects."
+            "Unable to load your registered subjects."
         );
       } finally {
         setLoading(false);
@@ -786,12 +592,16 @@ export default function StudentSubjects() {
   );
 
   /* =======================================================
-     EFFECTS
+     INITIAL LOAD
   ======================================================= */
 
   useEffect(() => {
     loadSubjects();
   }, [loadSubjects]);
+
+  /* =======================================================
+     REFRESH WHEN PAGE BECOMES VISIBLE
+  ======================================================= */
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -800,10 +610,7 @@ export default function StudentSubjects() {
       }
     };
 
-    document.addEventListener(
-      "visibilitychange",
-      handleVisibility
-    );
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       document.removeEventListener(
@@ -814,62 +621,18 @@ export default function StudentSubjects() {
   }, [loadSubjects]);
 
   /* =======================================================
-     FILTER OPTIONS
-  ======================================================= */
-
-  const filterOptions = useMemo(() => {
-    const categories = subjects
-      .map((subject) => subject.category)
-      .filter((category) => category && category !== "All");
-
-    return [
-      "All",
-      ...Array.from(new Set(categories)),
-    ];
-  }, [subjects]);
-
-  /* =======================================================
-     FILTERED SUBJECTS
+     FILTER SUBJECTS
   ======================================================= */
 
   const filteredSubjects = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return subjects.filter((subject) => {
-      const matchesSearch =
-        !query ||
-        subject.name.toLowerCase().includes(query) ||
-        subject.code.toLowerCase().includes(query) ||
-        subject.category.toLowerCase().includes(query);
+    if (!query) return subjects;
 
-      const matchesFilter =
-        filter === "All" || subject.category === filter;
-
-      return matchesSearch && matchesFilter;
-    });
-  }, [subjects, search, filter]);
-
-  /* =======================================================
-     SUMMARY
-  ======================================================= */
-
-  const completedSubjects = subjects.filter(
-    (subject) => subject.progress >= 100
-  ).length;
-
-  const activeSubjects = subjects.filter(
-    (subject) => subject.progress > 0 && subject.progress < 100
-  ).length;
-
-  const averageProgress =
-    subjects.length > 0
-      ? Math.round(
-          subjects.reduce(
-            (total, subject) => total + subject.progress,
-            0
-          ) / subjects.length
-        )
-      : 0;
+    return subjects.filter((subject) =>
+      subject.name.toLowerCase().includes(query)
+    );
+  }, [subjects, search]);
 
   /* =======================================================
      OPEN SUBJECT
@@ -879,9 +642,7 @@ export default function StudentSubjects() {
     const subjectId = subject.id || slugify(subject.name);
 
     navigate(
-      `/academy/student/lessons?subject=${encodeURIComponent(
-        subjectId
-      )}`
+      `/academy/student/lessons?subject=${encodeURIComponent(subjectId)}`
     );
   };
 
@@ -891,19 +652,21 @@ export default function StudentSubjects() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[300px] items-center justify-center">
-        <div className="flex flex-col items-center text-center">
-          <Loader2
-            size={30}
-            className="animate-spin text-cyan-600"
-          />
+      <div className="flex min-h-[400px] items-center justify-center">
+        <div className="text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-50">
+            <Loader2
+              size={30}
+              className="animate-spin text-cyan-700"
+            />
+          </div>
 
-          <p className="mt-4 text-sm font-semibold text-slate-800">
-            Loading subjects...
+          <p className="mt-5 text-sm font-bold text-slate-800">
+            Preparing your subjects
           </p>
 
-          <p className="mt-1 text-xs text-slate-500">
-            Retrieving your enrolled subjects.
+          <p className="mt-1 text-xs text-slate-400">
+            Please wait a moment...
           </p>
         </div>
       </div>
@@ -911,61 +674,194 @@ export default function StudentSubjects() {
   }
 
   /* =======================================================
-     MAIN PAGE
+     PAGE
   ======================================================= */
 
   return (
-    <div className="w-full space-y-5">
+    <div className="relative w-full space-y-6 pb-8">
 
-      {/* PAGE HEADER */}
+      {/* =================================================
+          PREMIUM HEADER WITH FULL LIBRARY IMAGE
+      ================================================= */}
 
-      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <section className="
+        relative isolate overflow-hidden rounded-[24px]
+        bg-gradient-to-br from-[#071a35]
+        via-[#103c65] to-[#087d9d]
+        shadow-[0_15px_45px_rgba(7,26,53,0.15)]
+      ">
+
+        {/* Full-height library image */}
+
+        <div className="
+          absolute inset-y-0 right-0 hidden
+          w-[48%] overflow-hidden sm:block
+        ">
+          <img
+            src={LIBRARY_IMAGE}
+            alt="Interior of a real library with rows of bookshelves"
+            loading="lazy"
+            className="h-full w-full object-cover object-center"
+          />
+
+          {/* Blend photograph into the original header */}
+
+          <div className="
+            absolute inset-0
+            bg-gradient-to-r from-[#103c65]
+            via-[#103c65]/40 to-[#071a35]/10
+          " />
+
+          <div className="
+            absolute inset-0
+            bg-gradient-to-t from-[#071a35]/55
+            via-transparent to-[#071a35]/10
+          " />
+
+          <div className="absolute bottom-6 right-6 text-right">
+            <p className="
+              text-[9px] font-bold uppercase
+              tracking-[0.2em] text-cyan-200
+            ">
+              Scholiqen Academy Library
+            </p>
+
+            <p className="mt-1 text-sm font-bold text-white">
+              Discover. Learn. Grow.
+            </p>
+          </div>
+        </div>
+
+        {/* Header decorations */}
+
+        <div className="
+          pointer-events-none absolute -right-16 -top-24
+          h-72 w-72 rounded-full border border-white/10
+        " />
+
+        <div className="
+          pointer-events-none absolute -right-5 -top-12
+          h-52 w-52 rounded-full border border-white/10
+        " />
+
+        <div className="
+          pointer-events-none absolute -bottom-28
+          right-1/3 h-64 w-64 rounded-full
+          bg-cyan-300/10 blur-3xl
+        " />
+
+        <div className="
+          pointer-events-none absolute -left-16 bottom-0
+          h-44 w-44 rounded-full
+          bg-blue-400/10 blur-3xl
+        " />
+
+        {/* Left header content */}
+
+        <div className="
+          relative z-10 flex min-h-[260px]
+          items-center px-6 py-8 sm:px-9 sm:py-10
+        ">
+          <div className="max-w-[58%]">
+            <div className="
+              mb-4 inline-flex items-center gap-2
+              rounded-full border border-white/15
+              bg-white/10 px-3 py-1.5 backdrop-blur-md
+            ">
+              <Sparkles size={12} className="text-cyan-200" />
+
+              <span className="
+                text-[9px] font-bold uppercase
+                tracking-[0.2em] text-cyan-50
+              ">
+                Scholiqen Academy
+              </span>
+            </div>
+
+            <h1 className="
+              text-2xl font-extrabold tracking-tight
+              text-white sm:text-3xl
+            ">
+              Your Registered
+
+              <span className="block text-cyan-200">
+                Subjects
+              </span>
+            </h1>
+
+            <p className="
+              mt-3 max-w-md text-xs leading-6
+              text-blue-100/80 sm:text-sm
+            ">
+              Explore the subjects included in your Academy enrollment.
+              Select any subject to open its learning materials.
+            </p>
+
+            {studentClass && (
+              <div className="
+                mt-5 inline-flex items-center gap-2
+                rounded-xl border border-white/15
+                bg-white/10 px-3.5 py-2.5 backdrop-blur-md
+              ">
+                <GraduationCap
+                  size={17}
+                  className="text-cyan-200"
+                />
+
+                <span className="text-xs font-semibold text-white">
+                  {studentClass}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* =================================================
+          SUBJECT SECTION HEADER
+      ================================================= */}
+
+      <section className="
+        flex flex-col justify-between gap-4
+        sm:flex-row sm:items-end
+      ">
         <div>
           <div className="flex items-center gap-2">
-            <BookOpen
-              size={19}
-              className="text-cyan-700"
-            />
+            <div className="
+              h-6 w-1 rounded-full
+              bg-gradient-to-b from-cyan-500 to-blue-700
+            " />
 
-            <h2 className="text-xl font-bold text-slate-900">
+            <h2 className="
+              text-base font-extrabold
+              tracking-tight text-slate-900
+            ">
               My Subjects
             </h2>
           </div>
 
-          <p className="mt-1 text-sm text-slate-500">
-            View your enrolled subjects and continue your lessons.
+          <p className="mt-1.5 pl-3 text-xs text-slate-500">
+            Select a subject to explore its content.
           </p>
-
-          {studentClass && (
-            <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-              <GraduationCap
-                size={14}
-                className="text-cyan-700"
-              />
-
-              {studentClass}
-            </div>
-          )}
-
-          {lastUpdated && (
-            <p className="mt-1 text-[11px] text-slate-400">
-              Last updated:{" "}
-              {lastUpdated.toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </p>
-          )}
         </div>
 
         <button
           type="button"
           onClick={() => loadSubjects(true)}
           disabled={refreshing}
-          className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-700 disabled:cursor-not-allowed disabled:opacity-60 sm:self-auto"
+          className="
+            inline-flex h-10 items-center justify-center
+            gap-2 self-start rounded-xl border
+            border-slate-200 bg-white px-4
+            text-xs font-semibold text-slate-600
+            shadow-sm transition hover:border-cyan-300
+            hover:bg-cyan-50 hover:text-cyan-700
+            disabled:cursor-not-allowed disabled:opacity-60
+            sm:self-auto
+          "
         >
           <RefreshCw
-            size={15}
+            size={14}
             className={refreshing ? "animate-spin" : ""}
           />
 
@@ -973,115 +869,85 @@ export default function StudentSubjects() {
         </button>
       </section>
 
-      {/* SUMMARY */}
+      {/* =================================================
+          SEARCH
+      ================================================= */}
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">
-            Total subjects
-          </p>
+      {subjects.length > 0 && (
+        <section className="
+          flex flex-col gap-3
+          sm:flex-row sm:items-center sm:justify-between
+        ">
+          <div className="relative w-full sm:max-w-md">
+            <Search
+              size={17}
+              className="
+                pointer-events-none absolute left-4
+                top-1/2 -translate-y-1/2 text-slate-400
+              "
+            />
 
-          <p className="mt-2 text-2xl font-bold text-slate-900">
-            {subjects.length}
-          </p>
-        </div>
+            <input
+              type="text"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Find a registered subject..."
+              className="
+                h-12 w-full rounded-xl border
+                border-slate-200 bg-white pl-11 pr-11
+                text-sm text-slate-800 shadow-sm outline-none
+                transition placeholder:text-slate-400
+                focus:border-cyan-500
+                focus:ring-4 focus:ring-cyan-500/10
+              "
+            />
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">
-            In progress
-          </p>
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                className="
+                  absolute right-3.5 top-1/2
+                  -translate-y-1/2 rounded-lg p-1
+                  text-slate-400 transition
+                  hover:bg-slate-100 hover:text-slate-700
+                "
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
 
-          <p className="mt-2 text-2xl font-bold text-blue-700">
-            {activeSubjects}
-          </p>
-        </div>
+          <div className="
+            flex items-center gap-2 text-[11px]
+            font-medium text-slate-400
+          ">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            From your enrollment
+          </div>
+        </section>
+      )}
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">
-            Completed
-          </p>
-
-          <p className="mt-2 text-2xl font-bold text-emerald-700">
-            {completedSubjects}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">
-            Average progress
-          </p>
-
-          <p className="mt-2 text-2xl font-bold text-cyan-700">
-            {averageProgress}%
-          </p>
-        </div>
-      </section>
-
-      {/* SEARCH AND FILTERS */}
-
-      <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-md">
-          <Search
-            size={17}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-          />
-
-          <input
-            type="text"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search subjects..."
-            className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-10 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
-          />
-
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-              aria-label="Clear search"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
-            <SlidersHorizontal size={14} />
-            Filter:
-          </span>
-
-          {filterOptions.map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setFilter(item)}
-              className={[
-                "shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold transition",
-                filter === item
-                  ? "bg-cyan-700 text-white"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
-              ].join(" ")}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* ERROR */}
+      {/* =================================================
+          ERROR
+      ================================================= */}
 
       {error && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4">
-          <AlertCircle
-            size={19}
-            className="mt-0.5 shrink-0 text-red-600"
-          />
+        <div className="
+          flex items-start gap-3 rounded-2xl
+          border border-red-200 bg-red-50 p-5
+        ">
+          <div className="
+            flex h-9 w-9 shrink-0 items-center
+            justify-center rounded-xl bg-red-100 text-red-600
+          ">
+            <X size={18} />
+          </div>
 
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-red-800">
-              Unable to load subjects
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-red-800">
+              Unable to load your subjects
             </p>
 
             <p className="mt-1 text-xs leading-5 text-red-700">
@@ -1091,81 +957,120 @@ export default function StudentSubjects() {
             <button
               type="button"
               onClick={() => loadSubjects()}
-              className="mt-3 text-xs font-semibold text-red-800 underline underline-offset-2 hover:text-red-950"
+              className="
+                mt-3 inline-flex items-center gap-2
+                text-xs font-bold text-red-800
+                underline underline-offset-4
+              "
             >
+              <RefreshCw size={13} />
               Try again
             </button>
           </div>
         </div>
       )}
 
-      {/* SUBJECT LIST */}
+      {/* =================================================
+          SUBJECT GRID
+      ================================================= */}
 
       {!error && filteredSubjects.length > 0 && (
-        <>
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-800">
-              Enrolled subjects
-            </h3>
-
-            <span className="text-xs text-slate-500">
-              Showing {filteredSubjects.length} of {subjects.length}
-            </span>
-          </div>
-
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredSubjects.map((subject) => (
-              <SubjectCard
-                key={subject.id}
-                subject={subject}
-                onOpen={handleOpenSubject}
-              />
-            ))}
-          </section>
-        </>
+        <section className="
+          grid grid-cols-1 gap-4
+          sm:grid-cols-2 xl:grid-cols-3
+        ">
+          {filteredSubjects.map((subject, index) => (
+            <SubjectCard
+              key={subject.id}
+              subject={subject}
+              index={index}
+              onOpen={handleOpenSubject}
+            />
+          ))}
+        </section>
       )}
 
-      {/* EMPTY STATE */}
+      {/* =================================================
+          EMPTY STATE
+      ================================================= */}
 
       {!error && filteredSubjects.length === 0 && (
-        <section className="flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-10 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-            {search || filter !== "All" ? (
-              <Search size={23} />
+        <section className="
+          relative flex min-h-[300px] flex-col
+          items-center justify-center overflow-hidden
+          rounded-[24px] border border-slate-200
+          bg-white px-6 py-12 text-center shadow-sm
+        ">
+          <div className="
+            pointer-events-none absolute -right-10
+            -top-10 h-40 w-40 rounded-full
+            bg-cyan-50/80 blur-2xl
+          " />
+
+          <div className="
+            pointer-events-none absolute -bottom-12
+            -left-10 h-40 w-40 rounded-full
+            bg-blue-50/80 blur-2xl
+          " />
+
+          <div className="
+            relative flex h-20 w-20 items-center
+            justify-center rounded-[25px]
+            bg-gradient-to-br from-cyan-50
+            to-blue-100 text-cyan-700 shadow-inner
+          ">
+            {search ? (
+              <Search size={31} strokeWidth={1.6} />
             ) : (
-              <BookOpen size={23} />
+              <BookOpen size={34} strokeWidth={1.6} />
             )}
           </div>
 
-          <h3 className="mt-4 text-base font-bold text-slate-900">
-            {search || filter !== "All"
-              ? "No subjects found"
-              : "No subjects assigned yet"}
+          <h3 className="
+            relative mt-6 text-lg
+            font-extrabold text-slate-900
+          ">
+            {search
+              ? "No matching subjects"
+              : "No registered subjects yet"}
           </h3>
 
-          <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
-            {search || filter !== "All"
-              ? "Try another search term or select a different category."
-              : "Your enrolled subjects will appear here once they are available in your Academy enrollment."}
+          <p className="
+            relative mt-2 max-w-sm
+            text-sm leading-6 text-slate-500
+          ">
+            {search
+              ? "We couldn't find a subject matching your search. Try another name."
+              : "Your registered subjects will appear here once they are available in your Academy enrollment."}
           </p>
 
-          {search || filter !== "All" ? (
+          {search ? (
             <button
               type="button"
-              onClick={() => {
-                setSearch("");
-                setFilter("All");
-              }}
-              className="mt-4 rounded-lg bg-cyan-700 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-cyan-800"
+              onClick={() => setSearch("")}
+              className="
+                relative mt-5 rounded-xl
+                bg-slate-900 px-5 py-3
+                text-xs font-bold text-white
+                transition hover:bg-cyan-800
+              "
             >
-              Clear filters
+              Clear search
             </button>
           ) : (
             <button
               type="button"
               onClick={() => loadSubjects(true)}
               disabled={refreshing}
-              className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+              className="
+                relative mt-5 inline-flex
+                items-center gap-2 rounded-xl
+                border border-slate-200 bg-white
+                px-5 py-3 text-xs font-bold
+                text-slate-700 transition
+                hover:border-cyan-300 hover:bg-cyan-50
+                hover:text-cyan-700 disabled:opacity-60
+              "
             >
               <RefreshCw
                 size={14}
@@ -1176,6 +1081,26 @@ export default function StudentSubjects() {
             </button>
           )}
         </section>
+      )}
+
+      {/* =================================================
+          FOOTER DETAIL
+      ================================================= */}
+
+      {!error && subjects.length > 0 && (
+        <div className="
+          flex items-center justify-center gap-2
+          border-t border-slate-200/70 pt-5 text-center
+        ">
+          <GraduationCap size={15} className="text-cyan-700" />
+
+          <p className="
+            text-[10px] font-medium
+            tracking-wide text-slate-400
+          ">
+            SCHOLIQEN ACADEMY · YOUR LEARNING SPACE
+          </p>
+        </div>
       )}
     </div>
   );

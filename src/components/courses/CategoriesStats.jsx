@@ -1,7 +1,9 @@
-import React from "react";
 
+// src/components/courses/CategoriesStats.jsx
+
+import React from "react";
 import { motion } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+
 import {
   Sparkles,
   Brain,
@@ -13,985 +15,378 @@ import {
   BookMarked,
   FlaskConical,
   FileText,
+  Globe2,
+  BookOpen,
 } from "lucide-react";
 
+const highlights = [
+  {
+    icon: Sparkles,
+    title: "Learn Faster",
+    description:
+      "Interactive lessons, smart notes, downloadable resources and engaging quizzes designed for better retention.",
+    iconColor: "text-cyan-700",
+    iconBg: "bg-cyan-100",
+    gradient:
+      "from-cyan-200/90 via-sky-100/70 to-white/20",
+    border: "border-cyan-200/80",
+  },
+  {
+    icon: Brain,
+    title: "AI Learning",
+    description:
+      "Discover personalized recommendations, adaptive learning paths and intelligent study assistance.",
+    iconColor: "text-violet-700",
+    iconBg: "bg-violet-100",
+    gradient:
+      "from-violet-200/90 via-fuchsia-100/70 to-white/20",
+    border: "border-violet-200/80",
+  },
+  {
+    icon: Trophy,
+    title: "Track Progress",
+    description:
+      "Complete courses, unlock achievements and monitor your academic journey with beautiful analytics.",
+    iconColor: "text-amber-700",
+    iconBg: "bg-amber-100",
+    gradient:
+      "from-amber-200/90 via-yellow-100/70 to-white/20",
+    border: "border-amber-200/80",
+  },
+  {
+    icon: Rocket,
+    title: "Career Ready",
+    description:
+      "Build practical skills through projects, assessments and industry-focused learning experiences.",
+    iconColor: "text-emerald-700",
+    iconBg: "bg-emerald-100",
+    gradient:
+      "from-emerald-200/90 via-teal-100/70 to-white/20",
+    border: "border-emerald-200/80",
+  },
+];
 
+const quickFeatures = [
+  {
+    icon: GraduationCap,
+    title: "Expert Courses",
+    description: "Structured learning",
+    color: "text-blue-700",
+    background: "bg-blue-100",
+  },
+  {
+    icon: BookMarked,
+    title: "Study Notes",
+    description: "Helpful resources",
+    color: "text-violet-700",
+    background: "bg-violet-100",
+  },
+  {
+    icon: FlaskConical,
+    title: "Virtual Labs",
+    description: "Practical exploration",
+    color: "text-cyan-700",
+    background: "bg-cyan-100",
+  },
+  {
+    icon: FileText,
+    title: "Practice CBT",
+    description: "Test your knowledge",
+    color: "text-emerald-700",
+    background: "bg-emerald-100",
+  },
+];
+
+const bottomFeatures = [
+  {
+    icon: GraduationCap,
+    title: "Learn Anywhere",
+    description:
+      "Access lessons, resources and learning materials from anywhere with a seamless experience.",
+    color: "text-blue-700",
+    background: "bg-blue-100",
+    border: "border-blue-200/80",
+  },
+  {
+    icon: Brain,
+    title: "Study Smarter",
+    description:
+      "Improve understanding through interactive content, practice and personalized learning.",
+    color: "text-violet-700",
+    background: "bg-violet-100",
+    border: "border-violet-200/80",
+  },
+];
+
+const fadeUp = {
+  hidden: {
+    opacity: 0,
+    y: 30,
+  },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.6,
+      ease: [0.22, 1, 0.36, 1],
+    },
+  },
+};
 
 export default function CategoriesStats() {
-
-const navigate = useNavigate();
-  const highlights = [
-
-    {
-      icon: Sparkles,
-
-      title: "Learn Faster",
-
-      description:
-        "Interactive lessons, smart notes, downloadable resources and engaging quizzes designed for better retention.",
-
-      gradient:
-        "from-cyan-500/20 via-sky-500/10 to-transparent",
-
-      iconColor:
-        "text-cyan-400",
-    },
-
-
-    {
-      icon: Brain,
-
-      title: "AI Learning",
-
-      description:
-        "Discover personalized recommendations, adaptive learning paths and intelligent study assistance.",
-
-      gradient:
-        "from-violet-500/20 via-fuchsia-500/10 to-transparent",
-
-      iconColor:
-        "text-violet-400",
-    },
-
-
-    {
-      icon: Trophy,
-
-      title: "Track Progress",
-
-      description:
-        "Complete courses, unlock achievements and monitor your academic journey with beautiful analytics.",
-
-      gradient:
-        "from-amber-500/20 via-yellow-500/10 to-transparent",
-
-      iconColor:
-        "text-amber-400",
-    },
-
-
-    {
-      icon: Rocket,
-
-      title: "Career Ready",
-
-      description:
-        "Build practical skills through projects, assessments and industry-focused learning experiences.",
-
-      gradient:
-        "from-emerald-500/20 via-green-500/10 to-transparent",
-
-      iconColor:
-        "text-emerald-400",
-    },
-
-  ];
-
-
-
-  const quickFeatures = [
-
-    {
-      icon: GraduationCap,
-      title: "Expert Courses",
-    },
-
-    {
-      icon: BookMarked,
-      title: "Study Notes",
-    },
-
-    {
-      icon: FlaskConical,
-      title: "Virtual Labs",
-    },
-
-    {
-      icon: FileText,
-      title: "Practice CBT",
-    },
-
-  ];
-
-
-
   return (
-
-    <section
-      className="
-        relative
-        mt-24
-        overflow-hidden
-      "
-    >
-
-
-      {/* Animated Background */}
-
-      <div
-        className="
-          absolute
-          inset-0
-          overflow-hidden
-          pointer-events-none
-        "
-      >
+    <section className="relative mt-24 overflow-hidden rounded-[36px]">
+      {/* BACKGROUND */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-br from-[#d3e7ff] via-[#e8e7fc] to-[#d4f1f3]" />
 
         <motion.div
-
           animate={{
-            x:[0,120,0],
-            y:[0,-80,0],
-            scale:[1,1.2,1],
+            x: [0, 100, 0],
+            y: [0, -60, 0],
+            scale: [1, 1.15, 1],
           }}
-
           transition={{
-            duration:18,
-            repeat:Infinity,
-            ease:"easeInOut",
+            duration: 18,
+            repeat: Infinity,
+            ease: "easeInOut",
           }}
-
-          className="
-            absolute
-            -left-40
-            -top-40
-            h-[420px]
-            w-[420px]
-            rounded-full
-            bg-cyan-500/10
-            blur-[140px]
-          "
-
+          className="absolute -left-40 -top-40 h-[450px] w-[450px] rounded-full bg-cyan-400/35 blur-[110px]"
         />
-
 
         <motion.div
-
           animate={{
-            x:[0,-120,0],
-            y:[0,90,0],
-            scale:[1.1,0.9,1.1],
+            x: [0, -100, 0],
+            y: [0, 70, 0],
+            scale: [1.1, 0.9, 1.1],
           }}
-
           transition={{
-            duration:22,
-            repeat:Infinity,
-            ease:"easeInOut",
+            duration: 22,
+            repeat: Infinity,
+            ease: "easeInOut",
           }}
-
-          className="
-            absolute
-            -right-40
-            top-20
-            h-[380px]
-            w-[380px]
-            rounded-full
-            bg-violet-500/10
-            blur-[140px]
-          "
-
+          className="absolute -right-40 top-20 h-[420px] w-[420px] rounded-full bg-violet-400/35 blur-[110px]"
         />
 
-
+        <div className="absolute inset-0 opacity-[0.12] [background-image:radial-gradient(#52749f_1px,transparent_1px)] [background-size:30px_30px]" />
       </div>
-      
-      <div
-        className="
-          relative
-          z-10
-        "
-      >
 
-
-        {/* Section Header */}
-
+      <div className="relative z-10 px-5 py-16 sm:px-8 lg:px-12 lg:py-20">
+        {/* SECTION HEADER */}
         <motion.div
-
-          initial={{
-            opacity:0,
-            y:30,
-          }}
-
-          whileInView={{
-            opacity:1,
-            y:0,
-          }}
-
-          viewport={{
-            once:true,
-          }}
-
-          transition={{
-            duration:0.6,
-          }}
-
-          className="
-            mx-auto
-            max-w-3xl
-            text-center
-          "
-
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true }}
+          className="mx-auto max-w-3xl text-center"
         >
-
-          <span
-            className="
-              inline-flex
-              rounded-full
-              border
-              border-cyan-500/30
-              bg-cyan-500/10
-              px-5
-              py-2
-              text-sm
-              font-bold
-              uppercase
-              tracking-widest
-              text-cyan-300
-            "
-          >
+          <span className="inline-flex items-center gap-2 rounded-full border border-cyan-300/80 bg-white/65 px-5 py-2 text-xs font-black uppercase tracking-[0.2em] text-cyan-800 shadow-sm backdrop-blur-xl">
+            <Sparkles size={15} />
             Why Choose Scholiqen
           </span>
 
-
-          <h2
-            className="
-              mt-8
-              text-4xl
-              font-black
-              leading-tight
-              text-white
-              md:text-6xl
-            "
-          >
+          <h2 className="mt-7 text-3xl font-black leading-tight tracking-tight text-[#102442] sm:text-4xl lg:text-5xl">
             A smarter way to learn,
-            grow and succeed
+            <span className="block bg-gradient-to-r from-blue-700 via-indigo-600 to-cyan-700 bg-clip-text text-transparent">
+              grow and succeed
+            </span>
           </h2>
 
-
-          <p
-            className="
-              mt-6
-              text-lg
-              leading-8
-              text-slate-400
-            "
-          >
-            Everything students need to learn,
-            practice and improve in one powerful
-            learning ecosystem.
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
+            Everything students need to learn, practice and improve in one
+            powerful learning ecosystem.
           </p>
-
-
         </motion.div>
 
+        {/* FEATURE CARDS */}
+        <div className="mt-14 grid gap-6 md:grid-cols-2">
+          {highlights.map((item, index) => {
+            const Icon = item.icon;
 
+            return (
+              <motion.div
+                key={item.title}
+                variants={fadeUp}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ delay: index * 0.08 }}
+                whileHover={{ y: -8, scale: 1.01 }}
+                className={`group relative overflow-hidden rounded-[28px] border ${item.border} bg-white/65 p-7 shadow-[0_14px_40px_rgba(30,64,175,0.07)] backdrop-blur-xl transition-shadow duration-500 hover:shadow-[0_20px_50px_rgba(30,64,175,0.14)] sm:p-9`}
+              >
+                <div
+                  className={`absolute inset-0 bg-gradient-to-br ${item.gradient} opacity-70 transition-opacity duration-500 group-hover:opacity-100`}
+                />
 
+                <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/40 blur-3xl transition-transform duration-700 group-hover:scale-150" />
 
-
-        {/* Feature Cards */}
-
-
-        <div
-          className="
-            mt-16
-            grid
-            gap-6
-            md:grid-cols-2
-          "
-        >
-
-          {
-            highlights.map(
-              (item,index)=>{
-
-                const Icon = item.icon;
-
-
-                return (
-
-                  <motion.div
-
-                    key={item.title}
-
-
-                    initial={{
-                      opacity:0,
-                      y:40,
-                    }}
-
-
-                    whileInView={{
-                      opacity:1,
-                      y:0,
-                    }}
-
-
-                    viewport={{
-                      once:true,
-                    }}
-
-
-                    transition={{
-                      duration:0.5,
-                      delay:index * 0.1,
-                    }}
-
-
-                    whileHover={{
-                      y:-10,
-                      scale:1.02,
-                    }}
-
-
-                    className="
-                      group
-                      relative
-                      overflow-hidden
-                      rounded-3xl
-                      border
-                      border-slate-800
-                      bg-slate-900/70
-                      p-8
-                      backdrop-blur-xl
-                    "
-
+                <div className="relative z-10">
+                  <div
+                    className={`flex h-16 w-16 items-center justify-center rounded-2xl border border-white/80 ${item.iconBg} shadow-sm transition duration-500 group-hover:rotate-6 group-hover:scale-110`}
                   >
+                    <Icon size={30} className={item.iconColor} />
+                  </div>
 
+                  <h3 className="mt-7 text-2xl font-black text-[#102442]">
+                    {item.title}
+                  </h3>
 
-                    <div
+                  <p className="mt-4 max-w-lg text-sm leading-8 text-slate-600 sm:text-base">
+                    {item.description}
+                  </p>
 
-                      className={`
-                        absolute
-                        inset-0
-                        bg-gradient-to-br
-                        ${item.gradient}
-                        opacity-0
-                        transition
-                        duration-500
-                        group-hover:opacity-100
-                      `}
-
-                    />
-
-
-                    <div
-                      className="
-                        relative
-                        z-10
-                      "
-                    >
-
-
-                      <div
-                        className="
-                          flex
-                          h-16
-                          w-16
-                          items-center
-                          justify-center
-                          rounded-2xl
-                          bg-slate-800
-                          border
-                          border-slate-700
-                          transition
-                          duration-500
-                          group-hover:rotate-6
-                          group-hover:scale-110
-                        "
-                      >
-
-                        <Icon
-                          size={32}
-                          className={item.iconColor}
-                        />
-
-                      </div>
-
-
-
-                      <h3
-                        className="
-                          mt-8
-                          text-2xl
-                          font-black
-                          text-white
-                        "
-                      >
-
-                        {item.title}
-
-                      </h3>
-
-
-
-                      <p
-                        className="
-                          mt-4
-                          leading-8
-                          text-slate-400
-                        "
-                      >
-
-                        {item.description}
-
-                      </p>
-
-
-
-                      <div
-                        className="
-                          mt-8
-                          flex
-                          items-center
-                          gap-2
-                          font-bold
-                          text-cyan-400
-                          opacity-0
-                          transition
-                          duration-500
-                          group-hover:opacity-100
-                        "
-                      >
-
-                        Learn More
-
-                        <ArrowRight
-                          size={18}
-                        />
-
-                      </div>
-
-
-                    </div>
-
-
-                  </motion.div>
-
-                );
-
-              }
-
-            )
-          }
-
-
+                  <div className="mt-7 inline-flex items-center gap-2 font-bold text-blue-700 transition-all duration-300 group-hover:gap-4">
+                    <span>Learn More</span>
+                    <ArrowRight size={18} />
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
-        
-        {/* Learning Features */}
 
+        {/* QUICK FEATURES */}
         <motion.div
-
-          initial={{
-            opacity:0,
-            y:40,
-          }}
-
-          whileInView={{
-            opacity:1,
-            y:0,
-          }}
-
-          viewport={{
-            once:true,
-          }}
-
-          transition={{
-            duration:0.6,
-          }}
-
-          className="
-            mt-20
-            grid
-            gap-4
-            md:grid-cols-2
-            xl:grid-cols-4
-          "
-
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true }}
+          className="mt-16 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
         >
+          {quickFeatures.map((feature, index) => {
+            const Icon = feature.icon;
 
-          {
-            quickFeatures.map(
-              (feature)=>{
+            return (
+              <motion.div
+                key={feature.title}
+                whileHover={{ y: -6 }}
+                transition={{ duration: 0.25 }}
+                className="flex items-center gap-4 rounded-[22px] border border-white/90 bg-white/65 p-5 shadow-[0_10px_30px_rgba(30,64,175,0.07)] backdrop-blur-xl"
+              >
+                <div
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${feature.background}`}
+                >
+                  <Icon size={23} className={feature.color} />
+                </div>
 
-                const Icon = feature.icon;
+                <div className="min-w-0">
+                  <h4 className="font-black text-[#102442]">
+                    {feature.title}
+                  </h4>
 
+                  <p className="mt-1 text-xs text-slate-500">
+                    {feature.description}
+                  </p>
 
-                return (
-
-                  <motion.div
-
-                    key={feature.title}
-
-                    whileHover={{
-                      y:-8,
-                      scale:1.03,
-                    }}
-
-                    className="
-                      flex
-                      items-center
-                      gap-4
-                      rounded-2xl
-                      border
-                      border-slate-800
-                      bg-slate-900/70
-                      p-5
-                      backdrop-blur-xl
-                    "
-
-                  >
-
-                    <div
-                      className="
-                        flex
-                        h-12
-                        w-12
-                        items-center
-                        justify-center
-                        rounded-xl
-                        bg-cyan-500/10
-                      "
-                    >
-
-                      <Icon
-                        size={24}
-                        className="
-                          text-cyan-400
-                        "
-                      />
-
-                    </div>
-
-
-                    <div>
-
-                      <h4
-                        className="
-                          font-bold
-                          text-white
-                        "
-                      >
-                        {feature.title}
-                      </h4>
-
-
-                      <div
-                        className="
-                          mt-1
-                          flex
-                          items-center
-                          gap-2
-                          text-sm
-                          text-emerald-400
-                        "
-                      >
-
-                        <CheckCircle2
-                          size={14}
-                        />
-
-                        Available
-
-                      </div>
-
-
-                    </div>
-
-
-                  </motion.div>
-
-                );
-
-              }
-
-            )
-          }
-
-
+                  <div className="mt-2 flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                    <CheckCircle2 size={13} />
+                    Available
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })}
         </motion.div>
 
-
-
-
-
-        {/* Main CTA */}
-
-
+        {/* MAIN CTA */}
         <motion.div
-
-          initial={{
-            opacity:0,
-            y:50,
-          }}
-
-          whileInView={{
-            opacity:1,
-            y:0,
-          }}
-
-          viewport={{
-            once:true,
-          }}
-
-          transition={{
-            duration:0.7,
-          }}
-
-          className="
-            relative
-            mt-24
-            overflow-hidden
-            rounded-[36px]
-            border
-            border-cyan-500/20
-            bg-gradient-to-br
-            from-slate-900
-            via-slate-900
-            to-slate-950
-            p-10
-            lg:p-16
-          "
-
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true }}
+          className="relative mt-20 overflow-hidden rounded-[32px] border border-blue-200/80 bg-gradient-to-br from-[#c9ddfa] via-[#dcdcf8] to-[#c9eef1] p-8 shadow-[0_20px_60px_rgba(37,99,235,0.12)] sm:p-12 lg:p-16"
         >
+          <div className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-cyan-400/40 blur-[90px]" />
+          <div className="pointer-events-none absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-violet-400/40 blur-[100px]" />
 
+          <div className="relative z-10">
+            <span className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/65 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-blue-800">
+              <BookOpen size={15} />
+              Explore Learning Categories
+            </span>
 
-          <div
-  className="
-    absolute
-    -left-24
-    -top-24
-    h-72
-    w-72
-    rounded-full
-    bg-cyan-500/10
-    blur-3xl
-  "
-/>
+            <h2 className="mt-7 max-w-4xl text-3xl font-black leading-tight tracking-tight text-[#102442] sm:text-4xl lg:text-5xl">
+              Discover courses designed for every learning journey.
+            </h2>
 
+            <p className="mt-6 max-w-3xl text-base leading-8 text-slate-700 sm:text-lg">
+              Explore different learning fields, discover new skills, access
+              quality resources and find the right courses to help you grow
+              academically and professionally.
+            </p>
 
-<div
-  className="
-    absolute
-    -right-24
-    -bottom-24
-    h-72
-    w-72
-    rounded-full
-    bg-violet-500/10
-    blur-3xl
-  "
-/>
-
-
-<div
-  className="
-    relative
-    z-10
-  "
->
-
-  <span
-    className="
-      inline-flex
-      rounded-full
-      border
-      border-cyan-500/30
-      bg-cyan-500/10
-      px-4
-      py-2
-      text-sm
-      font-bold
-      uppercase
-      tracking-widest
-      text-cyan-300
-    "
-  >
-    Explore Learning Categories
-  </span>
-
-
-  <h2
-    className="
-      mt-6
-      max-w-4xl
-      text-4xl
-      font-black
-      leading-tight
-      text-white
-      lg:text-6xl
-    "
-  >
-    Discover courses designed
-    for every learning journey.
-  </h2>
-
-
-  <p
-    className="
-      mt-6
-      max-w-3xl
-      text-lg
-      leading-8
-      text-slate-400
-    "
-  >
-    Explore different learning fields, discover
-    new skills, access quality resources and
-    find the right courses to help you grow
-    academically and professionally.
-  </p>
-
-
-  <div
-    className="
-      mt-10
-      text-lg
-      font-black
-      text-white
-      drop-shadow-[0_0_12px_rgba(34,211,238,0.8)]
-    "
-  >
-    
-  </div>
-
-</div>
-
-
-</motion.div>
-        {/* Bottom Showcase Cards */}
-
-        <motion.div
-
-          initial={{
-            opacity:0,
-            y:50,
-          }}
-
-          whileInView={{
-            opacity:1,
-            y:0,
-          }}
-
-          viewport={{
-            once:true,
-          }}
-
-          transition={{
-            duration:0.7,
-          }}
-
-          className="
-            mt-24
-            grid
-            gap-8
-            lg:grid-cols-3
-          "
-
-        >
-
-
-          <div
-            className="
-              rounded-[32px]
-              border
-              border-slate-800
-              bg-slate-900/70
-              p-10
-              backdrop-blur-xl
-            "
-          >
-
-            <div
-              className="
-                flex
-                h-16
-                w-16
-                items-center
-                justify-center
-                rounded-2xl
-                bg-cyan-500/10
-              "
-            >
-
-              <GraduationCap
-                size={34}
-                className="text-cyan-400"
-              />
-
+            <div className="mt-9 flex flex-wrap items-center gap-3 text-sm font-bold text-blue-800">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/70 shadow-sm">
+                <Globe2 size={20} />
+              </span>
+              Explore knowledge. Build skills. Create opportunities.
             </div>
-
-
-            <h3
-              className="
-                mt-8
-                text-3xl
-                font-black
-                text-white
-              "
-            >
-
-              Learn Anywhere
-
-            </h3>
-
-
-            <p
-              className="
-                mt-5
-                leading-8
-                text-slate-400
-              "
-            >
-
-              Access lessons, resources and
-              learning materials from anywhere
-              with a seamless experience.
-
-            </p>
-
-
           </div>
-
-
-
-
-
-          <div
-            className="
-              rounded-[32px]
-              border
-              border-slate-800
-              bg-slate-900/70
-              p-10
-              backdrop-blur-xl
-            "
-          >
-
-            <div
-              className="
-                flex
-                h-16
-                w-16
-                items-center
-                justify-center
-                rounded-2xl
-                bg-violet-500/10
-              "
-            >
-
-              <Brain
-                size={34}
-                className="text-violet-400"
-              />
-
-            </div>
-
-
-            <h3
-              className="
-                mt-8
-                text-3xl
-                font-black
-                text-white
-              "
-            >
-
-              Study Smarter
-
-            </h3>
-
-
-            <p
-              className="
-                mt-5
-                leading-8
-                text-slate-400
-              "
-            >
-
-              Improve understanding through
-              interactive content, practice
-              and personalized learning.
-
-            </p>
-
-
-          </div>
-
-
-
-
-
-          <div
-            className="
-              rounded-[32px]
-              bg-gradient-to-br
-              from-cyan-500
-              via-sky-500
-              to-blue-600
-              p-10
-              text-slate-950
-            "
-          >
-
-            <Rocket
-              size={38}
-            />
-
-
-            <h3
-              className="
-                mt-8
-                text-3xl
-                font-black
-              "
-            >
-
-              Ready To Begin?
-
-            </h3>
-
-
-            <p
-              className="
-                mt-5
-                leading-8
-                font-medium
-              "
-            >
-
-              Start exploring courses, virtual
-              labs, CBT practice and study
-              materials today.
-
-            </p>
-<div
-  className="
-    mt-10
-    inline-flex
-    items-center
-    rounded-2xl
-    px-8
-    py-4
-    text-lg
-    font-black
-    text-white
-    drop-shadow-[0_0_12px_rgba(34,211,238,0.9)]
-  "
->
-  Go to Categories to Explore →
-</div>
-          </div>
-
-
         </motion.div>
 
+        {/* BOTTOM SHOWCASE */}
+        <motion.div
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true }}
+          className="mt-16 grid gap-6 lg:grid-cols-3"
+        >
+          {bottomFeatures.map((feature) => {
+            const Icon = feature.icon;
 
+            return (
+              <motion.div
+                key={feature.title}
+                whileHover={{ y: -7 }}
+                className={`rounded-[28px] border ${feature.border} bg-white/65 p-8 shadow-[0_12px_35px_rgba(30,64,175,0.07)] backdrop-blur-xl sm:p-9`}
+              >
+                <div
+                  className={`flex h-16 w-16 items-center justify-center rounded-2xl ${feature.background}`}
+                >
+                  <Icon size={32} className={feature.color} />
+                </div>
+
+                <h3 className="mt-7 text-2xl font-black text-[#102442]">
+                  {feature.title}
+                </h3>
+
+                <p className="mt-4 text-sm leading-8 text-slate-600">
+                  {feature.description}
+                </p>
+              </motion.div>
+            );
+          })}
+
+          {/* FINAL CARD */}
+          <motion.div
+            whileHover={{ y: -7 }}
+            className="relative overflow-hidden rounded-[28px] border border-cyan-200/80 bg-gradient-to-br from-[#bde8f5] via-[#b9dcfa] to-[#c8d3fb] p-8 shadow-[0_15px_40px_rgba(37,99,235,0.12)] sm:p-9"
+          >
+            <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/35 blur-3xl" />
+
+            <div className="relative z-10">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/70 bg-white/55 text-blue-800">
+                <Rocket size={34} />
+              </div>
+
+              <h3 className="mt-7 text-2xl font-black text-[#102442]">
+                Ready To Begin?
+              </h3>
+
+              <p className="mt-4 text-sm leading-8 text-slate-700">
+                Start exploring courses, virtual labs, CBT practice and study
+                materials today.
+              </p>
+
+              <div className="mt-8 inline-flex items-center gap-2 rounded-xl border border-white/70 bg-white/55 px-4 py-3 text-sm font-black text-blue-800">
+                Go to Categories to Explore
+                <ArrowRight size={17} />
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
       </div>
-
-
     </section>
-
   );
-
 }

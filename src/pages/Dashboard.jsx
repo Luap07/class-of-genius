@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -28,24 +29,19 @@ import {
   X,
 } from "lucide-react";
 
-
 /* =========================================================
    THEME
 ========================================================= */
 
 const COLORS = {
   page: "#f3f6fb",
-  surface: "#ffffff",
-  surfaceSoft: "#f8faff",
   navy: "#172b4d",
   muted: "#64748b",
   blue: "#2563eb",
-  border: "#e1e8f2",
 };
 
-
 /* =========================================================
-   MAIN IMAGE CARD
+   MAIN IMAGE CARD - LEARNING HUB
 ========================================================= */
 
 const Card = ({
@@ -64,31 +60,31 @@ const Card = ({
       initial={{ opacity: 0, y: 30 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, delay }}
-      whileHover={{ y: -8 }}
+      whileHover={{ y: -6 }}
       whileTap={{ scale: 0.98 }}
-      className="group relative min-h-[300px] overflow-hidden rounded-[1.7rem] border border-white/20 bg-slate-900 text-left shadow-[0_12px_35px_rgba(30,64,110,0.12)] transition-all duration-500 hover:border-cyan-300/40 hover:shadow-[0_18px_45px_rgba(30,64,110,0.18)]"
+      className="group relative min-h-[300px] overflow-hidden rounded-[1.7rem] border border-white/50 bg-[#e9f0f8] text-left shadow-[0_8px_25px_rgba(30,64,110,0.07)] transition-all duration-500 hover:border-blue-200/70 hover:shadow-[0_14px_35px_rgba(30,64,110,0.12)]"
     >
       {image && (
         <img
           src={image}
           alt=""
           loading="lazy"
-          className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-110"
+          className="absolute inset-0 h-full w-full object-cover opacity-90 transition duration-700 group-hover:scale-105 group-hover:opacity-100"
         />
       )}
 
-      <div className="absolute inset-0 bg-slate-950/65 transition duration-500 group-hover:bg-slate-950/55" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#102440]/90 via-[#102440]/40 to-[#102440]/10 transition duration-500 group-hover:from-[#102440]/85" />
 
-      <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
+      <div className="absolute inset-0 bg-blue-900/[0.04]" />
 
       <div className="relative z-10 flex min-h-[300px] flex-col justify-between p-6">
         <div className="flex items-start justify-between">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-cyan-300 backdrop-blur-md">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/20 bg-white/15 text-cyan-200 backdrop-blur-md">
             <Icon size={23} />
           </div>
 
           {badge && (
-            <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-300 backdrop-blur-md">
+            <span className="rounded-full border border-cyan-300/25 bg-cyan-300/15 px-3 py-1 text-xs font-bold text-cyan-100 backdrop-blur-md">
               {badge}
             </span>
           )}
@@ -99,11 +95,11 @@ const Card = ({
             {title}
           </h3>
 
-          <p className="max-w-md text-sm leading-6 text-slate-300">
+          <p className="max-w-md text-sm leading-6 text-slate-200">
             {description}
           </p>
 
-          <div className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-cyan-300">
+          <div className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-cyan-200">
             Explore
 
             <ArrowUpRight
@@ -116,7 +112,6 @@ const Card = ({
     </motion.button>
   );
 };
-
 
 /* =========================================================
    SCHOOL TYPE CARD
@@ -136,11 +131,11 @@ const SchoolTypeCard = ({
       initial={{ opacity: 0, y: 25 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, delay }}
-      whileHover={{ y: -6 }}
+      whileHover={{ y: -5 }}
       whileTap={{ scale: 0.98 }}
-      className="group rounded-[1.5rem] border border-[#e1e8f2] bg-white/85 p-6 text-left shadow-[0_8px_25px_rgba(30,64,110,0.05)] transition-all duration-500 hover:border-blue-200 hover:bg-white hover:shadow-[0_15px_35px_rgba(30,64,110,0.10)]"
+      className="group rounded-[1.5rem] border border-white/60 bg-white/45 p-6 text-left shadow-[0_5px_18px_rgba(30,64,110,0.035)] backdrop-blur-md transition-all duration-500 hover:border-blue-200/70 hover:bg-white/65 hover:shadow-[0_10px_25px_rgba(30,64,110,0.07)]"
     >
-      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-600 transition duration-500 group-hover:scale-110 group-hover:bg-blue-100">
+      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-200/60 bg-blue-100/55 text-blue-600 transition duration-500 group-hover:scale-110 group-hover:bg-blue-100/80">
         <Icon size={23} />
       </div>
 
@@ -163,7 +158,6 @@ const SchoolTypeCard = ({
     </motion.button>
   );
 };
-
 
 /* =========================================================
    FAQ DATA
@@ -192,7 +186,6 @@ const faqs = [
   },
 ];
 
-
 /* =========================================================
    FAQ ITEM
 ========================================================= */
@@ -207,7 +200,7 @@ const FAQItem = ({
   const isOpen = open === index;
 
   return (
-    <div className="border-b border-[#e8edf5] last:border-b-0">
+    <div className="border-b border-[#e1e8f2]/70 last:border-b-0">
       <button
         type="button"
         onClick={() => setOpen(isOpen ? null : index)}
@@ -220,7 +213,7 @@ const FAQItem = ({
         <motion.div
           animate={{ rotate: isOpen ? 45 : 0 }}
           transition={{ duration: 0.25 }}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-blue-100/70 bg-blue-50/65 text-blue-600"
         >
           <X size={17} />
         </motion.div>
@@ -244,7 +237,6 @@ const FAQItem = ({
     </div>
   );
 };
-
 
 /* =========================================================
    DASHBOARD
@@ -275,7 +267,6 @@ const Dashboard = () => {
 
         if (index >= welcomeText.length) {
           deleting = true;
-
           timeoutId = setTimeout(animateText, 1800);
           return;
         }
@@ -290,7 +281,6 @@ const Dashboard = () => {
 
       if (index <= 0) {
         deleting = false;
-
         timeoutId = setTimeout(animateText, 500);
         return;
       }
@@ -304,7 +294,6 @@ const Dashboard = () => {
       clearTimeout(timeoutId);
     };
   }, []);
-
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#f3f6fb] text-[#172b4d]">
@@ -321,13 +310,11 @@ const Dashboard = () => {
         <div className="absolute bottom-[-10%] left-[30%] h-[450px] w-[450px] rounded-full bg-sky-200/[0.20] blur-[130px]" />
       </div>
 
-
       {/* =====================================================
           CONTENT
       ===================================================== */}
 
       <main className="relative z-10 mx-auto w-full max-w-[1500px] px-4 pb-20 pt-8 sm:px-6 lg:px-10">
-
 
         {/* ===================================================
             WELCOME HERO
@@ -337,9 +324,8 @@ const Dashboard = () => {
           initial={{ opacity: 0, y: 25 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7 }}
-          className="group relative mb-10 min-h-[430px] overflow-hidden rounded-[2rem] border border-white/20 bg-slate-900 shadow-[0_20px_55px_rgba(15,35,65,0.18)]"
+          className="group relative mb-10 min-h-[430px] overflow-hidden rounded-[2rem] border border-white/50 bg-[#dce8f5] shadow-[0_12px_35px_rgba(30,64,110,0.09)]"
         >
-
           {home_d && (
             <img
               src={home_d}
@@ -351,36 +337,32 @@ const Dashboard = () => {
             />
           )}
 
-          <div className="absolute inset-0 bg-slate-950/40" />
+          <div className="absolute inset-0 bg-[#102440]/30" />
 
-          <div className="absolute inset-y-0 left-0 w-[65%] bg-gradient-to-r from-slate-950/80 via-slate-950/48 to-transparent" />
+          <div className="absolute inset-y-0 left-0 w-[65%] bg-gradient-to-r from-[#102440]/75 via-[#102440]/35 to-transparent" />
 
-          <div className="absolute inset-y-0 right-0 w-[35%] bg-gradient-to-l from-slate-950/15 to-transparent" />
+          <div className="absolute inset-y-0 right-0 w-[35%] bg-gradient-to-l from-[#102440]/10 to-transparent" />
 
-          <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-slate-950/75 to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-[#102440]/65 to-transparent" />
 
-          <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-slate-950/25 to-transparent" />
+          <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#102440]/15 to-transparent" />
 
           <div className="absolute right-[15%] top-[15%] h-72 w-72 rounded-full bg-cyan-400/[0.08] blur-3xl" />
-
 
           {/* HERO CONTENT */}
 
           <div className="relative z-10 flex min-h-[430px] items-center p-7 sm:p-10 lg:p-14">
-
             <div className="max-w-3xl">
 
               <motion.div
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.6, delay: 0.25 }}
-                className="mb-5 inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-cyan-300 backdrop-blur-md"
+                className="mb-5 inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-cyan-200 backdrop-blur-md"
               >
                 <Sparkles size={14} />
-
                 Your Learning Space
               </motion.div>
-
 
               <motion.h1
                 initial={{ opacity: 0, y: 15 }}
@@ -390,22 +372,20 @@ const Dashboard = () => {
               >
                 {typedWelcome}
 
-                <span className="ml-1 inline-block font-light text-cyan-400 animate-pulse">
+                <span className="ml-1 inline-block font-light text-cyan-300 animate-pulse">
                   |
                 </span>
               </motion.h1>
-
 
               <motion.p
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.7, delay: 0.35 }}
-                className="mt-5 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg"
+                className="mt-5 max-w-2xl text-base leading-7 text-slate-200 sm:text-lg"
               >
                 Everything you need to learn, practice, explore and grow is
                 right here.
               </motion.p>
-
 
               <motion.div
                 initial={{ opacity: 0, y: 15 }}
@@ -413,14 +393,12 @@ const Dashboard = () => {
                 transition={{ duration: 0.7, delay: 0.45 }}
                 className="mt-8 flex flex-wrap gap-3"
               >
-
                 <button
                   type="button"
                   onClick={() => navigate("/lms")}
-                  className="group/btn inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-black text-slate-950 transition duration-300 hover:bg-cyan-300 hover:shadow-lg hover:shadow-cyan-500/20"
+                  className="group/btn inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 text-sm font-black text-slate-950 transition duration-300 hover:bg-cyan-200 hover:shadow-lg hover:shadow-cyan-500/20"
                 >
                   <BookOpen size={17} />
-
                   Start Learning
 
                   <ArrowUpRight
@@ -429,21 +407,16 @@ const Dashboard = () => {
                   />
                 </button>
 
-
                 <button
                   type="button"
                   onClick={() => navigate("/cbt")}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white backdrop-blur-md transition duration-300 hover:border-cyan-400/30 hover:bg-white/15"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/15 px-5 py-3 text-sm font-bold text-white backdrop-blur-md transition duration-300 hover:border-cyan-300/40 hover:bg-white/20"
                 >
                   <PlayCircle size={17} />
-
                   Practice CBT
-
                   <ChevronRight size={17} />
                 </button>
-
               </motion.div>
-
 
               <motion.div
                 initial={{ opacity: 0 }}
@@ -454,7 +427,7 @@ const Dashboard = () => {
                 {["Learn", "Practice", "Grow"].map((item) => (
                   <span
                     key={item}
-                    className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-xs font-semibold text-slate-300 backdrop-blur-sm"
+                    className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 backdrop-blur-sm"
                   >
                     {item}
                   </span>
@@ -464,15 +437,11 @@ const Dashboard = () => {
             </div>
           </div>
 
-
-          <div className="absolute inset-x-0 bottom-0 z-20 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent opacity-80" />
-
+          <div className="absolute inset-x-0 bottom-0 z-20 h-1 bg-gradient-to-r from-transparent via-cyan-300 to-transparent opacity-80" />
         </motion.div>
 
-
-
         {/* ===================================================
-            MAIN MODULES
+            MAIN MODULES - FOUR CARDS
         =================================================== */}
 
         <section className="mb-20">
@@ -493,7 +462,6 @@ const Dashboard = () => {
               </p>
             </div>
           </div>
-
 
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
 
@@ -538,10 +506,7 @@ const Dashboard = () => {
             />
 
           </div>
-
         </section>
-
-
 
         {/* ===================================================
             SCHOLIQEN ACADEMY
@@ -554,23 +519,23 @@ const Dashboard = () => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.7 }}
-            className="group relative min-h-[400px] overflow-hidden rounded-[2rem] border border-white/20 bg-slate-900 shadow-[0_18px_50px_rgba(15,35,65,0.14)]"
+            className="group relative min-h-[400px] overflow-hidden rounded-[2rem] border border-white/50 bg-[#dce8f5] shadow-[0_12px_35px_rgba(30,64,110,0.08)]"
           >
-
             <img
               src={school}
               alt=""
               loading="lazy"
-              className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105"
+              className="absolute inset-0 h-full w-full object-cover opacity-90 transition duration-700 group-hover:scale-105"
             />
 
-            <div className="absolute inset-0 bg-slate-950/70" />
+            <div className="absolute inset-0 bg-gradient-to-br from-[#102440]/65 via-[#102440]/45 to-[#102440]/65" />
+
+            <div className="absolute inset-0 bg-blue-500/[0.04]" />
 
             <div className="relative z-10 flex min-h-[400px] items-center justify-center px-6 py-10 text-center sm:px-10 lg:px-14">
-
               <div className="mx-auto max-w-3xl">
 
-                <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-cyan-300">
+                <span className="inline-flex items-center gap-2 rounded-full border border-cyan-300/25 bg-cyan-300/15 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-cyan-200 backdrop-blur-md">
                   <GraduationCap size={14} />
                   Scholiqen Academy
                 </span>
@@ -580,7 +545,7 @@ const Dashboard = () => {
                   <span className="text-cyan-300"> future begins.</span>
                 </h2>
 
-                <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
+                <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-200 sm:text-base">
                   Explore universities, colleges and polytechnics and discover
                   programmes that can shape your academic journey.
                 </p>
@@ -588,7 +553,7 @@ const Dashboard = () => {
                 <button
                   type="button"
                   onClick={() => navigate("/academy")}
-                  className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-black text-slate-950 transition duration-300 hover:bg-cyan-300"
+                  className="mt-7 inline-flex items-center gap-2 rounded-xl border border-white/40 bg-white/90 px-5 py-3 text-sm font-black text-[#172b4d] shadow-sm transition duration-300 hover:border-cyan-200 hover:bg-cyan-100"
                 >
                   Explore Academy
                   <ArrowUpRight size={17} />
@@ -596,12 +561,8 @@ const Dashboard = () => {
 
               </div>
             </div>
-
           </motion.div>
-
         </section>
-
-
 
         {/* ===================================================
             SCHOOLS
@@ -610,7 +571,6 @@ const Dashboard = () => {
         <section className="mb-20">
 
           <div className="mb-7">
-
             <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-blue-600">
               Institutions
             </p>
@@ -623,9 +583,7 @@ const Dashboard = () => {
               Discover institutions and explore programmes available for your
               academic journey.
             </p>
-
           </div>
-
 
           <div className="grid gap-5 md:grid-cols-3">
 
@@ -654,10 +612,7 @@ const Dashboard = () => {
             />
 
           </div>
-
         </section>
-
-
 
         {/* ===================================================
             CALENDAR
@@ -666,10 +621,8 @@ const Dashboard = () => {
         <section className="mb-20">
 
           <div className="mb-7">
-
             <p className="mb-2 flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-blue-600">
               <CalendarDays size={14} />
-
               Your Schedule
             </p>
 
@@ -680,19 +633,13 @@ const Dashboard = () => {
             <p className="mt-2 text-sm text-[#64748b]">
               Keep track of your learning activities and important dates.
             </p>
-
           </div>
 
-
-          <div className="overflow-hidden rounded-[1.8rem] border border-[#e1e8f2] bg-white/85 p-4 shadow-[0_8px_25px_rgba(30,64,110,0.05)] sm:p-6">
-
+          <div className="overflow-hidden rounded-[1.8rem] border border-white/50 bg-white/35 p-3 shadow-none backdrop-blur-sm sm:p-4">
             <MyCalendar />
-
           </div>
 
         </section>
-
-
 
         {/* ===================================================
             FAQ
@@ -703,8 +650,7 @@ const Dashboard = () => {
           <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
 
             <div>
-
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-600">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-200/60 bg-blue-100/55 text-blue-600">
                 <HelpCircle size={23} />
               </div>
 
@@ -727,15 +673,11 @@ const Dashboard = () => {
                 className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-blue-600 transition hover:text-blue-700"
               >
                 Visit Help Centre
-
                 <ArrowUpRight size={16} />
               </button>
-
             </div>
 
-
-            <div className="rounded-[1.8rem] border border-[#e1e8f2] bg-white/85 px-6 shadow-[0_8px_25px_rgba(30,64,110,0.05)]">
-
+            <div className="rounded-[1.8rem] border border-white/60 bg-white/40 px-6 shadow-[0_5px_18px_rgba(30,64,110,0.035)] backdrop-blur-md">
               {faqs.map((faq, index) => (
                 <FAQItem
                   key={faq.question}
@@ -745,14 +687,10 @@ const Dashboard = () => {
                   setOpen={setOpenFaq}
                 />
               ))}
-
             </div>
 
           </div>
-
         </section>
-
-
 
         {/* ===================================================
             FINAL CTA
@@ -763,25 +701,21 @@ const Dashboard = () => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.7 }}
-          className="relative overflow-hidden rounded-[2rem] border border-[#dce7f5] bg-gradient-to-br from-white via-[#f0f6ff] to-[#e9f1ff] p-8 shadow-[0_15px_45px_rgba(30,64,110,0.07)] sm:p-10 lg:p-12"
+          className="relative overflow-hidden rounded-[2rem] border border-white/60 bg-white/40 p-8 shadow-[0_8px_25px_rgba(30,64,110,0.045)] backdrop-blur-md sm:p-10 lg:p-12"
         >
+          <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-blue-300/[0.15] blur-3xl" />
 
-          <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-blue-300/[0.18] blur-3xl" />
-
-          <div className="absolute -bottom-24 left-[30%] h-64 w-64 rounded-full bg-indigo-200/[0.20] blur-3xl" />
+          <div className="absolute -bottom-24 left-[30%] h-64 w-64 rounded-full bg-indigo-200/[0.16] blur-3xl" />
 
           <div className="relative z-10 flex flex-col justify-between gap-7 lg:flex-row lg:items-center">
 
             <div>
-
               <div className="mb-3 flex items-center gap-2 text-blue-600">
-
                 <MessageCircle size={18} />
 
                 <span className="text-xs font-black uppercase tracking-[0.2em]">
                   Need help?
                 </span>
-
               </div>
 
               <h2 className="text-2xl font-black text-[#172b4d] sm:text-3xl">
@@ -792,9 +726,7 @@ const Dashboard = () => {
                 Your next lesson, practice session or discovery is only a few
                 clicks away.
               </p>
-
             </div>
-
 
             <button
               type="button"
@@ -802,28 +734,23 @@ const Dashboard = () => {
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#1d4ed8] px-6 py-3 text-sm font-black text-white shadow-lg shadow-blue-600/15 transition duration-300 hover:bg-[#1e40af] hover:shadow-blue-600/25"
             >
               Get Support
-
               <ArrowUpRight size={17} />
             </button>
 
           </div>
-
         </motion.section>
 
       </main>
-
-
 
       {/* =====================================================
           FOOTER
       ===================================================== */}
 
-      <footer className="relative z-10 border-t border-[#e1e8f2] bg-[#edf2f8]">
+      <footer className="relative z-10 border-t border-white/60 bg-[#f0f4fa]/80 backdrop-blur-md">
 
         <div className="mx-auto flex max-w-[1500px] flex-col gap-5 px-4 py-8 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-10">
 
           <div>
-
             <p className="text-sm font-black text-[#172b4d]">
               Scholiqen
             </p>
@@ -831,9 +758,7 @@ const Dashboard = () => {
             <p className="mt-1 text-xs text-[#718096]">
               Learn • Practice • Grow
             </p>
-
           </div>
-
 
           <div className="flex flex-wrap gap-5 text-xs font-semibold text-[#64748b]">
 
@@ -870,9 +795,7 @@ const Dashboard = () => {
             </button>
 
           </div>
-
         </div>
-
       </footer>
 
     </div>

@@ -15,6 +15,7 @@ import pool from "./lib/db.js";
 // ROUTES
 // ============================================================
 
+import adminContactMessagesRoutes from "./routes/adminContactMessagesRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
@@ -279,6 +280,7 @@ const corsOptions = {
 app.use(cors(corsOptions));
 
 app.options(/.*/, cors(corsOptions));
+
 
 // ============================================================
 // HTTP SERVER
@@ -1640,6 +1642,11 @@ app.use(
     extended: true,
     limit: "25mb",
   })
+);
+// CONTACT MESSAGES — NEON
+app.use(
+  "/api/admin/contact-messages",
+  adminContactMessagesRoutes
 );
 
 app.use(
